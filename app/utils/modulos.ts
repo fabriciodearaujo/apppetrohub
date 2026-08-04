@@ -82,19 +82,19 @@ export const CARDS_CATALOGO: CardCatalogo[] = [
 
   // Suprimentos
   { tipo: 'bombeios', titulo: 'Bombeios', sessao: 'Suprimentos', descricao: 'Gestão de bombeios', icone: 'i-lucide-droplet', ordem: 10, rota: '/operacao/bombeios' },
-  { tipo: 'tabela_precos_refinaria', titulo: 'Tabela de preços', sessao: 'Suprimentos', descricao: 'Preços refinaria', icone: 'i-lucide-badge-dollar-sign', ordem: 20, rota: '/modulos/tabela_precos_refinaria', emBreve: true },
+  { tipo: 'tabela_precos_refinaria', titulo: 'Tabela de preços', sessao: 'Suprimentos', descricao: 'Preços refinaria', icone: 'i-lucide-badge-dollar-sign', ordem: 20, rota: '/suprimentos/precos' },
   { tipo: 'ordem_bombeio', titulo: 'Ordem de bombeio', sessao: 'Suprimentos', descricao: 'Ordens de bombeio', icone: 'i-lucide-list-ordered', ordem: 30, rota: '/operacao/bombeios' },
 
   // Lab / Fin / Almox
   { tipo: 'temp_dens_media', titulo: 'Temp. / dens. média', sessao: 'Laboratório', descricao: 'Médias de temperatura e densidade', icone: 'i-lucide-thermometer', ordem: 10, rota: '/laboratorio/temp-densidade' },
-  { tipo: 'analise_conformidade', titulo: 'Análise de conformidade', sessao: 'Laboratório', descricao: 'Em breve', icone: 'i-lucide-badge-check', ordem: 20, rota: '/modulos/analise_conformidade', emBreve: true },
-  { tipo: 'conta_corrente_refinarias', titulo: 'Conta-corrente refinarias', sessao: 'Financeiro', descricao: 'Em breve — stub no legado', icone: 'i-lucide-landmark', ordem: 10, rota: '/modulos/conta_corrente_refinarias', emBreve: true },
+  { tipo: 'analise_conformidade', titulo: 'Análise de conformidade', sessao: 'Laboratório', descricao: 'Conformidade de amostras', icone: 'i-lucide-badge-check', ordem: 20, rota: '/laboratorio/conformidade' },
+  { tipo: 'conta_corrente_refinarias', titulo: 'Conta-corrente refinarias', sessao: 'Financeiro', descricao: 'Lançamentos e saldo', icone: 'i-lucide-landmark', ordem: 10, rota: '/financeiro/conta-corrente' },
   { tipo: 'frascos_amostra', titulo: 'Frascos de amostra', sessao: 'Almoxarifado', descricao: 'Controle de frascos', icone: 'i-lucide-test-tube', ordem: 10, rota: '/almoxarifado/frascos' },
 
-  // Contratos (placeholders)
-  { tipo: 'contratos_etanol', titulo: 'Contratos etanol', sessao: 'Gestão de contratos', descricao: 'Em breve', icone: 'i-lucide-file-text', ordem: 10, rota: '/modulos/contratos_etanol', emBreve: true },
-  { tipo: 'contratos_particulares', titulo: 'Contratos particulares', sessao: 'Gestão de contratos', descricao: 'Em breve', icone: 'i-lucide-file-text', ordem: 20, rota: '/modulos/contratos_particulares', emBreve: true },
-  { tipo: 'contratos_refinarias', titulo: 'Contratos refinarias', sessao: 'Gestão de contratos', descricao: 'Em breve', icone: 'i-lucide-file-text', ordem: 30, rota: '/modulos/contratos_refinarias', emBreve: true },
+  // Contratos
+  { tipo: 'contratos_etanol', titulo: 'Contratos etanol', sessao: 'Gestão de contratos', descricao: 'Contratos de etanol', icone: 'i-lucide-file-text', ordem: 10, rota: '/contratos/etanol' },
+  { tipo: 'contratos_particulares', titulo: 'Contratos particulares', sessao: 'Gestão de contratos', descricao: 'Contratos particulares', icone: 'i-lucide-file-text', ordem: 20, rota: '/contratos/particulares' },
+  { tipo: 'contratos_refinarias', titulo: 'Contratos refinarias', sessao: 'Gestão de contratos', descricao: 'Contratos com refinarias', icone: 'i-lucide-file-text', ordem: 30, rota: '/contratos/refinarias' },
 
   // Relatórios / Suporte
   { tipo: 'downloads', titulo: 'Downloads', sessao: 'Relatórios', descricao: 'Arquivos e tabelas', icone: 'i-lucide-download', ordem: 10, rota: '/relatorios/downloads' },

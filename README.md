@@ -18,6 +18,7 @@ Infra antiga do Flutter **não** é reutilizada. Use um projeto Supabase novo.
    - [`supabase/migrations/007_operacao_critica.sql`](supabase/migrations/007_operacao_critica.sql)
    - [`supabase/migrations/008_estoques_avancados.sql`](supabase/migrations/008_estoques_avancados.sql)
    - [`supabase/migrations/009_operacao_auxiliar.sql`](supabase/migrations/009_operacao_auxiliar.sql)
+   - [`supabase/migrations/010_contratos_financeiro.sql`](supabase/migrations/010_contratos_financeiro.sql)
 
 ## Setup
 
@@ -76,6 +77,10 @@ No Supabase Auth → URL Configuration:
 | `/operacao/calculadora` | Calculadora (estimativa) |
 | `/operacao/alocacao` | Tanques × CACL do dia |
 | `/almoxarifado/frascos` | Frascos de amostra |
+| `/contratos/[tipo]` | Contratos (etanol/particulares/refinarias) |
+| `/suprimentos/precos` | Tabela de preços refinaria |
+| `/financeiro/conta-corrente` | Conta-corrente refinarias |
+| `/laboratorio/conformidade` | Análise de conformidade |
 | `/perfil` | Perfil |
 
 ## Convenções

@@ -1395,6 +1395,198 @@ export interface Database {
         }
         Relationships: []
       }
+      contratos: {
+        Row: {
+          id: string
+          tipo: string
+          numero: string | null
+          empresa_id: string | null
+          produto_id: string | null
+          terminal_id: string | null
+          vigencia_inicio: string | null
+          vigencia_fim: string | null
+          volume: number | null
+          preco: number | null
+          status: string
+          observacao: string | null
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          tipo: string
+          numero?: string | null
+          empresa_id?: string | null
+          produto_id?: string | null
+          terminal_id?: string | null
+          vigencia_inicio?: string | null
+          vigencia_fim?: string | null
+          volume?: number | null
+          preco?: number | null
+          status?: string
+          observacao?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          tipo?: string
+          numero?: string | null
+          empresa_id?: string | null
+          produto_id?: string | null
+          terminal_id?: string | null
+          vigencia_inicio?: string | null
+          vigencia_fim?: string | null
+          volume?: number | null
+          preco?: number | null
+          status?: string
+          observacao?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      tabela_precos_refinaria: {
+        Row: {
+          id: string
+          terminal_id: string | null
+          produto_id: string | null
+          vigencia_inicio: string
+          vigencia_fim: string | null
+          preco: number
+          ativo: boolean
+          observacao: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          terminal_id?: string | null
+          produto_id?: string | null
+          vigencia_inicio?: string
+          vigencia_fim?: string | null
+          preco: number
+          ativo?: boolean
+          observacao?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          terminal_id?: string | null
+          produto_id?: string | null
+          vigencia_inicio?: string
+          vigencia_fim?: string | null
+          preco?: number
+          ativo?: boolean
+          observacao?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      conta_corrente_lancamentos: {
+        Row: {
+          id: string
+          data: string
+          terminal_id: string | null
+          produto_id: string | null
+          empresa_id: string | null
+          nf: string | null
+          forma_pag: string | null
+          qtd: number | null
+          entrada: number | null
+          preco: number | null
+          preco_tabela: number | null
+          total_nf: number | null
+          dif_preco: number | null
+          observacao: string | null
+          created_by: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          data?: string
+          terminal_id?: string | null
+          produto_id?: string | null
+          empresa_id?: string | null
+          nf?: string | null
+          forma_pag?: string | null
+          qtd?: number | null
+          entrada?: number | null
+          preco?: number | null
+          preco_tabela?: number | null
+          total_nf?: number | null
+          dif_preco?: number | null
+          observacao?: string | null
+          created_by?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          data?: string
+          terminal_id?: string | null
+          produto_id?: string | null
+          empresa_id?: string | null
+          nf?: string | null
+          forma_pag?: string | null
+          qtd?: number | null
+          entrada?: number | null
+          preco?: number | null
+          preco_tabela?: number | null
+          total_nf?: number | null
+          dif_preco?: number | null
+          observacao?: string | null
+          created_by?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      analises_conformidade: {
+        Row: {
+          id: string
+          data_analise: string
+          terminal_id: string | null
+          produto_id: string | null
+          placa: string | null
+          amostra_ref: string | null
+          temperatura: number | null
+          densidade: number | null
+          resultado: string
+          observacao: string | null
+          usuario_id: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          data_analise?: string
+          terminal_id?: string | null
+          produto_id?: string | null
+          placa?: string | null
+          amostra_ref?: string | null
+          temperatura?: number | null
+          densidade?: number | null
+          resultado?: string
+          observacao?: string | null
+          usuario_id?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          data_analise?: string
+          terminal_id?: string | null
+          produto_id?: string | null
+          placa?: string | null
+          amostra_ref?: string | null
+          temperatura?: number | null
+          densidade?: number | null
+          resultado?: string
+          observacao?: string | null
+          usuario_id?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: Record<string, never>
     Functions: {

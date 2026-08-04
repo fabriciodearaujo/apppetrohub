@@ -1,0 +1,733 @@
+<script setup lang="ts">
+import type { Database } from '~/types/database.types'
+import {
+  TIPOS_CACL,
+  colorStatusCacl,
+  diffVolumes,
+  labelStatusCacl,
+  numOrNull
+} from '~/utils/operacao'
+import { litros } from '~/utils/estoque'
+
+definePageMeta({ middleware: ['auth'] })
+
+const client = useSupabaseClient<Database>()
+const auth = useAuthStore()
+const toast = useToast()
+
+type Cacl = Database['public']['Tables']['cacl']['Row']
+
+const dataFiltro = ref(new Date().toISOString().slice(0, 10))
+const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
+const statusFiltro = ref<string | undefined>()
+const open = ref(false)
+const salvando = ref(false)
+const editId = ref<string | null>(null)
+
+const form = reactive({
+  data: new Date().toISOString().slice(0, 10),
+  tipo: 'verificacao',
+  status: 'pendente',
+  produto_id: undefined as string | undefined,
+  tanque_id: undefined as string | undefined,
+  terminal_id: (auth.usuario?.terminalId || undefined) as string | undefined,
+  empresa_id: (auth.usuario?.empresaId || undefined) as string | undefined,
+  horario_inicial: '',
+  altura_total_cm_inicial: '',
+  volume_ambiente_inicial: '',
+  volume_20_inicial: '',
+  temperatura_tanque_inicial: '',
+  densidade_observada_inicial: '',
+  temperatura_amostra_inicial: '',
+  densidade_20_inicial: '',
+  fator_correcao_inicial: '',
+  volume_agua_inicial: '',
+  horario_final: '',
+  altura_total_cm_final: '',
+  volume_ambiente_final: '',
+  volume_20_final: '',
+  temperatura_tanque_final: '',
+  densidade_observada_final: '',
+  temperatura_amostra_final: '',
+  densidade_20_final: '',
+  fator_correcao_final: '',
+  volume_agua_final: '',
+  faturado_final: '',
+  observacoes: ''
+})
+
+const { data: terminais } = await useAsyncData('op-cacl-term', async () => {
+  const { data, error } = await client.from('terminais').select('id, nome').order('nome')
+  if (error) throw error
+  return data
+})
+
+const { data: produtos } = await useAsyncData('op-cacl-prod', async () => {
+  const { data, error } = await client.from('produtos').select('id, nome, nome_dois').eq('ativo', true).order('nome')
+  if (error) throw error
+  return data
+})
+
+const { data: tanques } = await useAsyncData('op-cacl-tanques', async () => {
+  const { data, error } = await client
+    .from('tanques')
+    .select('id, referencia, produto_id, terminal_id, status')
+    .neq('status', 'Inativo')
+    .order('referencia')
+  if (error) throw error
+  return data
+})
+
+const { data: empresas } = await useAsyncData('op-cacl-emp', async () => {
+  const { data, error } = await client.from('empresas').select('id, nome, nome_dois').order('nome')
+  if (error) throw error
+  return data
+})
+
+const { data, pending, refresh } = await useAsyncData(
+  'operacao-cacl',
+  async () => {
+    let q = client
+      .from('cacl')
+      .select('*')
+      .or(`data.eq.${dataFiltro.value},status.eq.pendente,status.eq.aguardando`)
+      .order('data', { ascending: false })
+      .order('numero_controle', { ascending: false })
+      .limit(150)
+
+    if (terminalId.value) q = q.eq('terminal_id', terminalId.value)
+    if (statusFiltro.value) q = q.eq('status', statusFiltro.value)
+
+    const { data, error } = await q
+    if (error) throw error
+    return data as Cacl[]
+  },
+  { watch: [dataFiltro, terminalId, statusFiltro] }
+)
+
+const terminalItems = computed(() => (terminais.value ?? []).map(t => ({ label: t.nome, value: t.id })))
+const produtoItems = computed(() => (produtos.value ?? []).map(p => ({ label: p.nome_dois || p.nome, value: p.id })))
+const empresaItems = computed(() => (empresas.value ?? []).map(e => ({ label: e.nome_dois || e.nome, value: e.id })))
+const tanqueItems = computed(() => {
+  const list = tanques.value ?? []
+  const filtrados = form.terminal_id ? list.filter(t => t.terminal_id === form.terminal_id) : list
+  return filtrados.map(t => ({ label: t.referencia, value: t.id }))
+})
+const statusItems = [
+  { label: 'Pendente', value: 'pendente' },
+  { label: 'Aguardando', value: 'aguardando' },
+  { label: 'Emitido', value: 'emitido' },
+  { label: 'Cancelado', value: 'cancelado' }
+]
+
+watch(() => form.tanque_id, (id) => {
+  const t = tanques.value?.find(x => x.id === id)
+  if (t?.produto_id && !form.produto_id) form.produto_id = t.produto_id
+})
+
+const derivados = computed(() => {
+  const amb = diffVolumes(numOrNull(form.volume_ambiente_inicial), numOrNull(form.volume_ambiente_final))
+  const v20 = diffVolumes(numOrNull(form.volume_20_inicial), numOrNull(form.volume_20_final))
+  const fat = numOrNull(form.faturado_final)
+  const dif = v20 != null && fat != null ? v20 - fat : null
+  return { amb, v20, dif, sobra: v20 }
+})
+
+function resetForm() {
+  Object.assign(form, {
+    data: new Date().toISOString().slice(0, 10),
+    tipo: 'verificacao',
+    status: 'pendente',
+    produto_id: undefined,
+    tanque_id: undefined,
+    terminal_id: auth.usuario?.terminalId || undefined,
+    empresa_id: auth.usuario?.empresaId || undefined,
+    horario_inicial: '',
+    altura_total_cm_inicial: '',
+    volume_ambiente_inicial: '',
+    volume_20_inicial: '',
+    temperatura_tanque_inicial: '',
+    densidade_observada_inicial: '',
+    temperatura_amostra_inicial: '',
+    densidade_20_inicial: '',
+    fator_correcao_inicial: '',
+    volume_agua_inicial: '',
+    horario_final: '',
+    altura_total_cm_final: '',
+    volume_ambiente_final: '',
+    volume_20_final: '',
+    temperatura_tanque_final: '',
+    densidade_observada_final: '',
+    temperatura_amostra_final: '',
+    densidade_20_final: '',
+    fator_correcao_final: '',
+    volume_agua_final: '',
+    faturado_final: '',
+    observacoes: ''
+  })
+}
+
+function novo() {
+  editId.value = null
+  resetForm()
+  open.value = true
+}
+
+function editar(c: Cacl) {
+  if (c.status === 'cancelado') return
+  editId.value = c.id
+  const s = (v: number | null) => (v == null ? '' : String(v))
+  Object.assign(form, {
+    data: c.data,
+    tipo: c.tipo,
+    status: c.status,
+    produto_id: c.produto_id || undefined,
+    tanque_id: c.tanque_id || undefined,
+    terminal_id: c.terminal_id || undefined,
+    empresa_id: c.empresa_id || undefined,
+    horario_inicial: c.horario_inicial?.slice(0, 5) || '',
+    altura_total_cm_inicial: s(c.altura_total_cm_inicial),
+    volume_ambiente_inicial: s(c.volume_ambiente_inicial),
+    volume_20_inicial: s(c.volume_20_inicial),
+    temperatura_tanque_inicial: s(c.temperatura_tanque_inicial),
+    densidade_observada_inicial: s(c.densidade_observada_inicial),
+    temperatura_amostra_inicial: s(c.temperatura_amostra_inicial),
+    densidade_20_inicial: s(c.densidade_20_inicial),
+    fator_correcao_inicial: s(c.fator_correcao_inicial),
+    volume_agua_inicial: s(c.volume_agua_inicial),
+    horario_final: c.horario_final?.slice(0, 5) || '',
+    altura_total_cm_final: s(c.altura_total_cm_final),
+    volume_ambiente_final: s(c.volume_ambiente_final),
+    volume_20_final: s(c.volume_20_final),
+    temperatura_tanque_final: s(c.temperatura_tanque_final),
+    densidade_observada_final: s(c.densidade_observada_final),
+    temperatura_amostra_final: s(c.temperatura_amostra_final),
+    densidade_20_final: s(c.densidade_20_final),
+    fator_correcao_final: s(c.fator_correcao_final),
+    volume_agua_final: s(c.volume_agua_final),
+    faturado_final: s(c.faturado_final),
+    observacoes: c.observacoes || ''
+  })
+  open.value = true
+}
+
+function payload(statusOverride?: string) {
+  const amb = derivados.value.amb
+  const v20 = derivados.value.v20
+  const fat = numOrNull(form.faturado_final)
+  const dif = derivados.value.dif
+  return {
+    data: form.data,
+    tipo: form.tipo,
+    status: statusOverride || form.status,
+    produto_id: form.produto_id || null,
+    tanque_id: form.tanque_id || null,
+    terminal_id: form.terminal_id || null,
+    empresa_id: form.empresa_id || null,
+    created_by: auth.usuario?.id || null,
+    horario_inicial: form.horario_inicial || null,
+    altura_total_cm_inicial: numOrNull(form.altura_total_cm_inicial),
+    volume_ambiente_inicial: numOrNull(form.volume_ambiente_inicial),
+    volume_20_inicial: numOrNull(form.volume_20_inicial),
+    temperatura_tanque_inicial: numOrNull(form.temperatura_tanque_inicial),
+    densidade_observada_inicial: numOrNull(form.densidade_observada_inicial),
+    temperatura_amostra_inicial: numOrNull(form.temperatura_amostra_inicial),
+    densidade_20_inicial: numOrNull(form.densidade_20_inicial),
+    fator_correcao_inicial: numOrNull(form.fator_correcao_inicial),
+    volume_agua_inicial: numOrNull(form.volume_agua_inicial),
+    horario_final: form.horario_final || null,
+    altura_total_cm_final: numOrNull(form.altura_total_cm_final),
+    volume_ambiente_final: numOrNull(form.volume_ambiente_final),
+    volume_20_final: numOrNull(form.volume_20_final),
+    temperatura_tanque_final: numOrNull(form.temperatura_tanque_final),
+    densidade_observada_final: numOrNull(form.densidade_observada_final),
+    temperatura_amostra_final: numOrNull(form.temperatura_amostra_final),
+    densidade_20_final: numOrNull(form.densidade_20_final),
+    fator_correcao_final: numOrNull(form.fator_correcao_final),
+    volume_agua_final: numOrNull(form.volume_agua_final),
+    faturado_final: fat,
+    entrada_saida_ambiente: amb,
+    entrada_saida_20: v20,
+    diferenca_faturado: dif,
+    sobra_perda: v20,
+    estoque_final_calculado: numOrNull(form.volume_20_final),
+    observacoes: form.observacoes.trim() || null
+  }
+}
+
+async function salvar(emitir = false) {
+  if (!form.terminal_id || !form.tanque_id || !form.produto_id) {
+    toast.add({ title: 'Informe terminal, tanque e produto.', color: 'warning' })
+    return
+  }
+  if (emitir && numOrNull(form.volume_ambiente_final) == null) {
+    toast.add({ title: 'Para emitir, informe a medição final.', color: 'warning' })
+    return
+  }
+
+  salvando.value = true
+  try {
+    const body = payload(emitir ? 'emitido' : (editId.value ? form.status : 'pendente'))
+    let caclId = editId.value
+
+    if (editId.value) {
+      const { error } = await client.from('cacl').update(body).eq('id', editId.value)
+      if (error) throw error
+    } else {
+      const { data: created, error } = await client.from('cacl').insert(body).select('id').single()
+      if (error) throw error
+      caclId = created.id
+    }
+
+    if (emitir && caclId && form.tanque_id) {
+      await client.from('movimentacoes_tanque').delete().eq('cacl_id', caclId)
+      const v20 = derivados.value.v20 ?? 0
+      const amb = derivados.value.amb ?? 0
+      const tipoMov = v20 >= 0 ? 'sobra' : 'perda'
+      const { error: movError } = await client.from('movimentacoes_tanque').insert({
+        tanque_id: form.tanque_id,
+        produto_id: form.produto_id || null,
+        empresa_id: form.empresa_id || null,
+        terminal_id: form.terminal_id || null,
+        cacl_id: caclId,
+        data_mov: new Date(`${form.data}T12:00:00`).toISOString(),
+        tipo_mov: tipoMov,
+        descricao: `CACL ${tipoMov}`,
+        entrada_amb: amb > 0 ? amb : 0,
+        entrada_vinte: v20 > 0 ? v20 : 0,
+        saida_amb: amb < 0 ? Math.abs(amb) : 0,
+        saida_vinte: v20 < 0 ? Math.abs(v20) : 0,
+        estoque_final_calculado: numOrNull(form.volume_20_final)
+      })
+      if (movError) throw movError
+    }
+
+    toast.add({ title: emitir ? 'CACL emitido' : 'CACL salvo', color: 'success' })
+    open.value = false
+    await refresh()
+  } catch (e) {
+    toast.add({ title: e instanceof Error ? e.message : 'Erro ao salvar', color: 'error' })
+  } finally {
+    salvando.value = false
+  }
+}
+
+async function cancelar(c: Cacl) {
+  if (!confirm(`Cancelar CACL #${c.numero_controle}?`)) return
+  const { error } = await client.from('cacl').update({ status: 'cancelado' }).eq('id', c.id)
+  if (error) {
+    toast.add({ title: error.message, color: 'error' })
+    return
+  }
+  await client.from('movimentacoes_tanque').delete().eq('cacl_id', c.id)
+  await refresh()
+}
+
+function nomeProduto(id: string | null) {
+  const p = produtos.value?.find(x => x.id === id)
+  return p?.nome_dois || p?.nome || '—'
+}
+function nomeTanque(id: string | null) {
+  return tanques.value?.find(x => x.id === id)?.referencia || '—'
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-6">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-2xl font-semibold">
+          Histórico CACL
+        </h1>
+        <p class="text-sm text-muted mt-1">
+          Controles de estoque — pendentes do dia e emissão.
+        </p>
+      </div>
+      <div class="flex gap-2">
+        <UButton
+          to="/sessoes/operacao"
+          variant="ghost"
+          color="neutral"
+          icon="i-lucide-arrow-left"
+        >
+          Voltar
+        </UButton>
+        <UButton
+          icon="i-lucide-plus"
+          @click="novo"
+        >
+          Novo CACL
+        </UButton>
+      </div>
+    </div>
+
+    <UCard>
+      <div class="grid gap-3 md:grid-cols-3">
+        <UFormField label="Data (e pendentes)">
+          <UInput
+            v-model="dataFiltro"
+            type="date"
+            class="w-full"
+          />
+        </UFormField>
+        <UFormField label="Terminal">
+          <USelect
+            v-model="terminalId"
+            :items="terminalItems"
+            placeholder="Todos"
+            class="w-full"
+          />
+        </UFormField>
+        <UFormField label="Status">
+          <USelect
+            v-model="statusFiltro"
+            :items="statusItems"
+            placeholder="Todos"
+            class="w-full"
+          />
+        </UFormField>
+      </div>
+    </UCard>
+
+    <UCard>
+      <div
+        v-if="pending"
+        class="text-sm text-muted"
+      >
+        Carregando…
+      </div>
+      <div
+        v-else-if="!data?.length"
+        class="text-sm text-muted"
+      >
+        Nenhum CACL encontrado.
+      </div>
+      <div
+        v-else
+        class="overflow-x-auto"
+      >
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b border-default text-left text-muted">
+              <th class="py-2 pr-3 font-medium">
+                Nº
+              </th>
+              <th class="py-2 pr-3 font-medium">
+                Data
+              </th>
+              <th class="py-2 pr-3 font-medium">
+                Tanque
+              </th>
+              <th class="py-2 pr-3 font-medium">
+                Produto
+              </th>
+              <th class="py-2 pr-3 font-medium text-right">
+                Δ 20°C
+              </th>
+              <th class="py-2 pr-3 font-medium">
+                Status
+              </th>
+              <th class="py-2 font-medium" />
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="c in data"
+              :key="c.id"
+              class="border-b border-default/60"
+            >
+              <td class="py-2.5 pr-3 font-medium">
+                {{ c.numero_controle ?? '—' }}
+              </td>
+              <td class="py-2.5 pr-3">
+                {{ c.data.split('-').reverse().join('/') }}
+              </td>
+              <td class="py-2.5 pr-3">
+                {{ nomeTanque(c.tanque_id) }}
+              </td>
+              <td class="py-2.5 pr-3">
+                {{ nomeProduto(c.produto_id) }}
+              </td>
+              <td class="py-2.5 pr-3 text-right tabular-nums">
+                {{ c.entrada_saida_20 != null ? litros(c.entrada_saida_20) : '—' }}
+              </td>
+              <td class="py-2.5 pr-3">
+                <UBadge
+                  :color="colorStatusCacl(c.status)"
+                  variant="subtle"
+                >
+                  {{ labelStatusCacl(c.status) }}
+                </UBadge>
+              </td>
+              <td class="py-2.5 text-right whitespace-nowrap">
+                <UButton
+                  v-if="c.status !== 'cancelado' && c.status !== 'emitido'"
+                  size="xs"
+                  variant="ghost"
+                  @click="editar(c)"
+                >
+                  Editar
+                </UButton>
+                <UButton
+                  v-if="c.status === 'emitido'"
+                  size="xs"
+                  variant="ghost"
+                  @click="editar(c)"
+                >
+                  Ver
+                </UButton>
+                <UButton
+                  v-if="c.status !== 'cancelado'"
+                  size="xs"
+                  variant="ghost"
+                  color="error"
+                  @click="cancelar(c)"
+                >
+                  Cancelar
+                </UButton>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </UCard>
+
+    <USlideover
+      v-model:open="open"
+      :title="editId ? `CACL #${data?.find(x => x.id === editId)?.numero_controle ?? ''}` : 'Novo CACL'"
+      description="Medições inicial e final do tanque."
+    >
+      <template #body>
+        <div class="flex flex-col gap-5 p-1">
+          <div class="grid gap-3 sm:grid-cols-2">
+            <UFormField
+              label="Data"
+              required
+            >
+              <UInput
+                v-model="form.data"
+                type="date"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField label="Tipo">
+              <USelect
+                v-model="form.tipo"
+                :items="TIPOS_CACL"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField
+              label="Terminal"
+              required
+            >
+              <USelect
+                v-model="form.terminal_id"
+                :items="terminalItems"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField
+              label="Tanque"
+              required
+            >
+              <USelect
+                v-model="form.tanque_id"
+                :items="tanqueItems"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField
+              label="Produto"
+              required
+            >
+              <USelect
+                v-model="form.produto_id"
+                :items="produtoItems"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField label="Empresa">
+              <USelect
+                v-model="form.empresa_id"
+                :items="empresaItems"
+                class="w-full"
+              />
+            </UFormField>
+          </div>
+
+          <div>
+            <h3 class="text-sm font-semibold mb-2">
+              Medição inicial
+            </h3>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <UFormField label="Horário">
+                <UInput
+                  v-model="form.horario_inicial"
+                  type="time"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField label="Altura (cm)">
+                <UInput
+                  v-model="form.altura_total_cm_inicial"
+                  type="number"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField label="Vol. ambiente (L)">
+                <UInput
+                  v-model="form.volume_ambiente_inicial"
+                  type="number"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField label="Vol. 20°C (L)">
+                <UInput
+                  v-model="form.volume_20_inicial"
+                  type="number"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField label="Temp. tanque">
+                <UInput
+                  v-model="form.temperatura_tanque_inicial"
+                  type="number"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField label="Dens. observada">
+                <UInput
+                  v-model="form.densidade_observada_inicial"
+                  type="number"
+                  step="0.0001"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField label="Dens. 20°C">
+                <UInput
+                  v-model="form.densidade_20_inicial"
+                  type="number"
+                  step="0.0001"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField label="FCV">
+                <UInput
+                  v-model="form.fator_correcao_inicial"
+                  type="number"
+                  step="0.0001"
+                  class="w-full"
+                />
+              </UFormField>
+            </div>
+          </div>
+
+          <div>
+            <h3 class="text-sm font-semibold mb-2">
+              Medição final
+            </h3>
+            <div class="grid gap-3 sm:grid-cols-2">
+              <UFormField label="Horário">
+                <UInput
+                  v-model="form.horario_final"
+                  type="time"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField label="Altura (cm)">
+                <UInput
+                  v-model="form.altura_total_cm_final"
+                  type="number"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField label="Vol. ambiente (L)">
+                <UInput
+                  v-model="form.volume_ambiente_final"
+                  type="number"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField label="Vol. 20°C (L)">
+                <UInput
+                  v-model="form.volume_20_final"
+                  type="number"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField label="Temp. tanque">
+                <UInput
+                  v-model="form.temperatura_tanque_final"
+                  type="number"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField label="Dens. observada">
+                <UInput
+                  v-model="form.densidade_observada_final"
+                  type="number"
+                  step="0.0001"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField label="Dens. 20°C">
+                <UInput
+                  v-model="form.densidade_20_final"
+                  type="number"
+                  step="0.0001"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField label="Faturado (L)">
+                <UInput
+                  v-model="form.faturado_final"
+                  type="number"
+                  class="w-full"
+                />
+              </UFormField>
+            </div>
+          </div>
+
+          <div class="rounded-lg border border-default p-3 text-sm grid gap-1 sm:grid-cols-3">
+            <div>Δ amb: <span class="font-medium tabular-nums">{{ derivados.amb != null ? litros(derivados.amb) : '—' }}</span></div>
+            <div>Δ 20°C: <span class="font-medium tabular-nums">{{ derivados.v20 != null ? litros(derivados.v20) : '—' }}</span></div>
+            <div>Dif. fat.: <span class="font-medium tabular-nums">{{ derivados.dif != null ? litros(derivados.dif) : '—' }}</span></div>
+          </div>
+
+          <UFormField label="Observações">
+            <UTextarea
+              v-model="form.observacoes"
+              class="w-full"
+            />
+          </UFormField>
+        </div>
+      </template>
+      <template #footer>
+        <div class="flex justify-end gap-2">
+          <UButton
+            variant="ghost"
+            color="neutral"
+            @click="open = false"
+          >
+            Fechar
+          </UButton>
+          <UButton
+            :loading="salvando"
+            variant="soft"
+            @click="salvar(false)"
+          >
+            Salvar pendente
+          </UButton>
+          <UButton
+            :loading="salvando"
+            icon="i-lucide-check"
+            @click="salvar(true)"
+          >
+            Emitir
+          </UButton>
+        </div>
+      </template>
+    </USlideover>
+  </div>
+</template>

@@ -457,6 +457,7 @@ export interface Database {
           nome_dois: string | null
           codigo: string | null
           ativo: boolean
+          tabela_alcool: boolean
           created_at: string
         }
         Insert: {
@@ -465,6 +466,7 @@ export interface Database {
           nome_dois?: string | null
           codigo?: string | null
           ativo?: boolean
+          tabela_alcool?: boolean
           created_at?: string
         }
         Update: {
@@ -473,6 +475,7 @@ export interface Database {
           nome_dois?: string | null
           codigo?: string | null
           ativo?: boolean
+          tabela_alcool?: boolean
           created_at?: string
         }
         Relationships: []
@@ -857,6 +860,9 @@ export interface Database {
           saida_amb: number
           saida_vinte: number
           created_at: string
+          cacl_id: string | null
+          bombeio_id: string | null
+          estoque_final_calculado: number | null
         }
         Insert: {
           id?: string
@@ -874,6 +880,9 @@ export interface Database {
           saida_amb?: number
           saida_vinte?: number
           created_at?: string
+          cacl_id?: string | null
+          bombeio_id?: string | null
+          estoque_final_calculado?: number | null
         }
         Update: {
           id?: string
@@ -890,6 +899,393 @@ export interface Database {
           entrada_vinte?: number
           saida_amb?: number
           saida_vinte?: number
+          created_at?: string
+          cacl_id?: string | null
+          bombeio_id?: string | null
+          estoque_final_calculado?: number | null
+        }
+        Relationships: []
+      }
+      cacl: {
+        Row: {
+          id: string
+          numero_controle: number | null
+          data: string
+          tipo: string
+          status: string
+          produto_id: string | null
+          tanque_id: string | null
+          terminal_id: string | null
+          empresa_id: string | null
+          created_by: string | null
+          horario_inicial: string | null
+          altura_total_cm_inicial: number | null
+          volume_ambiente_inicial: number | null
+          volume_20_inicial: number | null
+          temperatura_tanque_inicial: number | null
+          densidade_observada_inicial: number | null
+          temperatura_amostra_inicial: number | null
+          densidade_20_inicial: number | null
+          fator_correcao_inicial: number | null
+          massa_inicial: number | null
+          volume_agua_inicial: number | null
+          horario_final: string | null
+          altura_total_cm_final: number | null
+          volume_ambiente_final: number | null
+          volume_20_final: number | null
+          temperatura_tanque_final: number | null
+          densidade_observada_final: number | null
+          temperatura_amostra_final: number | null
+          densidade_20_final: number | null
+          fator_correcao_final: number | null
+          massa_final: number | null
+          volume_agua_final: number | null
+          entrada_saida_ambiente: number | null
+          entrada_saida_20: number | null
+          faturado_final: number | null
+          diferenca_faturado: number | null
+          porcentagem_diferenca: number | null
+          estoque_final_calculado: number | null
+          sobra_perda: number | null
+          total_entradas: number | null
+          total_saidas: number | null
+          observacoes: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          numero_controle?: number | null
+          data?: string
+          tipo?: string
+          status?: string
+          produto_id?: string | null
+          tanque_id?: string | null
+          terminal_id?: string | null
+          empresa_id?: string | null
+          created_by?: string | null
+          horario_inicial?: string | null
+          altura_total_cm_inicial?: number | null
+          volume_ambiente_inicial?: number | null
+          volume_20_inicial?: number | null
+          temperatura_tanque_inicial?: number | null
+          densidade_observada_inicial?: number | null
+          temperatura_amostra_inicial?: number | null
+          densidade_20_inicial?: number | null
+          fator_correcao_inicial?: number | null
+          massa_inicial?: number | null
+          volume_agua_inicial?: number | null
+          horario_final?: string | null
+          altura_total_cm_final?: number | null
+          volume_ambiente_final?: number | null
+          volume_20_final?: number | null
+          temperatura_tanque_final?: number | null
+          densidade_observada_final?: number | null
+          temperatura_amostra_final?: number | null
+          densidade_20_final?: number | null
+          fator_correcao_final?: number | null
+          massa_final?: number | null
+          volume_agua_final?: number | null
+          entrada_saida_ambiente?: number | null
+          entrada_saida_20?: number | null
+          faturado_final?: number | null
+          diferenca_faturado?: number | null
+          porcentagem_diferenca?: number | null
+          estoque_final_calculado?: number | null
+          sobra_perda?: number | null
+          total_entradas?: number | null
+          total_saidas?: number | null
+          observacoes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          numero_controle?: number | null
+          data?: string
+          tipo?: string
+          status?: string
+          produto_id?: string | null
+          tanque_id?: string | null
+          terminal_id?: string | null
+          empresa_id?: string | null
+          created_by?: string | null
+          horario_inicial?: string | null
+          altura_total_cm_inicial?: number | null
+          volume_ambiente_inicial?: number | null
+          volume_20_inicial?: number | null
+          temperatura_tanque_inicial?: number | null
+          densidade_observada_inicial?: number | null
+          temperatura_amostra_inicial?: number | null
+          densidade_20_inicial?: number | null
+          fator_correcao_inicial?: number | null
+          massa_inicial?: number | null
+          volume_agua_inicial?: number | null
+          horario_final?: string | null
+          altura_total_cm_final?: number | null
+          volume_ambiente_final?: number | null
+          volume_20_final?: number | null
+          temperatura_tanque_final?: number | null
+          densidade_observada_final?: number | null
+          temperatura_amostra_final?: number | null
+          densidade_20_final?: number | null
+          fator_correcao_final?: number | null
+          massa_final?: number | null
+          volume_agua_final?: number | null
+          entrada_saida_ambiente?: number | null
+          entrada_saida_20?: number | null
+          faturado_final?: number | null
+          diferenca_faturado?: number | null
+          porcentagem_diferenca?: number | null
+          estoque_final_calculado?: number | null
+          sobra_perda?: number | null
+          total_entradas?: number | null
+          total_saidas?: number | null
+          observacoes?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      ordens_analises: {
+        Row: {
+          id: string
+          numero_controle: number | null
+          data_criacao: string
+          tipo_analise: string
+          status: string
+          terminal_id: string | null
+          movimentacao_id: string | null
+          ordem_id: string | null
+          usuario_id: string | null
+          produto_id: string | null
+          produto_nome: string | null
+          transportadora: string | null
+          motorista: string | null
+          notas_fiscais: string | null
+          placa_cavalo: string | null
+          carreta1: string | null
+          carreta2: string | null
+          temperatura_amostra: number | null
+          densidade_observada: number | null
+          temperatura_ct: number | null
+          densidade_20c: number | null
+          fator_correcao: number | null
+          origem_ambiente: number | null
+          destino_ambiente: number | null
+          origem_20c: number | null
+          destino_20c: number | null
+          analise_concluida: boolean
+          data_analise: string | null
+          hora_analise: string | null
+          tipo_operacao: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          numero_controle?: number | null
+          data_criacao?: string
+          tipo_analise?: string
+          status?: string
+          terminal_id?: string | null
+          movimentacao_id?: string | null
+          ordem_id?: string | null
+          usuario_id?: string | null
+          produto_id?: string | null
+          produto_nome?: string | null
+          transportadora?: string | null
+          motorista?: string | null
+          notas_fiscais?: string | null
+          placa_cavalo?: string | null
+          carreta1?: string | null
+          carreta2?: string | null
+          temperatura_amostra?: number | null
+          densidade_observada?: number | null
+          temperatura_ct?: number | null
+          densidade_20c?: number | null
+          fator_correcao?: number | null
+          origem_ambiente?: number | null
+          destino_ambiente?: number | null
+          origem_20c?: number | null
+          destino_20c?: number | null
+          analise_concluida?: boolean
+          data_analise?: string | null
+          hora_analise?: string | null
+          tipo_operacao?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          numero_controle?: number | null
+          data_criacao?: string
+          tipo_analise?: string
+          status?: string
+          terminal_id?: string | null
+          movimentacao_id?: string | null
+          ordem_id?: string | null
+          usuario_id?: string | null
+          produto_id?: string | null
+          produto_nome?: string | null
+          transportadora?: string | null
+          motorista?: string | null
+          notas_fiscais?: string | null
+          placa_cavalo?: string | null
+          carreta1?: string | null
+          carreta2?: string | null
+          temperatura_amostra?: number | null
+          densidade_observada?: number | null
+          temperatura_ct?: number | null
+          densidade_20c?: number | null
+          fator_correcao?: number | null
+          origem_ambiente?: number | null
+          destino_ambiente?: number | null
+          origem_20c?: number | null
+          destino_20c?: number | null
+          analise_concluida?: boolean
+          data_analise?: string | null
+          hora_analise?: string | null
+          tipo_operacao?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      bombeios: {
+        Row: {
+          id: string
+          num_controle: number | null
+          data: string
+          horario: string | null
+          terminal_id: string | null
+          empresa_id: string | null
+          tanque_id: string | null
+          tanque_id_2: string | null
+          medicao_inicial_id: string | null
+          medicao_final_id: string | null
+          volumes_solicitados: Record<string, number>
+          quantidades_faturadas: Record<string, number>
+          total_bombeio: number | null
+          qtd_total_faturada: number | null
+          rateio: boolean
+          observacoes: string | null
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          num_controle?: number | null
+          data?: string
+          horario?: string | null
+          terminal_id?: string | null
+          empresa_id?: string | null
+          tanque_id?: string | null
+          tanque_id_2?: string | null
+          medicao_inicial_id?: string | null
+          medicao_final_id?: string | null
+          volumes_solicitados?: Record<string, number>
+          quantidades_faturadas?: Record<string, number>
+          total_bombeio?: number | null
+          qtd_total_faturada?: number | null
+          rateio?: boolean
+          observacoes?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          num_controle?: number | null
+          data?: string
+          horario?: string | null
+          terminal_id?: string | null
+          empresa_id?: string | null
+          tanque_id?: string | null
+          tanque_id_2?: string | null
+          medicao_inicial_id?: string | null
+          medicao_final_id?: string | null
+          volumes_solicitados?: Record<string, number>
+          quantidades_faturadas?: Record<string, number>
+          total_bombeio?: number | null
+          qtd_total_faturada?: number | null
+          rateio?: boolean
+          observacoes?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      medicoes: {
+        Row: {
+          id: string
+          num_controle: number | null
+          data: string
+          horario: string | null
+          produto_id: string | null
+          tanque_id: string | null
+          terminal_id: string | null
+          usuario_id: string | null
+          bombeio_id: string | null
+          altura_total_cm: number | null
+          volume_total_liquido: number | null
+          vol_agua: number | null
+          temperatura_tanque: number | null
+          densidade_observada: number | null
+          temperatura_amostra: number | null
+          densidade_20: number | null
+          fcv: number | null
+          massa: number | null
+          volume_20: number | null
+          volume_ambiente: number | null
+          observacoes: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          num_controle?: number | null
+          data?: string
+          horario?: string | null
+          produto_id?: string | null
+          tanque_id?: string | null
+          terminal_id?: string | null
+          usuario_id?: string | null
+          bombeio_id?: string | null
+          altura_total_cm?: number | null
+          volume_total_liquido?: number | null
+          vol_agua?: number | null
+          temperatura_tanque?: number | null
+          densidade_observada?: number | null
+          temperatura_amostra?: number | null
+          densidade_20?: number | null
+          fcv?: number | null
+          massa?: number | null
+          volume_20?: number | null
+          volume_ambiente?: number | null
+          observacoes?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          num_controle?: number | null
+          data?: string
+          horario?: string | null
+          produto_id?: string | null
+          tanque_id?: string | null
+          terminal_id?: string | null
+          usuario_id?: string | null
+          bombeio_id?: string | null
+          altura_total_cm?: number | null
+          volume_total_liquido?: number | null
+          vol_agua?: number | null
+          temperatura_tanque?: number | null
+          densidade_observada?: number | null
+          temperatura_amostra?: number | null
+          densidade_20?: number | null
+          fcv?: number | null
+          massa?: number | null
+          volume_20?: number | null
+          volume_ambiente?: number | null
+          observacoes?: string | null
           created_at?: string
         }
         Relationships: []

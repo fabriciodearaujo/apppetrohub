@@ -45,15 +45,15 @@ export const CARDS_CATALOGO: CardCatalogo[] = [
   { tipo: 'controle_acesso', titulo: 'Controle de acesso', sessao: 'Configurações', descricao: 'Permissões por módulo', icone: 'i-lucide-shield', ordem: 20, rota: '/configuracoes/controle-acesso' },
 
   // Operação
-  { tipo: 'ordens_analise', titulo: 'Ordens / Análises', sessao: 'Operação', descricao: 'Ordens de análise', icone: 'i-lucide-clipboard-list', ordem: 10, rota: '/modulos/ordens_analise' },
-  { tipo: 'historico_cacl', titulo: 'Histórico CACL', sessao: 'Operação', descricao: 'Histórico de CACLs', icone: 'i-lucide-history', ordem: 20, rota: '/modulos/historico_cacl' },
-  { tipo: 'tabelas_conversao', titulo: 'Tabelas de conversão', sessao: 'Operação', descricao: 'TCV / TCD', icone: 'i-lucide-table', ordem: 30, rota: '/modulos/tabelas_conversao' },
+  { tipo: 'ordens_analise', titulo: 'Ordens / Análises', sessao: 'Operação', descricao: 'Certificados / análises', icone: 'i-lucide-clipboard-list', ordem: 10, rota: '/operacao/certificados' },
+  { tipo: 'historico_cacl', titulo: 'Histórico CACL', sessao: 'Operação', descricao: 'Histórico de CACLs', icone: 'i-lucide-history', ordem: 20, rota: '/operacao/cacl' },
+  { tipo: 'tabelas_conversao', titulo: 'Tabelas de conversão', sessao: 'Operação', descricao: 'TCV / TCD', icone: 'i-lucide-table', ordem: 30, rota: '/relatorios/downloads' },
   { tipo: 'tanques', titulo: 'Tanques', sessao: 'Operação', descricao: 'Gestão de tanques', icone: 'i-lucide-cylinder', ordem: 40, rota: '/estoques/tanques' },
   { tipo: 'estoque_por_tanque', titulo: 'Estoque por tanque', sessao: 'Operação', descricao: 'Saldo por tanque', icone: 'i-lucide-layers', ordem: 50, rota: '/estoques/por-tanque' },
   { tipo: 'estoque_produto', titulo: 'Estoque por produto', sessao: 'Operação', descricao: 'Saldo por produto', icone: 'i-lucide-droplets', ordem: 60, rota: '/estoques/geral' },
   { tipo: 'resultados', titulo: 'Resultados', sessao: 'Operação', descricao: 'Resultados operacionais', icone: 'i-lucide-chart-line', ordem: 70, rota: '/modulos/resultados' },
   { tipo: 'registro_preset', titulo: 'Registro de preset', sessao: 'Operação', descricao: 'Presets diários', icone: 'i-lucide-sliders-horizontal', ordem: 80, rota: '/modulos/registro_preset' },
-  { tipo: 'gestao_bombeios', titulo: 'Gestão de bombeios', sessao: 'Operação', descricao: 'Bombeios e rateio', icone: 'i-lucide-waves', ordem: 90, rota: '/modulos/gestao_bombeios' },
+  { tipo: 'gestao_bombeios', titulo: 'Gestão de bombeios', sessao: 'Operação', descricao: 'Bombeios e rateio', icone: 'i-lucide-waves', ordem: 90, rota: '/operacao/bombeios' },
   { tipo: 'calculadora_arqueacao', titulo: 'Calculadora de arqueação', sessao: 'Operação', descricao: 'Cálculo volumétrico', icone: 'i-lucide-calculator', ordem: 100, rota: '/modulos/calculadora_arqueacao' },
   { tipo: 'controle_aditivo', titulo: 'Controle de aditivo', sessao: 'Operação', descricao: 'Aditivos', icone: 'i-lucide-flask-round', ordem: 110, rota: '/modulos/controle_aditivo' },
   { tipo: 'alocacao', titulo: 'Alocação', sessao: 'Operação', descricao: 'Alocação de tanques', icone: 'i-lucide-map-pinned', ordem: 120, rota: '/modulos/alocacao' },
@@ -81,9 +81,9 @@ export const CARDS_CATALOGO: CardCatalogo[] = [
   { tipo: 'documentacao', titulo: 'Documentação', sessao: 'Gestão de Frota', descricao: 'Controle de documentos', icone: 'i-lucide-folder-open', ordem: 40, rota: '/frota/documentacao' },
 
   // Suprimentos
-  { tipo: 'bombeios', titulo: 'Bombeios', sessao: 'Suprimentos', descricao: 'Em breve', icone: 'i-lucide-droplet', ordem: 10, rota: '/modulos/bombeios', emBreve: true },
-  { tipo: 'tabela_precos_refinaria', titulo: 'Tabela de preços', sessao: 'Suprimentos', descricao: 'Preços refinaria', icone: 'i-lucide-badge-dollar-sign', ordem: 20, rota: '/modulos/tabela_precos_refinaria' },
-  { tipo: 'ordem_bombeio', titulo: 'Ordem de bombeio', sessao: 'Suprimentos', descricao: 'Ordens de bombeio', icone: 'i-lucide-list-ordered', ordem: 30, rota: '/modulos/ordem_bombeio' },
+  { tipo: 'bombeios', titulo: 'Bombeios', sessao: 'Suprimentos', descricao: 'Gestão de bombeios', icone: 'i-lucide-droplet', ordem: 10, rota: '/operacao/bombeios' },
+  { tipo: 'tabela_precos_refinaria', titulo: 'Tabela de preços', sessao: 'Suprimentos', descricao: 'Preços refinaria', icone: 'i-lucide-badge-dollar-sign', ordem: 20, rota: '/modulos/tabela_precos_refinaria', emBreve: true },
+  { tipo: 'ordem_bombeio', titulo: 'Ordem de bombeio', sessao: 'Suprimentos', descricao: 'Ordens de bombeio', icone: 'i-lucide-list-ordered', ordem: 30, rota: '/operacao/bombeios' },
 
   // Lab / Fin / Almox
   { tipo: 'temp_dens_media', titulo: 'Temp. / dens. média', sessao: 'Laboratório', descricao: 'Médias de temperatura e densidade', icone: 'i-lucide-thermometer', ordem: 10, rota: '/laboratorio/temp-densidade' },

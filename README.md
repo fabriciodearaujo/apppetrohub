@@ -15,6 +15,7 @@ Infra antiga do Flutter **não** é reutilizada. Use um projeto Supabase novo.
    - [`supabase/migrations/004_suporte_lab_downloads.sql`](supabase/migrations/004_suporte_lab_downloads.sql)
    - [`supabase/migrations/005_estoques.sql`](supabase/migrations/005_estoques.sql)
    - [`supabase/migrations/006_vendas_circuito.sql`](supabase/migrations/006_vendas_circuito.sql)
+   - [`supabase/migrations/007_operacao_critica.sql`](supabase/migrations/007_operacao_critica.sql)
 
 ## Setup
 
@@ -60,6 +61,9 @@ No Supabase Auth → URL Configuration:
 | `/vendas/saidas` | Relatório de saídas |
 | `/circuito/visao-geral` | Kanban do circuito |
 | `/circuito/criar-ordem` | Criar ordem + NF |
+| `/operacao/cacl` | Histórico / emitir CACL |
+| `/operacao/certificados` | Certificados origem/destino |
+| `/operacao/bombeios` | Bombeios + medições + rateio |
 | `/perfil` | Perfil |
 
 ## Convenções

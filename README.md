@@ -20,6 +20,7 @@ Infra antiga do Flutter **não** é reutilizada. Use um projeto Supabase novo.
    - [`supabase/migrations/009_operacao_auxiliar.sql`](supabase/migrations/009_operacao_auxiliar.sql)
    - [`supabase/migrations/010_contratos_financeiro.sql`](supabase/migrations/010_contratos_financeiro.sql)
    - [`supabase/migrations/011_corp_modulos.sql`](supabase/migrations/011_corp_modulos.sql)
+   - [`supabase/migrations/012_tabelas_conversao_rateio.sql`](supabase/migrations/012_tabelas_conversao_rateio.sql)
 
 ## Setup
 
@@ -101,6 +102,9 @@ Várias telas de relatório exportam **CSV** (separador `;`, BOM UTF-8 para Exce
 | `/compliance/checklists` | Checklists |
 | `/compliance/nao-conformidades` | Não conformidades |
 | `/circuito/ordem/[id]` | Detalhe da ordem |
+| `/circuito/radar` | Radar por estágio |
+| `/circuito/acompanhamento/[status]` | Lista do estágio |
+| `/operacao/cacl/[id]` | Visualização / impressão CACL |
 | `/perfil` | Perfil |
 
 ## Convenções

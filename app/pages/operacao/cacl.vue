@@ -14,6 +14,8 @@ definePageMeta({ middleware: ['auth'] })
 const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
+const { lookupAlcool, lookupPetroleo } = useConversao()
+const buscandoFcv = ref<'inicial' | 'final' | null>(null)
 
 type Cacl = Database['public']['Tables']['cacl']['Row']
 
@@ -63,10 +65,45 @@ const { data: terminais } = await useAsyncData('op-cacl-term', async () => {
 })
 
 const { data: produtos } = await useAsyncData('op-cacl-prod', async () => {
-  const { data, error } = await client.from('produtos').select('id, nome, nome_dois').eq('ativo', true).order('nome')
+  const { data, error } = await client
+    .from('produtos')
+    .select('id, nome, nome_dois, tabela_alcool')
+    .eq('ativo', true)
+    .order('nome')
   if (error) throw error
   return data
 })
+
+function isAlcoolProduto(produtoId?: string) {
+  return !!produtos.value?.find(x => x.id === produtoId)?.tabela_alcool
+}
+
+async function buscarFcv(fase: 'inicial' | 'final') {
+  const temp = numOrNull(fase === 'inicial' ? form.temperatura_amostra_inicial : form.temperatura_amostra_final)
+  const dens = numOrNull(fase === 'inicial' ? form.densidade_observada_inicial : form.densidade_observada_final)
+  if (temp == null || dens == null) {
+    toast.add({ title: 'Informe temperatura da amostra e densidade observada.', color: 'warning' })
+    return
+  }
+  buscandoFcv.value = fase
+  try {
+    const r = isAlcoolProduto(form.produto_id)
+      ? await lookupAlcool(temp, dens)
+      : await lookupPetroleo(temp, dens)
+    if (fase === 'inicial') {
+      form.densidade_20_inicial = String(r.dens20)
+      form.fator_correcao_inicial = String(r.fcv)
+    } else {
+      form.densidade_20_final = String(r.dens20)
+      form.fator_correcao_final = String(r.fcv)
+    }
+    toast.add({ title: `FCV ${r.fcv} · dens20 ${r.dens20} (${r.fonte})`, color: 'success' })
+  } catch (e) {
+    toast.add({ title: e instanceof Error ? e.message : 'Erro no lookup', color: 'error' })
+  } finally {
+    buscandoFcv.value = null
+  }
+}
 
 const { data: tanques } = await useAsyncData('op-cacl-tanques', async () => {
   const { data, error } = await client
@@ -469,10 +506,9 @@ function nomeTanque(id: string | null) {
                   Editar
                 </UButton>
                 <UButton
-                  v-if="c.status === 'emitido'"
                   size="xs"
                   variant="ghost"
-                  @click="editar(c)"
+                  :to="`/operacao/cacl/${c.id}`"
                 >
                   Ver
                 </UButton>
@@ -596,6 +632,13 @@ function nomeTanque(id: string | null) {
                   class="w-full"
                 />
               </UFormField>
+              <UFormField label="Temp. amostra">
+                <UInput
+                  v-model="form.temperatura_amostra_inicial"
+                  type="number"
+                  class="w-full"
+                />
+              </UFormField>
               <UFormField label="Dens. observada">
                 <UInput
                   v-model="form.densidade_observada_inicial"
@@ -613,12 +656,21 @@ function nomeTanque(id: string | null) {
                 />
               </UFormField>
               <UFormField label="FCV">
-                <UInput
-                  v-model="form.fator_correcao_inicial"
-                  type="number"
-                  step="0.0001"
-                  class="w-full"
-                />
+                <div class="flex gap-2">
+                  <UInput
+                    v-model="form.fator_correcao_inicial"
+                    type="number"
+                    step="0.0001"
+                    class="w-full"
+                  />
+                  <UButton
+                    :loading="buscandoFcv === 'inicial'"
+                    variant="soft"
+                    @click="buscarFcv('inicial')"
+                  >
+                    Buscar FCV
+                  </UButton>
+                </div>
               </UFormField>
             </div>
           </div>
@@ -663,6 +715,13 @@ function nomeTanque(id: string | null) {
                   class="w-full"
                 />
               </UFormField>
+              <UFormField label="Temp. amostra">
+                <UInput
+                  v-model="form.temperatura_amostra_final"
+                  type="number"
+                  class="w-full"
+                />
+              </UFormField>
               <UFormField label="Dens. observada">
                 <UInput
                   v-model="form.densidade_observada_final"
@@ -678,6 +737,23 @@ function nomeTanque(id: string | null) {
                   step="0.0001"
                   class="w-full"
                 />
+              </UFormField>
+              <UFormField label="FCV">
+                <div class="flex gap-2">
+                  <UInput
+                    v-model="form.fator_correcao_final"
+                    type="number"
+                    step="0.0001"
+                    class="w-full"
+                  />
+                  <UButton
+                    :loading="buscandoFcv === 'final'"
+                    variant="soft"
+                    @click="buscarFcv('final')"
+                  >
+                    Buscar FCV
+                  </UButton>
+                </div>
               </UFormField>
               <UFormField label="Faturado (L)">
                 <UInput

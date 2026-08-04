@@ -4,17 +4,24 @@ import { litros } from '~/utils/estoque'
 
 definePageMeta({ middleware: ['auth'] })
 
-/** Calculadora client-side (sem tabelas TCV/TCD/arqueação no MVP). */
+const { lookupAlcool, lookupPetroleo } = useConversao()
+const toast = useToast()
+
 const form = reactive({
+  modo: 'petroleo' as 'petroleo' | 'alcool',
   altura_cm: '',
   capacidade: '',
   altura_max_cm: '',
   volume_tabela: '',
   dens_obs: '',
   dens_20: '',
-  temp_amostra: '',
-  fcv: '1'
+  temp_amostra: '20',
+  fcv: '1',
+  grau: ''
 })
+
+const buscando = ref(false)
+const fonte = ref('')
 
 const volumeEstimado = computed(() => {
   const alt = numOrNull(form.altura_cm)
@@ -37,8 +44,42 @@ const massa = computed(() => {
   const v20 = volume20.value
   const d = numOrNull(form.dens_20) ?? numOrNull(form.dens_obs)
   if (v20 == null || d == null) return null
-  return v20 * d
+  const dens = d < 10 ? d : d / 1000
+  return v20 * dens
 })
+
+async function buscarTabela() {
+  const temp = numOrNull(form.temp_amostra)
+  const dens = numOrNull(form.dens_obs)
+  if (temp == null || dens == null) {
+    toast.add({ title: 'Informe temperatura e densidade observada.', color: 'warning' })
+    return
+  }
+  buscando.value = true
+  try {
+    if (form.modo === 'alcool') {
+      const r = await lookupAlcool(temp, dens)
+      form.fcv = String(r.fcv)
+      form.dens_20 = String(r.dens20)
+      form.grau = r.grau != null ? String(r.grau) : ''
+      fonte.value = r.fonte
+    } else {
+      const r = await lookupPetroleo(temp, dens)
+      form.fcv = String(r.fcv)
+      form.dens_20 = String(r.dens20)
+      form.grau = ''
+      fonte.value = r.fonte
+    }
+    toast.add({
+      title: `FCV ${form.fcv} · dens20 ${form.dens_20} (${fonte.value})`,
+      color: 'success'
+    })
+  } catch (e) {
+    toast.add({ title: e instanceof Error ? e.message : 'Erro no lookup', color: 'error' })
+  } finally {
+    buscando.value = false
+  }
+}
 </script>
 
 <template>
@@ -49,7 +90,7 @@ const massa = computed(() => {
           Calculadora de arqueação
         </h1>
         <p class="text-sm text-muted mt-1">
-          Estimativa linear por altura ou volume de tabela + FCV (sem seed TCV/TCD).
+          Volume + lookup TCV/TCD (tabela ou fórmula de fallback).
         </p>
       </div>
       <UButton
@@ -61,6 +102,19 @@ const massa = computed(() => {
         Voltar
       </UButton>
     </div>
+
+    <UCard>
+      <UFormField label="Produto / tabela">
+        <USelect
+          v-model="form.modo"
+          :items="[
+            { label: 'Gasolina / Diesel (TCD + TCV)', value: 'petroleo' },
+            { label: 'Etanol (TCV álcool)', value: 'alcool' }
+          ]"
+          class="w-full"
+        />
+      </UFormField>
+    </UCard>
 
     <UCard>
       <h2 class="text-sm font-semibold mb-3">
@@ -89,13 +143,10 @@ const massa = computed(() => {
           />
         </UFormField>
       </div>
-    </UCard>
-
-    <UCard>
-      <h2 class="text-sm font-semibold mb-3">
-        Ou volume de tabela
-      </h2>
-      <UFormField label="Volume tabela (L)">
+      <UFormField
+        label="Ou volume de tabela (L)"
+        class="mt-3"
+      >
         <UInput
           v-model="form.volume_tabela"
           type="number"
@@ -106,14 +157,28 @@ const massa = computed(() => {
 
     <UCard>
       <h2 class="text-sm font-semibold mb-3">
-        Correção
+        Correção volumétrica
       </h2>
       <div class="grid gap-3 sm:grid-cols-2">
-        <UFormField label="Dens. observada">
+        <UFormField
+          label="Temp. amostra (°C)"
+          required
+        >
+          <UInput
+            v-model="form.temp_amostra"
+            type="number"
+            class="w-full"
+          />
+        </UFormField>
+        <UFormField
+          label="Dens. observada"
+          required
+        >
           <UInput
             v-model="form.dens_obs"
             type="number"
-            step="0.0001"
+            step="0.1"
+            placeholder="740 ou 0.740"
             class="w-full"
           />
         </UFormField>
@@ -121,14 +186,7 @@ const massa = computed(() => {
           <UInput
             v-model="form.dens_20"
             type="number"
-            step="0.0001"
-            class="w-full"
-          />
-        </UFormField>
-        <UFormField label="Temp. amostra">
-          <UInput
-            v-model="form.temp_amostra"
-            type="number"
+            step="0.1"
             class="w-full"
           />
         </UFormField>
@@ -140,6 +198,29 @@ const massa = computed(() => {
             class="w-full"
           />
         </UFormField>
+        <UFormField
+          v-if="form.modo === 'alcool'"
+          label="Grau GL"
+        >
+          <UInput
+            v-model="form.grau"
+            type="number"
+            class="w-full"
+          />
+        </UFormField>
+      </div>
+      <div class="mt-4 flex flex-wrap items-center gap-2">
+        <UButton
+          :loading="buscando"
+          icon="i-lucide-table"
+          @click="buscarTabela"
+        >
+          Buscar na tabela
+        </UButton>
+        <span
+          v-if="fonte"
+          class="text-xs text-muted"
+        >Fonte: {{ fonte }}</span>
       </div>
     </UCard>
 
@@ -163,15 +244,15 @@ const massa = computed(() => {
         </div>
         <div>
           <p class="text-xs text-muted">
-            Massa (t approx.)
+            Massa (t)
           </p>
           <p class="text-xl font-semibold tabular-nums">
-            {{ massa != null ? (massa / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 3 }) : '—' }}
+            {{ massa != null ? massa.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) : '—' }}
           </p>
         </div>
       </div>
       <p class="text-xs text-muted mt-4">
-        Para lookup oficial TCV/TCD, use Downloads. Tabelas de arqueação por tanque ficam para fase futura.
+        Seed amostral em migration 012 — substitua pelos valores oficiais TCV/TCD no Supabase.
       </p>
     </UCard>
   </div>

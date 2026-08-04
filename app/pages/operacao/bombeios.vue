@@ -28,6 +28,7 @@ const form = reactive({
   total_bombeio: '',
   rateio: false,
   observacoes: '',
+  cotas: [] as { empresa_id: string, nome: string, volume: string, faturado: string }[],
   // medição inicial
   ini_altura: '',
   ini_vol_amb: '',
@@ -106,6 +107,24 @@ watch(() => form.tanque_id, (id) => {
   if (t?.produto_id) form.produto_id = t.produto_id
 })
 
+function syncCotasFromEmpresas() {
+  if (form.cotas.length) return
+  form.cotas = (empresas.value ?? []).map(e => ({
+    empresa_id: e.id,
+    nome: e.nome_dois || e.nome,
+    volume: '',
+    faturado: ''
+  }))
+}
+
+function adicionarCota() {
+  form.cotas.push({ empresa_id: '', nome: '', volume: '', faturado: '' })
+}
+
+const totalCotas = computed(() =>
+  form.cotas.reduce((s, c) => s + (numOrNull(c.volume) || 0), 0)
+)
+
 const delta20 = computed(() => {
   const i = numOrNull(form.ini_vol_20)
   const f = numOrNull(form.fim_vol_20)
@@ -126,6 +145,7 @@ function novo() {
     total_bombeio: '',
     rateio: false,
     observacoes: '',
+    cotas: [],
     ini_altura: '',
     ini_vol_amb: '',
     ini_vol_20: '',
@@ -141,6 +161,7 @@ function novo() {
     fim_dens20: '',
     fim_fcv: ''
   })
+  syncCotasFromEmpresas()
   open.value = true
 }
 
@@ -155,8 +176,26 @@ async function carregarEdicao(b: Bombeio) {
     qtd_total_faturada: b.qtd_total_faturada != null ? String(b.qtd_total_faturada) : '',
     total_bombeio: b.total_bombeio != null ? String(b.total_bombeio) : '',
     rateio: b.rateio,
-    observacoes: b.observacoes || ''
+    observacoes: b.observacoes || '',
+    cotas: []
   })
+
+  const vols = (b.volumes_solicitados || {}) as Record<string, number>
+  const fats = (b.quantidades_faturadas || {}) as Record<string, number>
+  const nomes = Object.keys(vols)
+  if (nomes.length) {
+    form.cotas = nomes.map((nome) => {
+      const emp = empresas.value?.find(e => e.nome === nome || e.nome_dois === nome)
+      return {
+        empresa_id: emp?.id || '',
+        nome,
+        volume: String(vols[nome] ?? ''),
+        faturado: String(fats[nome] ?? '')
+      }
+    })
+  } else {
+    syncCotasFromEmpresas()
+  }
 
   if (b.medicao_inicial_id) {
     const { data: mi } = await client.from('medicoes').select('*').eq('id', b.medicao_inicial_id).maybeSingle()
@@ -231,41 +270,47 @@ async function salvar() {
 
   salvando.value = true
   try {
-    const qtdFat = numOrNull(form.qtd_total_faturada)
-    const total = numOrNull(form.total_bombeio) ?? (delta20.value != null ? Math.abs(delta20.value) : null)
+    const volumes: Record<string, number> = {}
+    const faturados: Record<string, number> = {}
+    for (const c of form.cotas) {
+      const vol = numOrNull(c.volume)
+      if (!vol || vol <= 0) continue
+      const nome = c.nome || empresas.value?.find(e => e.id === c.empresa_id)?.nome_dois
+        || empresas.value?.find(e => e.id === c.empresa_id)?.nome || c.empresa_id
+      volumes[nome] = vol
+      const fat = numOrNull(c.faturado)
+      if (fat != null) faturados[nome] = fat
+    }
+
+    const qtdFat = (numOrNull(form.qtd_total_faturada)
+      ?? Object.values(faturados).reduce((s, n) => s + n, 0))
+      || null
+    const total = numOrNull(form.total_bombeio)
+      ?? (totalCotas.value || null)
+      ?? (delta20.value != null ? Math.abs(delta20.value) : null)
 
     let bombeioId = editId.value
+    const payload = {
+      data: form.data,
+      horario: form.horario || null,
+      terminal_id: form.terminal_id,
+      empresa_id: form.empresa_id || null,
+      tanque_id: form.tanque_id,
+      qtd_total_faturada: qtdFat,
+      total_bombeio: total,
+      rateio: form.rateio,
+      volumes_solicitados: volumes,
+      quantidades_faturadas: faturados,
+      observacoes: form.observacoes.trim() || null
+    }
+
     if (editId.value) {
-      const { error } = await client
-        .from('bombeios')
-        .update({
-          data: form.data,
-          horario: form.horario || null,
-          terminal_id: form.terminal_id,
-          empresa_id: form.empresa_id || null,
-          tanque_id: form.tanque_id,
-          qtd_total_faturada: qtdFat,
-          total_bombeio: total,
-          rateio: form.rateio,
-          observacoes: form.observacoes.trim() || null
-        })
-        .eq('id', editId.value)
+      const { error } = await client.from('bombeios').update(payload).eq('id', editId.value)
       if (error) throw error
     } else {
       const { data: created, error } = await client
         .from('bombeios')
-        .insert({
-          data: form.data,
-          horario: form.horario || null,
-          terminal_id: form.terminal_id,
-          empresa_id: form.empresa_id || null,
-          tanque_id: form.tanque_id,
-          qtd_total_faturada: qtdFat,
-          total_bombeio: total,
-          rateio: form.rateio,
-          observacoes: form.observacoes.trim() || null,
-          created_by: auth.usuario?.id || null
-        })
+        .insert({ ...payload, created_by: auth.usuario?.id || null })
         .select('id')
         .single()
       if (error) throw error
@@ -291,8 +336,29 @@ async function salvar() {
 
     if (form.rateio && form.tanque_id && bombeioId) {
       await client.from('movimentacoes_tanque').delete().eq('bombeio_id', bombeioId)
-      const vol = total ?? Math.abs(delta20.value ?? 0)
-      if (vol > 0) {
+      const rows = form.cotas
+        .map((c) => {
+          const vol = numOrNull(c.volume)
+          if (!vol || vol <= 0) return null
+          return {
+            tanque_id: form.tanque_id!,
+            produto_id: form.produto_id || null,
+            empresa_id: c.empresa_id || form.empresa_id || null,
+            terminal_id: form.terminal_id,
+            bombeio_id: bombeioId!,
+            data_mov: new Date(`${form.data}T12:00:00`).toISOString(),
+            tipo_mov: 'bombeio',
+            descricao: 'Cota Bombeio',
+            entrada_amb: vol,
+            entrada_vinte: 0
+          }
+        })
+        .filter(Boolean)
+
+      if (rows.length) {
+        const { error: movError } = await client.from('movimentacoes_tanque').insert(rows as never)
+        if (movError) throw movError
+      } else if (total && total > 0) {
         const { error: movError } = await client.from('movimentacoes_tanque').insert({
           tanque_id: form.tanque_id,
           produto_id: form.produto_id || null,
@@ -302,8 +368,8 @@ async function salvar() {
           data_mov: new Date(`${form.data}T12:00:00`).toISOString(),
           tipo_mov: 'bombeio',
           descricao: 'Rateio bombeio',
-          entrada_amb: vol,
-          entrada_vinte: vol
+          entrada_amb: total,
+          entrada_vinte: total
         })
         if (movError) throw movError
       }
@@ -613,9 +679,57 @@ function nomeTanque(id: string | null) {
             </UFormField>
           </div>
 
+          <div>
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="text-sm font-semibold">
+                Cotas por empresa
+              </h3>
+              <UButton
+                size="xs"
+                variant="soft"
+                @click="adicionarCota"
+              >
+                + cota
+              </UButton>
+            </div>
+            <div class="flex flex-col gap-2">
+              <div
+                v-for="(c, i) in form.cotas"
+                :key="i"
+                class="grid gap-2 sm:grid-cols-3"
+              >
+                <USelect
+                  v-model="c.empresa_id"
+                  :items="empresaItems"
+                  placeholder="Empresa"
+                  class="w-full"
+                  @update:model-value="(v) => {
+                    const e = empresas?.find(x => x.id === v)
+                    if (e) c.nome = e.nome_dois || e.nome
+                  }"
+                />
+                <UInput
+                  v-model="c.volume"
+                  type="number"
+                  placeholder="Solicitado (L)"
+                  class="w-full"
+                />
+                <UInput
+                  v-model="c.faturado"
+                  type="number"
+                  placeholder="Faturado (L)"
+                  class="w-full"
+                />
+              </div>
+            </div>
+            <p class="text-xs text-muted mt-2">
+              Total cotas: {{ litros(totalCotas) }} L
+            </p>
+          </div>
+
           <UCheckbox
             v-model="form.rateio"
-            label="Concluir rateio (lança no estoque do tanque)"
+            label="Concluir rateio (lança cotas em movimentações_tanque)"
           />
 
           <UFormField label="Observações">

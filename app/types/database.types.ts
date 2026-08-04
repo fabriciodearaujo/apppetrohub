@@ -1688,6 +1688,18 @@ export interface Database {
           capacidade: number
         }[]
       }
+      lookup_tcv_alcool: {
+        Args: { p_temp: number, p_dens: number }
+        Returns: { fcv: number, densid_vinte: number, grau_alcol_gl: number | null, fonte: string }[]
+      }
+      lookup_tcd_petroleo: {
+        Args: { p_temp: number, p_dens: number }
+        Returns: { densid_vinte: number, fonte: string }[]
+      }
+      lookup_tcv_petroleo: {
+        Args: { p_temp: number, p_dens20: number }
+        Returns: { fcv: number, fonte: string }[]
+      }
     }
     Enums: Record<string, never>
     CompositeTypes: Record<string, never>

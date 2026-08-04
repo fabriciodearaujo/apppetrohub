@@ -67,7 +67,8 @@ export const CARDS_CATALOGO: CardCatalogo[] = [
   { tipo: 'movimentacao_por_empresa', titulo: 'Movimentação por empresa', sessao: 'Estoques', descricao: 'Razão por empresa', icone: 'i-lucide-building-2', ordem: 60, rota: '/estoques/por-empresa' },
 
   // Circuito
-  { tipo: 'visao_geral_circuito', titulo: 'Visão geral', sessao: 'Circuito', descricao: 'Painel do circuito', icone: 'i-lucide-radar', ordem: 10, rota: '/circuito/visao-geral' },
+  { tipo: 'visao_geral_circuito', titulo: 'Visão geral', sessao: 'Circuito', descricao: 'Painel do circuito', icone: 'i-lucide-layout-grid', ordem: 10, rota: '/circuito/visao-geral' },
+  { tipo: 'radar_circuito', titulo: 'Radar', sessao: 'Circuito', descricao: 'Acompanhamento por estágio', icone: 'i-lucide-radar', ordem: 15, rota: '/circuito/radar' },
   { tipo: 'criar_ordem', titulo: 'Criar ordem', sessao: 'Circuito', descricao: 'Nova ordem', icone: 'i-lucide-plus-circle', ordem: 20, rota: '/circuito/criar-ordem' },
 
   // Vendas

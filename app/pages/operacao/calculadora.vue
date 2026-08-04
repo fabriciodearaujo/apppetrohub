@@ -252,7 +252,7 @@ async function buscarTabela() {
         </div>
       </div>
       <p class="text-xs text-muted mt-4">
-          Lookup via tabelas TCV/TCD no Supabase (seed oficial) com fallback de fórmula.
+        Valores buscados na tabela TCV/TCD; se o ponto não existir, usa cálculo aproximado.
       </p>
     </UCard>
   </div>

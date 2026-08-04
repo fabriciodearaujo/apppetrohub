@@ -7,6 +7,7 @@ import {
   labelStatusCacl,
   numOrNull
 } from '~/utils/operacao'
+import { isAlcoolProduto, volume20FromAmb } from '~/utils/conversao'
 import { litros } from '~/utils/estoque'
 
 definePageMeta({ middleware: ['auth'] })
@@ -74,10 +75,6 @@ const { data: produtos } = await useAsyncData('op-cacl-prod', async () => {
   return data
 })
 
-function isAlcoolProduto(produtoId?: string) {
-  return !!produtos.value?.find(x => x.id === produtoId)?.tabela_alcool
-}
-
 async function buscarFcv(fase: 'inicial' | 'final') {
   const temp = numOrNull(fase === 'inicial' ? form.temperatura_amostra_inicial : form.temperatura_amostra_final)
   const dens = numOrNull(fase === 'inicial' ? form.densidade_observada_inicial : form.densidade_observada_final)
@@ -87,15 +84,20 @@ async function buscarFcv(fase: 'inicial' | 'final') {
   }
   buscandoFcv.value = fase
   try {
-    const r = isAlcoolProduto(form.produto_id)
+    const prod = produtos.value?.find(x => x.id === form.produto_id)
+    const r = isAlcoolProduto(prod)
       ? await lookupAlcool(temp, dens)
       : await lookupPetroleo(temp, dens)
     if (fase === 'inicial') {
       form.densidade_20_inicial = String(r.dens20)
       form.fator_correcao_inicial = String(r.fcv)
+      const amb = numOrNull(form.volume_ambiente_inicial)
+      if (amb != null) form.volume_20_inicial = String(volume20FromAmb(amb, r.fcv))
     } else {
       form.densidade_20_final = String(r.dens20)
       form.fator_correcao_final = String(r.fcv)
+      const amb = numOrNull(form.volume_ambiente_final)
+      if (amb != null) form.volume_20_final = String(volume20FromAmb(amb, r.fcv))
     }
     toast.add({ title: `FCV ${r.fcv} · dens20 ${r.dens20} (${r.fonte})`, color: 'success' })
   } catch (e) {

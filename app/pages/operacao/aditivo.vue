@@ -101,10 +101,9 @@ const totalAditivo = computed(() =>
     </div>
 
     <UCard v-if="!aditivos?.length">
-      <p class="text-sm text-muted mb-3">
-        Nenhum produto com flag <code>aditivo</code>. No SQL:
+      <p class="text-sm text-muted">
+        Nenhum produto marcado como aditivo. Cadastre o produto Aditivo (código ADT) ou peça ao administrador para ativar a flag no cadastro de produtos.
       </p>
-      <pre class="text-xs bg-elevated p-3 rounded-lg overflow-x-auto">update public.produtos set aditivo = true where codigo = 'ADT';</pre>
     </UCard>
 
     <template v-else>

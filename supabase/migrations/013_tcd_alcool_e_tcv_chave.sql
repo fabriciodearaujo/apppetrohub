@@ -21,6 +21,8 @@ begin
   end if;
 end $$;
 
+drop function if exists public.lookup_tcv_alcool(numeric, numeric);
+
 create or replace function public.lookup_tcv_alcool(
   p_temp numeric,
   p_dens20 numeric

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
+import { isAlcoolProduto, volume20FromAmb } from '~/utils/conversao'
 import { numOrNull } from '~/utils/operacao'
 import { litros } from '~/utils/estoque'
 
@@ -8,6 +9,8 @@ definePageMeta({ middleware: ['auth'] })
 const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
+const { lookupAlcool, lookupPetroleo } = useConversao()
+const buscandoFcv = ref(false)
 
 type Analise = Database['public']['Tables']['ordens_analises']['Row']
 
@@ -46,10 +49,41 @@ const { data: terminais } = await useAsyncData('op-cert-term', async () => {
 })
 
 const { data: produtos } = await useAsyncData('op-cert-prod', async () => {
-  const { data, error } = await client.from('produtos').select('id, nome, nome_dois').eq('ativo', true).order('nome')
+  const { data, error } = await client
+    .from('produtos')
+    .select('id, nome, nome_dois, tabela_alcool')
+    .eq('ativo', true)
+    .order('nome')
   if (error) throw error
   return data
 })
+
+async function buscarFcv() {
+  const temp = numOrNull(form.temperatura_amostra) ?? numOrNull(form.temperatura_ct)
+  const dens = numOrNull(form.densidade_observada)
+  if (temp == null || dens == null) {
+    toast.add({ title: 'Informe temperatura (amostra ou CT) e densidade observada.', color: 'warning' })
+    return
+  }
+  buscandoFcv.value = true
+  try {
+    const prod = produtos.value?.find(x => x.id === form.produto_id)
+    const r = isAlcoolProduto(prod)
+      ? await lookupAlcool(temp, dens)
+      : await lookupPetroleo(temp, dens)
+    form.densidade_20c = String(r.dens20)
+    form.fator_correcao = String(r.fcv)
+    const origAmb = numOrNull(form.origem_ambiente)
+    if (origAmb != null) form.origem_20c = String(volume20FromAmb(origAmb, r.fcv))
+    const destAmb = numOrNull(form.destino_ambiente)
+    if (destAmb != null) form.destino_20c = String(volume20FromAmb(destAmb, r.fcv))
+    toast.add({ title: `FCV ${r.fcv} · dens20 ${r.dens20} (${r.fonte})`, color: 'success' })
+  } catch (e) {
+    toast.add({ title: e instanceof Error ? e.message : 'Erro no lookup', color: 'error' })
+  } finally {
+    buscandoFcv.value = false
+  }
+}
 
 const { data: movsPendentes } = await useAsyncData(
   'op-cert-movs',
@@ -506,12 +540,21 @@ async function remover(a: Analise) {
               />
             </UFormField>
             <UFormField label="FCV">
-              <UInput
-                v-model="form.fator_correcao"
-                type="number"
-                step="0.0001"
-                class="w-full"
-              />
+              <div class="flex gap-2">
+                <UInput
+                  v-model="form.fator_correcao"
+                  type="number"
+                  step="0.0001"
+                  class="w-full"
+                />
+                <UButton
+                  :loading="buscandoFcv"
+                  variant="soft"
+                  @click="buscarFcv"
+                >
+                  Buscar FCV
+                </UButton>
+              </div>
             </UFormField>
           </div>
 

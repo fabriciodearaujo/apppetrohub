@@ -49,6 +49,8 @@ create index if not exists tcv_petroleo_temp_idx on public.tcv_petroleo (tempera
 -- RPCs de lookup (nearest neighbor)
 -- ---------------------------------------------------------------------------
 
+drop function if exists public.lookup_tcv_alcool(numeric, numeric);
+
 create or replace function public.lookup_tcv_alcool(
   p_temp numeric,
   p_dens20 numeric

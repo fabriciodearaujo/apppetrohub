@@ -3,6 +3,15 @@
 alter table public.produtos
   add column if not exists aditivo boolean not null default false;
 
+-- Produto aditivo (controle operacional)
+insert into public.produtos (nome, nome_dois, codigo, aditivo)
+select 'Aditivo', 'Aditivo', 'ADT', true
+where not exists (select 1 from public.produtos where codigo = 'ADT');
+
+update public.produtos
+set aditivo = true
+where codigo = 'ADT';
+
 create table if not exists public.presets (
   id uuid primary key default gen_random_uuid(),
   preset_ref text not null,

@@ -50,11 +50,12 @@ export function useModulos() {
         return {
           id: row.id,
           tipo: row.tipo,
-          titulo: row.titulo || local?.titulo || row.tipo,
-          sessao: row.sessao || local?.sessao || 'Outros',
-          descricao: row.descricao || local?.descricao || '',
-          icone: row.icone || local?.icone || 'i-lucide-app-window',
-          ordem: row.ordem ?? local?.ordem ?? 999,
+          titulo: local?.titulo || row.titulo || row.tipo,
+          sessao: local?.sessao || row.sessao || 'Outros',
+          // Catálogo local manda em título/descrição/rota (evita "Em breve" legado no DB)
+          descricao: local?.descricao || row.descricao || '',
+          icone: local?.icone || row.icone || 'i-lucide-app-window',
+          ordem: local?.ordem ?? row.ordem ?? 999,
           rota: local?.rota ?? rotaDoCard(row.tipo),
           emBreve: local?.emBreve ?? false,
           favorito: favoritosIds.has(row.id)

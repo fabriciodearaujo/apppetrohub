@@ -16,3 +16,12 @@ export function normalizarDens(d: number) {
   // Aceita 0.740 ou 740
   return d < 10 ? d * 1000 : d
 }
+
+export function isAlcoolProduto(produto: { tabela_alcool?: boolean | null } | null | undefined) {
+  return !!produto?.tabela_alcool
+}
+
+/** Volume a 20°C a partir do ambiente × FCV. */
+export function volume20FromAmb(volAmb: number, fcv: number) {
+  return Number((volAmb * fcv).toFixed(3))
+}

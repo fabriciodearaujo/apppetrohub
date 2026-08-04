@@ -75,10 +75,10 @@ export const CARDS_CATALOGO: CardCatalogo[] = [
   { tipo: 'movimentacoes', titulo: 'Relatório de saídas', sessao: 'Vendas', descricao: 'Saídas / vendas', icone: 'i-lucide-file-bar-chart', ordem: 20, rota: '/modulos/movimentacoes' },
 
   // Frota
-  { tipo: 'veiculos', titulo: 'Veículos', sessao: 'Gestão de Frota', descricao: 'Veículos e conjuntos', icone: 'i-lucide-truck', ordem: 10, rota: '/modulos/veiculos' },
-  { tipo: 'transportadoras', titulo: 'Transportadoras', sessao: 'Gestão de Frota', descricao: 'Cadastro de transportadoras', icone: 'i-lucide-building', ordem: 20, rota: '/modulos/transportadoras' },
-  { tipo: 'motoristas', titulo: 'Motoristas', sessao: 'Gestão de Frota', descricao: 'Cadastro de motoristas', icone: 'i-lucide-id-card', ordem: 30, rota: '/modulos/motoristas' },
-  { tipo: 'documentacao', titulo: 'Documentação', sessao: 'Gestão de Frota', descricao: 'Controle de documentos', icone: 'i-lucide-folder-open', ordem: 40, rota: '/modulos/documentacao' },
+  { tipo: 'veiculos', titulo: 'Veículos', sessao: 'Gestão de Frota', descricao: 'Veículos e conjuntos', icone: 'i-lucide-truck', ordem: 10, rota: '/frota/veiculos' },
+  { tipo: 'transportadoras', titulo: 'Transportadoras', sessao: 'Gestão de Frota', descricao: 'Cadastro de transportadoras', icone: 'i-lucide-building', ordem: 20, rota: '/frota/transportadoras' },
+  { tipo: 'motoristas', titulo: 'Motoristas', sessao: 'Gestão de Frota', descricao: 'Cadastro de motoristas', icone: 'i-lucide-id-card', ordem: 30, rota: '/frota/motoristas' },
+  { tipo: 'documentacao', titulo: 'Documentação', sessao: 'Gestão de Frota', descricao: 'Controle de documentos', icone: 'i-lucide-folder-open', ordem: 40, rota: '/frota/documentacao' },
 
   // Suprimentos
   { tipo: 'bombeios', titulo: 'Bombeios', sessao: 'Suprimentos', descricao: 'Em breve', icone: 'i-lucide-droplet', ordem: 10, rota: '/modulos/bombeios', emBreve: true },

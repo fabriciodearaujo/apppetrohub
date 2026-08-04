@@ -11,6 +11,7 @@ Infra antiga do Flutter **não** é reutilizada. Use um projeto Supabase novo.
 3. Rodar no SQL Editor, nesta ordem:
    - [`supabase/migrations/001_initial_schema.sql`](supabase/migrations/001_initial_schema.sql)
    - [`supabase/migrations/002_seed_cards_e_acl_admin.sql`](supabase/migrations/002_seed_cards_e_acl_admin.sql)
+   - [`supabase/migrations/003_frota.sql`](supabase/migrations/003_frota.sql)
 
 ## Setup
 
@@ -39,6 +40,10 @@ No Supabase Auth → URL Configuration:
 | `/modulos/[tipo]` | Placeholder do módulo |
 | `/configuracoes/usuarios` | Usuários (admin) |
 | `/configuracoes/controle-acesso` | ACL de cards (admin) |
+| `/frota/transportadoras` | CRUD transportadoras |
+| `/frota/veiculos` | Veículos + conjuntos |
+| `/frota/motoristas` | CRUD motoristas |
+| `/frota/documentacao` | Datas de documentos por placa |
 | `/perfil` | Perfil |
 
 ## Convenções

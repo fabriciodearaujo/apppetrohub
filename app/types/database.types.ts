@@ -267,6 +267,189 @@ export interface Database {
         }
         Relationships: []
       }
+      transportadoras: {
+        Row: {
+          id: string
+          nome: string
+          nome_dois: string | null
+          cnpj: string | null
+          inscricao_estadual: string | null
+          telefone_um: string | null
+          telefone_dois: string | null
+          situacao: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          nome: string
+          nome_dois?: string | null
+          cnpj?: string | null
+          inscricao_estadual?: string | null
+          telefone_um?: string | null
+          telefone_dois?: string | null
+          situacao?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          nome?: string
+          nome_dois?: string | null
+          cnpj?: string | null
+          inscricao_estadual?: string | null
+          telefone_um?: string | null
+          telefone_dois?: string | null
+          situacao?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      veiculos: {
+        Row: {
+          id: string
+          placa: string
+          renavam: string | null
+          tanques: number[]
+          transportadora_id: string | null
+          tipo: string
+          status: string
+          cipp: string | null
+          civ: string | null
+          afericao: string | null
+          tacografo: string | null
+          aet_fed: string | null
+          aet_ba: string | null
+          aet_go: string | null
+          aet_al: string | null
+          aet_mg: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          placa: string
+          renavam?: string | null
+          tanques?: number[]
+          transportadora_id?: string | null
+          tipo?: string
+          status?: string
+          cipp?: string | null
+          civ?: string | null
+          afericao?: string | null
+          tacografo?: string | null
+          aet_fed?: string | null
+          aet_ba?: string | null
+          aet_go?: string | null
+          aet_al?: string | null
+          aet_mg?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          placa?: string
+          renavam?: string | null
+          tanques?: number[]
+          transportadora_id?: string | null
+          tipo?: string
+          status?: string
+          cipp?: string | null
+          civ?: string | null
+          afericao?: string | null
+          tacografo?: string | null
+          aet_fed?: string | null
+          aet_ba?: string | null
+          aet_go?: string | null
+          aet_al?: string | null
+          aet_mg?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      motoristas: {
+        Row: {
+          id: string
+          nome: string
+          nome_dois: string | null
+          cpf: string | null
+          cnh: string | null
+          categoria: string | null
+          telefone: string | null
+          telefone_dois: string | null
+          transportadora_id: string | null
+          situacao: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          nome: string
+          nome_dois?: string | null
+          cpf?: string | null
+          cnh?: string | null
+          categoria?: string | null
+          telefone?: string | null
+          telefone_dois?: string | null
+          transportadora_id?: string | null
+          situacao?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          nome?: string
+          nome_dois?: string | null
+          cpf?: string | null
+          cnh?: string | null
+          categoria?: string | null
+          telefone?: string | null
+          telefone_dois?: string | null
+          transportadora_id?: string | null
+          situacao?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      conjuntos: {
+        Row: {
+          id: string
+          motorista_id: string | null
+          cavalo_id: string | null
+          reboque_um_id: string | null
+          reboque_dois_id: string | null
+          capacidade_total: number | null
+          observacao: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          motorista_id?: string | null
+          cavalo_id?: string | null
+          reboque_um_id?: string | null
+          reboque_dois_id?: string | null
+          capacidade_total?: number | null
+          observacao?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          motorista_id?: string | null
+          cavalo_id?: string | null
+          reboque_um_id?: string | null
+          reboque_dois_id?: string | null
+          capacidade_total?: number | null
+          observacao?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: Record<string, never>
     Functions: {

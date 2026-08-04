@@ -67,12 +67,12 @@ export const CARDS_CATALOGO: CardCatalogo[] = [
   { tipo: 'movimentacao_por_empresa', titulo: 'Movimentação por empresa', sessao: 'Estoques', descricao: 'Em breve', icone: 'i-lucide-building-2', ordem: 60, rota: '/modulos/movimentacao_por_empresa', emBreve: true },
 
   // Circuito
-  { tipo: 'visao_geral_circuito', titulo: 'Visão geral', sessao: 'Circuito', descricao: 'Painel do circuito', icone: 'i-lucide-radar', ordem: 10, rota: '/modulos/visao_geral_circuito' },
-  { tipo: 'criar_ordem', titulo: 'Criar ordem', sessao: 'Circuito', descricao: 'Nova ordem', icone: 'i-lucide-plus-circle', ordem: 20, rota: '/modulos/criar_ordem' },
+  { tipo: 'visao_geral_circuito', titulo: 'Visão geral', sessao: 'Circuito', descricao: 'Painel do circuito', icone: 'i-lucide-radar', ordem: 10, rota: '/circuito/visao-geral' },
+  { tipo: 'criar_ordem', titulo: 'Criar ordem', sessao: 'Circuito', descricao: 'Nova ordem', icone: 'i-lucide-plus-circle', ordem: 20, rota: '/circuito/criar-ordem' },
 
   // Vendas
-  { tipo: 'programacao', titulo: 'Programação', sessao: 'Vendas', descricao: 'Programação de carregamentos', icone: 'i-lucide-calendar-clock', ordem: 10, rota: '/modulos/programacao' },
-  { tipo: 'movimentacoes', titulo: 'Relatório de saídas', sessao: 'Vendas', descricao: 'Saídas / vendas', icone: 'i-lucide-file-bar-chart', ordem: 20, rota: '/modulos/movimentacoes' },
+  { tipo: 'programacao', titulo: 'Programação', sessao: 'Vendas', descricao: 'Programação de carregamentos', icone: 'i-lucide-calendar-clock', ordem: 10, rota: '/vendas/programacao' },
+  { tipo: 'movimentacoes', titulo: 'Relatório de saídas', sessao: 'Vendas', descricao: 'Saídas / vendas', icone: 'i-lucide-file-bar-chart', ordem: 20, rota: '/vendas/saidas' },
 
   // Frota
   { tipo: 'veiculos', titulo: 'Veículos', sessao: 'Gestão de Frota', descricao: 'Veículos e conjuntos', icone: 'i-lucide-truck', ordem: 10, rota: '/frota/veiculos' },

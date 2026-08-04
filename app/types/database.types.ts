@@ -638,6 +638,12 @@ export interface Database {
           terminal_id_orig: string | null
           terminal_id_dest: string | null
           created_at: string
+          n_controle: number | null
+          veic_parcial: boolean
+          status_term_orig: string
+          status_term_dest: string
+          posicao_fila: string | null
+          terminal_id: string | null
         }
         Insert: {
           id?: string
@@ -649,6 +655,12 @@ export interface Database {
           terminal_id_orig?: string | null
           terminal_id_dest?: string | null
           created_at?: string
+          n_controle?: number | null
+          veic_parcial?: boolean
+          status_term_orig?: string
+          status_term_dest?: string
+          posicao_fila?: string | null
+          terminal_id?: string | null
         }
         Update: {
           id?: string
@@ -660,6 +672,12 @@ export interface Database {
           terminal_id_orig?: string | null
           terminal_id_dest?: string | null
           created_at?: string
+          n_controle?: number | null
+          veic_parcial?: boolean
+          status_term_orig?: string
+          status_term_dest?: string
+          posicao_fila?: string | null
+          terminal_id?: string | null
         }
         Relationships: []
       }
@@ -691,6 +709,16 @@ export interface Database {
           terminal_dest_id: string | null
           created_at: string
           updated_at: string
+          status_circuito_orig: string | null
+          status_circuito_dest: string | null
+          cliente: string | null
+          forma_pagamento: string | null
+          nota_fiscal: string | null
+          anp: boolean
+          data_carga: string | null
+          seta_carregada: boolean
+          valor_unit: number | null
+          valor_nf: number | null
         }
         Insert: {
           id?: string
@@ -719,6 +747,16 @@ export interface Database {
           terminal_dest_id?: string | null
           created_at?: string
           updated_at?: string
+          status_circuito_orig?: string | null
+          status_circuito_dest?: string | null
+          cliente?: string | null
+          forma_pagamento?: string | null
+          nota_fiscal?: string | null
+          anp?: boolean
+          data_carga?: string | null
+          seta_carregada?: boolean
+          valor_unit?: number | null
+          valor_nf?: number | null
         }
         Update: {
           id?: string
@@ -747,6 +785,58 @@ export interface Database {
           terminal_dest_id?: string | null
           created_at?: string
           updated_at?: string
+          status_circuito_orig?: string | null
+          status_circuito_dest?: string | null
+          cliente?: string | null
+          forma_pagamento?: string | null
+          nota_fiscal?: string | null
+          anp?: boolean
+          data_carga?: string | null
+          seta_carregada?: boolean
+          valor_unit?: number | null
+          valor_nf?: number | null
+        }
+        Relationships: []
+      }
+      notas_fiscais: {
+        Row: {
+          id: string
+          ordem_id: string
+          origem: string | null
+          nota_fiscal: string | null
+          data_emissao: string | null
+          quantidade_amb: number | null
+          quantidade_20: number | null
+          produto_id: string | null
+          valor_unit: number | null
+          valor_nf: number | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          ordem_id: string
+          origem?: string | null
+          nota_fiscal?: string | null
+          data_emissao?: string | null
+          quantidade_amb?: number | null
+          quantidade_20?: number | null
+          produto_id?: string | null
+          valor_unit?: number | null
+          valor_nf?: number | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          ordem_id?: string
+          origem?: string | null
+          nota_fiscal?: string | null
+          data_emissao?: string | null
+          quantidade_amb?: number | null
+          quantidade_20?: number | null
+          produto_id?: string | null
+          valor_unit?: number | null
+          valor_nf?: number | null
+          created_at?: string
         }
         Relationships: []
       }

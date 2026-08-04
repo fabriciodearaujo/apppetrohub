@@ -1,0 +1,14 @@
+-- Após criar o usuário em Authentication > Users, rode (substitua os valores):
+
+-- insert into public.usuarios (
+--   id, nome, nome_apelido, email, nivel, senha_temporaria, layout, status
+-- ) values (
+--   'UUID_DO_AUTH_USERS',
+--   'Admin Petrohub',
+--   'Admin',
+--   'admin@petrohub.local',
+--   3,
+--   false,
+--   1,
+--   'ativo'
+-- );

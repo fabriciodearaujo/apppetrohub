@@ -12,6 +12,7 @@ Infra antiga do Flutter **não** é reutilizada. Use um projeto Supabase novo.
    - [`supabase/migrations/001_initial_schema.sql`](supabase/migrations/001_initial_schema.sql)
    - [`supabase/migrations/002_seed_cards_e_acl_admin.sql`](supabase/migrations/002_seed_cards_e_acl_admin.sql)
    - [`supabase/migrations/003_frota.sql`](supabase/migrations/003_frota.sql)
+   - [`supabase/migrations/004_suporte_lab_downloads.sql`](supabase/migrations/004_suporte_lab_downloads.sql)
 
 ## Setup
 
@@ -44,6 +45,10 @@ No Supabase Auth → URL Configuration:
 | `/frota/veiculos` | Veículos + conjuntos |
 | `/frota/motoristas` | CRUD motoristas |
 | `/frota/documentacao` | Datas de documentos por placa |
+| `/suporte` | FAQ + abrir solicitação |
+| `/suporte/fila` | Fila admin |
+| `/laboratorio/temp-densidade` | Medições temp/dens |
+| `/relatorios/downloads` | Arquivos TCV/TCD |
 | `/perfil` | Perfil |
 
 ## Convenções

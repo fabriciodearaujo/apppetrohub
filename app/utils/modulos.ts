@@ -86,9 +86,9 @@ export const CARDS_CATALOGO: CardCatalogo[] = [
   { tipo: 'ordem_bombeio', titulo: 'Ordem de bombeio', sessao: 'Suprimentos', descricao: 'Ordens de bombeio', icone: 'i-lucide-list-ordered', ordem: 30, rota: '/modulos/ordem_bombeio' },
 
   // Lab / Fin / Almox
-  { tipo: 'temp_dens_media', titulo: 'Temp. / dens. média', sessao: 'Laboratório', descricao: 'Médias de temperatura e densidade', icone: 'i-lucide-thermometer', ordem: 10, rota: '/modulos/temp_dens_media' },
+  { tipo: 'temp_dens_media', titulo: 'Temp. / dens. média', sessao: 'Laboratório', descricao: 'Médias de temperatura e densidade', icone: 'i-lucide-thermometer', ordem: 10, rota: '/laboratorio/temp-densidade' },
   { tipo: 'analise_conformidade', titulo: 'Análise de conformidade', sessao: 'Laboratório', descricao: 'Em breve', icone: 'i-lucide-badge-check', ordem: 20, rota: '/modulos/analise_conformidade', emBreve: true },
-  { tipo: 'conta_corrente_refinarias', titulo: 'Conta-corrente refinarias', sessao: 'Financeiro', descricao: 'Conta-corrente', icone: 'i-lucide-landmark', ordem: 10, rota: '/modulos/conta_corrente_refinarias' },
+  { tipo: 'conta_corrente_refinarias', titulo: 'Conta-corrente refinarias', sessao: 'Financeiro', descricao: 'Em breve — stub no legado', icone: 'i-lucide-landmark', ordem: 10, rota: '/modulos/conta_corrente_refinarias', emBreve: true },
   { tipo: 'frascos_amostra', titulo: 'Frascos de amostra', sessao: 'Almoxarifado', descricao: 'Controle de frascos', icone: 'i-lucide-test-tube', ordem: 10, rota: '/modulos/frascos_amostra' },
 
   // Contratos (placeholders)
@@ -97,9 +97,9 @@ export const CARDS_CATALOGO: CardCatalogo[] = [
   { tipo: 'contratos_refinarias', titulo: 'Contratos refinarias', sessao: 'Gestão de contratos', descricao: 'Em breve', icone: 'i-lucide-file-text', ordem: 30, rota: '/modulos/contratos_refinarias', emBreve: true },
 
   // Relatórios / Suporte
-  { tipo: 'downloads', titulo: 'Downloads', sessao: 'Relatórios', descricao: 'Arquivos e tabelas', icone: 'i-lucide-download', ordem: 10, rota: '/modulos/downloads' },
-  { tipo: 'suporte', titulo: 'Central de suporte', sessao: 'Suporte', descricao: 'Ajuda e solicitações', icone: 'i-lucide-message-circle', ordem: 10, rota: '/modulos/suporte' },
-  { tipo: 'fila_solicitacoes', titulo: 'Fila de solicitações', sessao: 'Suporte', descricao: 'Fila de ajuda', icone: 'i-lucide-inbox', ordem: 20, rota: '/modulos/fila_solicitacoes' }
+  { tipo: 'downloads', titulo: 'Downloads', sessao: 'Relatórios', descricao: 'Arquivos e tabelas', icone: 'i-lucide-download', ordem: 10, rota: '/relatorios/downloads' },
+  { tipo: 'suporte', titulo: 'Central de suporte', sessao: 'Suporte', descricao: 'Ajuda e solicitações', icone: 'i-lucide-message-circle', ordem: 10, rota: '/suporte' },
+  { tipo: 'fila_solicitacoes', titulo: 'Fila de solicitações', sessao: 'Suporte', descricao: 'Fila de ajuda', icone: 'i-lucide-inbox', ordem: 20, rota: '/suporte/fila' }
 ]
 
 export function sessaoPorSlug(slug: string) {

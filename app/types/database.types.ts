@@ -450,6 +450,147 @@ export interface Database {
         }
         Relationships: []
       }
+      produtos: {
+        Row: {
+          id: string
+          nome: string
+          nome_dois: string | null
+          codigo: string | null
+          ativo: boolean
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          nome: string
+          nome_dois?: string | null
+          codigo?: string | null
+          ativo?: boolean
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          nome?: string
+          nome_dois?: string | null
+          codigo?: string | null
+          ativo?: boolean
+          created_at?: string
+        }
+        Relationships: []
+      }
+      ajuda: {
+        Row: {
+          id: string
+          usuario_id: string | null
+          titulo: string | null
+          texto: string
+          status: string
+          n_controle: string | null
+          previsao: string | null
+          data_criacao: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          usuario_id?: string | null
+          titulo?: string | null
+          texto: string
+          status?: string
+          n_controle?: string | null
+          previsao?: string | null
+          data_criacao?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          usuario_id?: string | null
+          titulo?: string | null
+          texto?: string
+          status?: string
+          n_controle?: string | null
+          previsao?: string | null
+          data_criacao?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      temp_e_dens: {
+        Row: {
+          id: string
+          data_hora_medicao: string
+          temp_amostra: number | null
+          densid_obs: number | null
+          temp_ct: number | null
+          placa: string | null
+          produto_id: string | null
+          terminal_id: string | null
+          usuario_id: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          data_hora_medicao?: string
+          temp_amostra?: number | null
+          densid_obs?: number | null
+          temp_ct?: number | null
+          placa?: string | null
+          produto_id?: string | null
+          terminal_id?: string | null
+          usuario_id?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          data_hora_medicao?: string
+          temp_amostra?: number | null
+          densid_obs?: number | null
+          temp_ct?: number | null
+          placa?: string | null
+          produto_id?: string | null
+          terminal_id?: string | null
+          usuario_id?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      arquivos_download: {
+        Row: {
+          id: string
+          nome: string
+          descricao: string | null
+          url: string
+          tipo: string | null
+          tamanho: string | null
+          ativo: boolean
+          ordem: number
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          nome: string
+          descricao?: string | null
+          url: string
+          tipo?: string | null
+          tamanho?: string | null
+          ativo?: boolean
+          ordem?: number
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          nome?: string
+          descricao?: string | null
+          url?: string
+          tipo?: string | null
+          tamanho?: string | null
+          ativo?: boolean
+          ordem?: number
+          created_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: Record<string, never>
     Functions: {

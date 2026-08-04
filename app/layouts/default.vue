@@ -42,6 +42,9 @@ function isActive(slug: string) {
   if (route.path.startsWith(`/sessoes/${slug}`)) return true
   if (slug === 'configuracoes' && route.path.startsWith('/configuracoes')) return true
   if (slug === 'frota' && route.path.startsWith('/frota')) return true
+  if (slug === 'suporte' && route.path.startsWith('/suporte')) return true
+  if (slug === 'laboratorio' && route.path.startsWith('/laboratorio')) return true
+  if (slug === 'relatorios' && route.path.startsWith('/relatorios')) return true
   return false
 }
 </script>

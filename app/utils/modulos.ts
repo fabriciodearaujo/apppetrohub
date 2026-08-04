@@ -60,11 +60,11 @@ export const CARDS_CATALOGO: CardCatalogo[] = [
 
   // Estoques
   { tipo: 'estoque_geral', titulo: 'Estoque geral', sessao: 'Estoques', descricao: 'Visão geral de estoque', icone: 'i-lucide-boxes', ordem: 10, rota: '/estoques/geral' },
-  { tipo: 'compacto_final', titulo: 'Compacto final', sessao: 'Estoques', descricao: 'Em breve', icone: 'i-lucide-file-stack', ordem: 20, rota: '/modulos/compacto_final', emBreve: true },
+  { tipo: 'compacto_final', titulo: 'Compacto final', sessao: 'Estoques', descricao: 'Fechamento diário', icone: 'i-lucide-file-stack', ordem: 20, rota: '/estoques/compacto' },
   { tipo: 'transferencias', titulo: 'Transferências', sessao: 'Estoques', descricao: 'Transferências entre pontos', icone: 'i-lucide-arrow-left-right', ordem: 30, rota: '/estoques/transferencias' },
-  { tipo: 'controle_descargas', titulo: 'Controle de descargas', sessao: 'Estoques', descricao: 'Em breve', icone: 'i-lucide-download', ordem: 40, rota: '/modulos/controle_descargas', emBreve: true },
-  { tipo: 'estoque_fiscal', titulo: 'Contábil × físico', sessao: 'Estoques', descricao: 'Em breve', icone: 'i-lucide-scale', ordem: 50, rota: '/modulos/estoque_fiscal', emBreve: true },
-  { tipo: 'movimentacao_por_empresa', titulo: 'Movimentação por empresa', sessao: 'Estoques', descricao: 'Em breve', icone: 'i-lucide-building-2', ordem: 60, rota: '/modulos/movimentacao_por_empresa', emBreve: true },
+  { tipo: 'controle_descargas', titulo: 'Controle de descargas', sessao: 'Estoques', descricao: 'Entradas / descargas', icone: 'i-lucide-download', ordem: 40, rota: '/estoques/descargas' },
+  { tipo: 'estoque_fiscal', titulo: 'Contábil × físico', sessao: 'Estoques', descricao: 'Razão contábil', icone: 'i-lucide-scale', ordem: 50, rota: '/estoques/contabil-fisico' },
+  { tipo: 'movimentacao_por_empresa', titulo: 'Movimentação por empresa', sessao: 'Estoques', descricao: 'Razão por empresa', icone: 'i-lucide-building-2', ordem: 60, rota: '/estoques/por-empresa' },
 
   // Circuito
   { tipo: 'visao_geral_circuito', titulo: 'Visão geral', sessao: 'Circuito', descricao: 'Painel do circuito', icone: 'i-lucide-radar', ordem: 10, rota: '/circuito/visao-geral' },

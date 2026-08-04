@@ -722,6 +722,8 @@ export interface Database {
           seta_carregada: boolean
           valor_unit: number | null
           valor_nf: number | null
+          data_descarga: string | null
+          observacoes: string | null
         }
         Insert: {
           id?: string
@@ -760,6 +762,8 @@ export interface Database {
           seta_carregada?: boolean
           valor_unit?: number | null
           valor_nf?: number | null
+          data_descarga?: string | null
+          observacoes?: string | null
         }
         Update: {
           id?: string
@@ -798,6 +802,8 @@ export interface Database {
           seta_carregada?: boolean
           valor_unit?: number | null
           valor_nf?: number | null
+          data_descarga?: string | null
+          observacoes?: string | null
         }
         Relationships: []
       }

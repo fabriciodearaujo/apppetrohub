@@ -143,6 +143,7 @@ async function salvar() {
       usuario_id: auth.usuario?.id || null,
       empresa_id: form.empresa_id || null,
       data_mov: new Date(`${form.data_ordem}T12:00:00`).toISOString(),
+      data_descarga: isEntrada ? new Date(`${form.data_ordem}T12:00:00`).toISOString() : null,
       terminal_orig_id: isEntrada ? null : form.terminal_id,
       terminal_dest_id: isEntrada ? form.terminal_id : null,
       descricao: `ordem circuito (${form.tipo_op})`

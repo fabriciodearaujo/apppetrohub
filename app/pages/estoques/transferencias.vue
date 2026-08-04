@@ -118,6 +118,8 @@ async function salvar() {
       usuario_id: auth.usuario?.id || null,
       empresa_id: auth.usuario?.empresaId || null,
       data_mov: new Date(form.data_mov).toISOString(),
+      data_descarga: form.tipo_op === 'transf' ? new Date(form.data_mov).toISOString() : null,
+      observacoes: form.descricao.trim() || null,
       tipo_mov_orig: 'saida',
       tipo_mov_dest: form.tipo_op === 'transf' ? 'entrada' : null,
       terminal_orig_id: form.terminal_orig_id,

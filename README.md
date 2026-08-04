@@ -16,6 +16,7 @@ Infra antiga do Flutter **não** é reutilizada. Use um projeto Supabase novo.
    - [`supabase/migrations/005_estoques.sql`](supabase/migrations/005_estoques.sql)
    - [`supabase/migrations/006_vendas_circuito.sql`](supabase/migrations/006_vendas_circuito.sql)
    - [`supabase/migrations/007_operacao_critica.sql`](supabase/migrations/007_operacao_critica.sql)
+   - [`supabase/migrations/008_estoques_avancados.sql`](supabase/migrations/008_estoques_avancados.sql)
 
 ## Setup
 
@@ -56,6 +57,10 @@ No Supabase Auth → URL Configuration:
 | `/estoques/tanques` | Cadastro + saldo tanques |
 | `/estoques/por-tanque` | Ledger diário + avulsa |
 | `/estoques/transferencias` | Transferências / consumo |
+| `/estoques/compacto` | Compacto final do dia |
+| `/estoques/descargas` | Controle de descargas |
+| `/estoques/contabil-fisico` | Contábil × físico |
+| `/estoques/por-empresa` | Atalho razão por empresa |
 | `/vendas/programacao` | Programação de vendas |
 | `/vendas/nova` | Nova venda (por compartimento) |
 | `/vendas/saidas` | Relatório de saídas |

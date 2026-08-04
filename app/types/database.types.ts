@@ -1635,6 +1635,30 @@ export interface Database {
         Update: { id?: string, origem?: string | null, titulo?: string, severidade?: string, status?: string, prazo?: string | null, acao_corretiva?: string | null, terminal_id?: string | null, checklist_id?: string | null, created_by?: string | null, created_at?: string, updated_at?: string }
         Relationships: []
       }
+      tcv_alcool: {
+        Row: { id: string, temp_obs: number, densid_obs: number | null, fcv: number, densid_vinte: number, grau_alcol_gl: number | null }
+        Insert: { id?: string, temp_obs: number, densid_obs?: number | null, fcv: number, densid_vinte: number, grau_alcol_gl?: number | null }
+        Update: { id?: string, temp_obs?: number, densid_obs?: number | null, fcv?: number, densid_vinte?: number, grau_alcol_gl?: number | null }
+        Relationships: []
+      }
+      tcd_alcool: {
+        Row: { id: string, temperatura_obs: number, densid_obs: number, densid_vinte: number }
+        Insert: { id?: string, temperatura_obs: number, densid_obs: number, densid_vinte: number }
+        Update: { id?: string, temperatura_obs?: number, densid_obs?: number, densid_vinte?: number }
+        Relationships: []
+      }
+      tcd_petroleo: {
+        Row: { id: string, temperatura_obs: number, densid_obs: number, densid_vinte: number }
+        Insert: { id?: string, temperatura_obs: number, densid_obs: number, densid_vinte: number }
+        Update: { id?: string, temperatura_obs?: number, densid_obs?: number, densid_vinte?: number }
+        Relationships: []
+      }
+      tcv_petroleo: {
+        Row: { id: string, temperatura_obs: number, densid_vinte: number, fcv: number }
+        Insert: { id?: string, temperatura_obs: number, densid_vinte: number, fcv: number }
+        Update: { id?: string, temperatura_obs?: number, densid_vinte?: number, fcv?: number }
+        Relationships: []
+      }
     }
     Views: Record<string, never>
     Functions: {
@@ -1689,8 +1713,12 @@ export interface Database {
         }[]
       }
       lookup_tcv_alcool: {
-        Args: { p_temp: number, p_dens: number }
+        Args: { p_temp: number, p_dens20: number }
         Returns: { fcv: number, densid_vinte: number, grau_alcol_gl: number | null, fonte: string }[]
+      }
+      lookup_tcd_alcool: {
+        Args: { p_temp: number, p_dens: number }
+        Returns: { densid_vinte: number, fonte: string }[]
       }
       lookup_tcd_petroleo: {
         Args: { p_temp: number, p_dens: number }

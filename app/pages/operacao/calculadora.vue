@@ -252,7 +252,7 @@ async function buscarTabela() {
         </div>
       </div>
       <p class="text-xs text-muted mt-4">
-        Seed amostral em migration 012 — substitua pelos valores oficiais TCV/TCD no Supabase.
+          Lookup via tabelas TCV/TCD no Supabase (seed oficial) com fallback de fórmula.
       </p>
     </UCard>
   </div>

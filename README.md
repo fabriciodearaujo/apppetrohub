@@ -21,6 +21,8 @@ Infra antiga do Flutter **não** é reutilizada. Use um projeto Supabase novo.
    - [`supabase/migrations/010_contratos_financeiro.sql`](supabase/migrations/010_contratos_financeiro.sql)
    - [`supabase/migrations/011_corp_modulos.sql`](supabase/migrations/011_corp_modulos.sql)
    - [`supabase/migrations/012_tabelas_conversao_rateio.sql`](supabase/migrations/012_tabelas_conversao_rateio.sql)
+   - [`supabase/migrations/013_tcd_alcool_e_tcv_chave.sql`](supabase/migrations/013_tcd_alcool_e_tcv_chave.sql)
+   - [`supabase/seed_tcv_tcd.sql`](supabase/seed_tcv_tcd.sql) — dados oficiais TCV/TCD (substitui qualquer seed amostral)
 
 ## Setup
 
@@ -43,6 +45,14 @@ Após as migrations e o usuário admin:
 - [`supabase/seed_admin_example.sql`](supabase/seed_admin_example.sql) — linha em `usuarios` com `nivel = 3`
 - [`supabase/seed_demo.sql`](supabase/seed_demo.sql) — terminais, empresas, tanques, frota, preço e estoque inicial
 - [`supabase/seed_estoques_exemplo.sql`](supabase/seed_estoques_exemplo.sql) — tanque mínimo
+
+### Regenerar TCV/TCD a partir das planilhas
+
+```bash
+node scripts/import-tabelas-conversao.mjs "C:/Users/allan/Downloads/tabelas"
+```
+
+Gera `supabase/seed_data/*.csv` e `supabase/seed_tcv_tcd.sql` (TRUNCATE + INSERT). Excel no Storage/S3 continua só para download; o lookup usa as tabelas Postgres.
 
 Várias telas de relatório exportam **CSV** (separador `;`, BOM UTF-8 para Excel).
 

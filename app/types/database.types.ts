@@ -458,6 +458,7 @@ export interface Database {
           codigo: string | null
           ativo: boolean
           tabela_alcool: boolean
+          aditivo: boolean
           created_at: string
         }
         Insert: {
@@ -467,6 +468,7 @@ export interface Database {
           codigo?: string | null
           ativo?: boolean
           tabela_alcool?: boolean
+          aditivo?: boolean
           created_at?: string
         }
         Update: {
@@ -476,6 +478,103 @@ export interface Database {
           codigo?: string | null
           ativo?: boolean
           tabela_alcool?: boolean
+          aditivo?: boolean
+          created_at?: string
+        }
+        Relationships: []
+      }
+      presets: {
+        Row: {
+          id: string
+          preset_ref: string
+          produto_id: string
+          terminal_id: string
+          ativo: boolean
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          preset_ref: string
+          produto_id: string
+          terminal_id: string
+          ativo?: boolean
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          preset_ref?: string
+          produto_id?: string
+          terminal_id?: string
+          ativo?: boolean
+          created_at?: string
+        }
+        Relationships: []
+      }
+      preset_registro: {
+        Row: {
+          id: string
+          preset_id: string | null
+          produto_id: string | null
+          terminal_id: string | null
+          usuario_id: string | null
+          data_mov: string
+          tipo_registro: string
+          sd_inicial: number | null
+          sd_final: number | null
+          saida_registrada: number | null
+          total_saida_presets: number | null
+          total_orp: number | null
+          diferenca: number | null
+          compl_carga: number | null
+          compl_descarga: number | null
+          consumo: number | null
+          afericao: number | null
+          diferenca_real: number | null
+          observacoes: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          preset_id?: string | null
+          produto_id?: string | null
+          terminal_id?: string | null
+          usuario_id?: string | null
+          data_mov?: string
+          tipo_registro?: string
+          sd_inicial?: number | null
+          sd_final?: number | null
+          saida_registrada?: number | null
+          total_saida_presets?: number | null
+          total_orp?: number | null
+          diferenca?: number | null
+          compl_carga?: number | null
+          compl_descarga?: number | null
+          consumo?: number | null
+          afericao?: number | null
+          diferenca_real?: number | null
+          observacoes?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          preset_id?: string | null
+          produto_id?: string | null
+          terminal_id?: string | null
+          usuario_id?: string | null
+          data_mov?: string
+          tipo_registro?: string
+          sd_inicial?: number | null
+          sd_final?: number | null
+          saida_registrada?: number | null
+          total_saida_presets?: number | null
+          total_orp?: number | null
+          diferenca?: number | null
+          compl_carga?: number | null
+          compl_descarga?: number | null
+          consumo?: number | null
+          afericao?: number | null
+          diferenca_real?: number | null
+          observacoes?: string | null
           created_at?: string
         }
         Relationships: []

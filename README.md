@@ -17,6 +17,7 @@ Infra antiga do Flutter **não** é reutilizada. Use um projeto Supabase novo.
    - [`supabase/migrations/006_vendas_circuito.sql`](supabase/migrations/006_vendas_circuito.sql)
    - [`supabase/migrations/007_operacao_critica.sql`](supabase/migrations/007_operacao_critica.sql)
    - [`supabase/migrations/008_estoques_avancados.sql`](supabase/migrations/008_estoques_avancados.sql)
+   - [`supabase/migrations/009_operacao_auxiliar.sql`](supabase/migrations/009_operacao_auxiliar.sql)
 
 ## Setup
 
@@ -69,6 +70,12 @@ No Supabase Auth → URL Configuration:
 | `/operacao/cacl` | Histórico / emitir CACL |
 | `/operacao/certificados` | Certificados origem/destino |
 | `/operacao/bombeios` | Bombeios + medições + rateio |
+| `/operacao/presets` | Registro de presets |
+| `/operacao/resultados` | Resultados por tanque |
+| `/operacao/aditivo` | Controle de aditivo |
+| `/operacao/calculadora` | Calculadora (estimativa) |
+| `/operacao/alocacao` | Tanques × CACL do dia |
+| `/almoxarifado/frascos` | Frascos de amostra |
 | `/perfil` | Perfil |
 
 ## Convenções

@@ -51,12 +51,12 @@ export const CARDS_CATALOGO: CardCatalogo[] = [
   { tipo: 'tanques', titulo: 'Tanques', sessao: 'Operação', descricao: 'Gestão de tanques', icone: 'i-lucide-cylinder', ordem: 40, rota: '/estoques/tanques' },
   { tipo: 'estoque_por_tanque', titulo: 'Estoque por tanque', sessao: 'Operação', descricao: 'Saldo por tanque', icone: 'i-lucide-layers', ordem: 50, rota: '/estoques/por-tanque' },
   { tipo: 'estoque_produto', titulo: 'Estoque por produto', sessao: 'Operação', descricao: 'Saldo por produto', icone: 'i-lucide-droplets', ordem: 60, rota: '/estoques/geral' },
-  { tipo: 'resultados', titulo: 'Resultados', sessao: 'Operação', descricao: 'Resultados operacionais', icone: 'i-lucide-chart-line', ordem: 70, rota: '/modulos/resultados' },
-  { tipo: 'registro_preset', titulo: 'Registro de preset', sessao: 'Operação', descricao: 'Presets diários', icone: 'i-lucide-sliders-horizontal', ordem: 80, rota: '/modulos/registro_preset' },
+  { tipo: 'resultados', titulo: 'Resultados', sessao: 'Operação', descricao: 'Resultados operacionais', icone: 'i-lucide-chart-line', ordem: 70, rota: '/operacao/resultados' },
+  { tipo: 'registro_preset', titulo: 'Registro de preset', sessao: 'Operação', descricao: 'Presets diários', icone: 'i-lucide-sliders-horizontal', ordem: 80, rota: '/operacao/presets' },
   { tipo: 'gestao_bombeios', titulo: 'Gestão de bombeios', sessao: 'Operação', descricao: 'Bombeios e rateio', icone: 'i-lucide-waves', ordem: 90, rota: '/operacao/bombeios' },
-  { tipo: 'calculadora_arqueacao', titulo: 'Calculadora de arqueação', sessao: 'Operação', descricao: 'Cálculo volumétrico', icone: 'i-lucide-calculator', ordem: 100, rota: '/modulos/calculadora_arqueacao' },
-  { tipo: 'controle_aditivo', titulo: 'Controle de aditivo', sessao: 'Operação', descricao: 'Aditivos', icone: 'i-lucide-flask-round', ordem: 110, rota: '/modulos/controle_aditivo' },
-  { tipo: 'alocacao', titulo: 'Alocação', sessao: 'Operação', descricao: 'Alocação de tanques', icone: 'i-lucide-map-pinned', ordem: 120, rota: '/modulos/alocacao' },
+  { tipo: 'calculadora_arqueacao', titulo: 'Calculadora de arqueação', sessao: 'Operação', descricao: 'Cálculo volumétrico', icone: 'i-lucide-calculator', ordem: 100, rota: '/operacao/calculadora' },
+  { tipo: 'controle_aditivo', titulo: 'Controle de aditivo', sessao: 'Operação', descricao: 'Aditivos', icone: 'i-lucide-flask-round', ordem: 110, rota: '/operacao/aditivo' },
+  { tipo: 'alocacao', titulo: 'Alocação', sessao: 'Operação', descricao: 'Alocação de tanques', icone: 'i-lucide-map-pinned', ordem: 120, rota: '/operacao/alocacao' },
 
   // Estoques
   { tipo: 'estoque_geral', titulo: 'Estoque geral', sessao: 'Estoques', descricao: 'Visão geral de estoque', icone: 'i-lucide-boxes', ordem: 10, rota: '/estoques/geral' },
@@ -89,7 +89,7 @@ export const CARDS_CATALOGO: CardCatalogo[] = [
   { tipo: 'temp_dens_media', titulo: 'Temp. / dens. média', sessao: 'Laboratório', descricao: 'Médias de temperatura e densidade', icone: 'i-lucide-thermometer', ordem: 10, rota: '/laboratorio/temp-densidade' },
   { tipo: 'analise_conformidade', titulo: 'Análise de conformidade', sessao: 'Laboratório', descricao: 'Em breve', icone: 'i-lucide-badge-check', ordem: 20, rota: '/modulos/analise_conformidade', emBreve: true },
   { tipo: 'conta_corrente_refinarias', titulo: 'Conta-corrente refinarias', sessao: 'Financeiro', descricao: 'Em breve — stub no legado', icone: 'i-lucide-landmark', ordem: 10, rota: '/modulos/conta_corrente_refinarias', emBreve: true },
-  { tipo: 'frascos_amostra', titulo: 'Frascos de amostra', sessao: 'Almoxarifado', descricao: 'Controle de frascos', icone: 'i-lucide-test-tube', ordem: 10, rota: '/modulos/frascos_amostra' },
+  { tipo: 'frascos_amostra', titulo: 'Frascos de amostra', sessao: 'Almoxarifado', descricao: 'Controle de frascos', icone: 'i-lucide-test-tube', ordem: 10, rota: '/almoxarifado/frascos' },
 
   // Contratos (placeholders)
   { tipo: 'contratos_etanol', titulo: 'Contratos etanol', sessao: 'Gestão de contratos', descricao: 'Em breve', icone: 'i-lucide-file-text', ordem: 10, rota: '/modulos/contratos_etanol', emBreve: true },

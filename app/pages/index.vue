@@ -4,27 +4,21 @@ definePageMeta({
 })
 
 const auth = useAuthStore()
+const toast = useToast()
+const { favoritos, carregar, carregando, toggleFavorito } = useModulos()
 
-const cards = computed(() => [
-  {
-    title: 'Perfil',
-    description: 'Dados da sua conta e vínculos.',
-    icon: 'i-lucide-user',
-    to: '/perfil'
-  },
-  {
-    title: 'Configurações',
-    description: 'Usuários e ACL — próxima fase.',
-    icon: 'i-lucide-settings',
-    disabled: true
-  },
-  {
-    title: 'Operação',
-    description: 'Módulos operacionais em construção.',
-    icon: 'i-lucide-gauge',
-    disabled: true
+await carregar()
+
+async function onToggle(card: Parameters<typeof toggleFavorito>[0]) {
+  try {
+    await toggleFavorito(card)
+  } catch (e) {
+    toast.add({
+      title: e instanceof Error ? e.message : 'Erro ao favoritar',
+      color: 'error'
+    })
   }
-])
+}
 </script>
 
 <template>
@@ -34,50 +28,54 @@ const cards = computed(() => [
         Olá, {{ auth.usuario?.nome }}
       </h1>
       <p class="text-muted">
-        Shell inicial do Petrohub. Auth e sessão prontos — módulos de negócio nas próximas fases.
+        Início — seus módulos favoritos. Use o menu lateral para navegar pelas sessões.
       </p>
     </div>
 
-    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-      <UCard
-        v-for="card in cards"
-        :key="card.title"
-        :class="card.disabled ? 'opacity-60' : 'hover:ring-1 hover:ring-primary/30 transition'"
-      >
-        <div class="flex flex-col gap-3">
-          <div class="size-10 rounded-lg bg-primary/10 flex items-center justify-center">
-            <UIcon
-              :name="card.icon"
-              class="size-5 text-primary"
-            />
-          </div>
-          <div>
-            <h2 class="font-medium">
-              {{ card.title }}
-            </h2>
-            <p class="text-sm text-muted mt-1">
-              {{ card.description }}
-            </p>
-          </div>
-          <UButton
-            v-if="!card.disabled && card.to"
-            :to="card.to"
-            variant="soft"
-            size="sm"
-            class="self-start"
-          >
-            Abrir
-          </UButton>
-          <UBadge
-            v-else
-            color="neutral"
-            variant="subtle"
-            class="self-start"
-          >
-            Em breve
-          </UBadge>
-        </div>
-      </UCard>
+    <div
+      v-if="carregando"
+      class="flex items-center gap-2 text-muted"
+    >
+      <UIcon
+        name="i-lucide-loader-circle"
+        class="size-5 animate-spin"
+      />
+      Carregando módulos…
     </div>
+
+    <div
+      v-else-if="favoritos.length"
+      class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4"
+    >
+      <CardModuloItem
+        v-for="card in favoritos"
+        :key="card.id"
+        :card="card"
+        @toggle-favorito="onToggle"
+      />
+    </div>
+
+    <UCard v-else>
+      <div class="flex flex-col items-start gap-3 py-2">
+        <UIcon
+          name="i-lucide-star"
+          class="size-8 text-muted"
+        />
+        <div>
+          <p class="font-medium">
+            Nenhum favorito ainda
+          </p>
+          <p class="text-sm text-muted mt-1">
+            Abra uma sessão no menu e marque os cards com a estrela.
+          </p>
+        </div>
+        <UButton
+          to="/sessoes/configuracoes"
+          variant="soft"
+        >
+          Ir para Configurações
+        </UButton>
+      </div>
+    </UCard>
   </div>
 </template>

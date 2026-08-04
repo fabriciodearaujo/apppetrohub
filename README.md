@@ -8,7 +8,9 @@ Infra antiga do Flutter **não** é reutilizada. Use um projeto Supabase novo.
 
 1. Node.js 20+
 2. Projeto Supabase novo criado
-3. SQL de [`supabase/migrations/001_initial_schema.sql`](supabase/migrations/001_initial_schema.sql) aplicado no SQL Editor
+3. Rodar no SQL Editor, nesta ordem:
+   - [`supabase/migrations/001_initial_schema.sql`](supabase/migrations/001_initial_schema.sql)
+   - [`supabase/migrations/002_seed_cards_e_acl_admin.sql`](supabase/migrations/002_seed_cards_e_acl_admin.sql)
 
 ## Setup
 
@@ -19,31 +21,33 @@ npm install
 npm run dev
 ```
 
-No Supabase Auth → URL Configuration, adicione:
+No Supabase Auth → URL Configuration:
 
 - Site URL: `http://localhost:3000`
-- Redirect URLs: `http://localhost:3000/confirm`, `http://localhost:3000/redefinir-senha`
+- Redirect URLs: `http://localhost:3000/confirm`, `http://localhost:3000/senha`
 
-## Fase 1 (auth) — rotas
+## Rotas (Fases 1–3)
 
 | Rota | Função |
 |---|---|
-| `/login` | Login e-mail/senha |
-| `/cadastro` | Solicita acesso (`cadastros_pendentes`) |
-| `/esqueci-senha` | Reset por e-mail |
-| `/redefinir-senha` | Nova senha (recovery) |
-| `/escolher-senha` | Senha definitiva (senha temporária) |
-| `/confirm` | Callback OAuth/PKCE |
-| `/` | Home shell (após auth) |
-| `/perfil` | Perfil do usuário |
+| `/login` | Login |
+| `/cadastro` | Solicita acesso |
+| `/esqueci-senha` | E-mail de recovery |
+| `/senha` | Alterar / definir senha |
+| `/` | Início (favoritos) |
+| `/sessoes/[slug]` | Cards da sessão |
+| `/modulos/[tipo]` | Placeholder do módulo |
+| `/configuracoes/usuarios` | Usuários (admin) |
+| `/configuracoes/controle-acesso` | ACL de cards (admin) |
+| `/perfil` | Perfil |
 
 ## Convenções
 
 - Sempre `useSupabaseClient()` / `useSupabaseUser()`
-- Estado de sessão em `stores/auth.ts` (Pinia)
-- Middleware `auth` / `guest` para proteção de rotas
+- Sessão em `stores/auth.ts`
+- Catálogo de módulos em `utils/modulos.ts` + `composables/useModulos.ts`
 
-## Criar usuário de teste
+## Usuário admin de teste
 
-1. Auth → Users → Add user (e-mail/senha)
-2. Inserir linha espelho em `public.usuarios` com o mesmo `id` do `auth.users`, `nivel = 3` (admin) para pular ACL de cards
+1. Auth → Users → Add user  
+2. Inserir em `public.usuarios` com o mesmo `id` e `nivel = 3` (ver `supabase/seed_admin_example.sql`)

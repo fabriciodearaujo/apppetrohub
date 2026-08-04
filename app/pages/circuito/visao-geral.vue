@@ -304,9 +304,12 @@ async function voltarFila(o: OrdemRow) {
           class="rounded-lg border border-default bg-default p-3 flex flex-col gap-2"
         >
           <div class="flex items-start justify-between gap-2">
-            <span class="text-sm font-semibold">
+            <NuxtLink
+              :to="`/circuito/ordem/${o.id}`"
+              class="text-sm font-semibold hover:text-primary"
+            >
               #{{ o.n_controle ?? '—' }}
-            </span>
+            </NuxtLink>
             <span class="text-[11px] text-muted uppercase">
               {{ o.tipo }}
             </span>
@@ -322,6 +325,14 @@ async function voltarFila(o: OrdemRow) {
             {{ litros(volumeOrdem(o)) }} L
           </div>
           <div class="flex flex-wrap gap-1.5 mt-1">
+            <UButton
+              size="xs"
+              variant="soft"
+              color="neutral"
+              :to="`/circuito/ordem/${o.id}`"
+            >
+              Detalhe
+            </UButton>
             <UButton
               v-if="Number(o.status_term_orig) < 4"
               size="xs"

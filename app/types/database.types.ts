@@ -1587,6 +1587,54 @@ export interface Database {
         }
         Relationships: []
       }
+      processos_juridicos: {
+        Row: { id: string, numero: string | null, tipo: string, parte: string | null, terminal_id: string | null, status: string, prazo: string | null, responsavel: string | null, observacao: string | null, created_by: string | null, created_at: string, updated_at: string }
+        Insert: { id?: string, numero?: string | null, tipo?: string, parte?: string | null, terminal_id?: string | null, status?: string, prazo?: string | null, responsavel?: string | null, observacao?: string | null, created_by?: string | null, created_at?: string, updated_at?: string }
+        Update: { id?: string, numero?: string | null, tipo?: string, parte?: string | null, terminal_id?: string | null, status?: string, prazo?: string | null, responsavel?: string | null, observacao?: string | null, created_by?: string | null, created_at?: string, updated_at?: string }
+        Relationships: []
+      }
+      docs_juridicos: {
+        Row: { id: string, titulo: string, categoria: string, processo_id: string | null, vigencia_fim: string | null, arquivo_url: string | null, observacao: string | null, created_by: string | null, created_at: string }
+        Insert: { id?: string, titulo: string, categoria?: string, processo_id?: string | null, vigencia_fim?: string | null, arquivo_url?: string | null, observacao?: string | null, created_by?: string | null, created_at?: string }
+        Update: { id?: string, titulo?: string, categoria?: string, processo_id?: string | null, vigencia_fim?: string | null, arquivo_url?: string | null, observacao?: string | null, created_by?: string | null, created_at?: string }
+        Relationships: []
+      }
+      colaboradores: {
+        Row: { id: string, nome: string, cpf: string | null, cargo: string | null, terminal_id: string | null, status: string, admissao: string | null, email: string | null, telefone: string | null, created_at: string, updated_at: string }
+        Insert: { id?: string, nome: string, cpf?: string | null, cargo?: string | null, terminal_id?: string | null, status?: string, admissao?: string | null, email?: string | null, telefone?: string | null, created_at?: string, updated_at?: string }
+        Update: { id?: string, nome?: string, cpf?: string | null, cargo?: string | null, terminal_id?: string | null, status?: string, admissao?: string | null, email?: string | null, telefone?: string | null, created_at?: string, updated_at?: string }
+        Relationships: []
+      }
+      treinamentos_rh: {
+        Row: { id: string, colaborador_id: string, tipo: string, data_realizacao: string | null, validade: string | null, comprovante_url: string | null, observacao: string | null, created_at: string }
+        Insert: { id?: string, colaborador_id: string, tipo?: string, data_realizacao?: string | null, validade?: string | null, comprovante_url?: string | null, observacao?: string | null, created_at?: string }
+        Update: { id?: string, colaborador_id?: string, tipo?: string, data_realizacao?: string | null, validade?: string | null, comprovante_url?: string | null, observacao?: string | null, created_at?: string }
+        Relationships: []
+      }
+      ativos: {
+        Row: { id: string, tag: string, tipo: string, descricao: string | null, terminal_id: string | null, status: string, created_at: string, updated_at: string }
+        Insert: { id?: string, tag: string, tipo?: string, descricao?: string | null, terminal_id?: string | null, status?: string, created_at?: string, updated_at?: string }
+        Update: { id?: string, tag?: string, tipo?: string, descricao?: string | null, terminal_id?: string | null, status?: string, created_at?: string, updated_at?: string }
+        Relationships: []
+      }
+      os_manutencao: {
+        Row: { id: string, numero: string | null, ativo_id: string | null, prioridade: string, status: string, descricao: string, previsao: string | null, conclusao: string | null, responsavel: string | null, created_by: string | null, created_at: string, updated_at: string }
+        Insert: { id?: string, numero?: string | null, ativo_id?: string | null, prioridade?: string, status?: string, descricao: string, previsao?: string | null, conclusao?: string | null, responsavel?: string | null, created_by?: string | null, created_at?: string, updated_at?: string }
+        Update: { id?: string, numero?: string | null, ativo_id?: string | null, prioridade?: string, status?: string, descricao?: string, previsao?: string | null, conclusao?: string | null, responsavel?: string | null, created_by?: string | null, created_at?: string, updated_at?: string }
+        Relationships: []
+      }
+      checklists_compliance: {
+        Row: { id: string, tipo: string, titulo: string, terminal_id: string | null, data: string, resultado: string, itens: unknown, observacao: string | null, created_by: string | null, created_at: string }
+        Insert: { id?: string, tipo?: string, titulo: string, terminal_id?: string | null, data?: string, resultado?: string, itens?: unknown, observacao?: string | null, created_by?: string | null, created_at?: string }
+        Update: { id?: string, tipo?: string, titulo?: string, terminal_id?: string | null, data?: string, resultado?: string, itens?: unknown, observacao?: string | null, created_by?: string | null, created_at?: string }
+        Relationships: []
+      }
+      nao_conformidades: {
+        Row: { id: string, origem: string | null, titulo: string, severidade: string, status: string, prazo: string | null, acao_corretiva: string | null, terminal_id: string | null, checklist_id: string | null, created_by: string | null, created_at: string, updated_at: string }
+        Insert: { id?: string, origem?: string | null, titulo: string, severidade?: string, status?: string, prazo?: string | null, acao_corretiva?: string | null, terminal_id?: string | null, checklist_id?: string | null, created_by?: string | null, created_at?: string, updated_at?: string }
+        Update: { id?: string, origem?: string | null, titulo?: string, severidade?: string, status?: string, prazo?: string | null, acao_corretiva?: string | null, terminal_id?: string | null, checklist_id?: string | null, created_by?: string | null, created_at?: string, updated_at?: string }
+        Relationships: []
+      }
     }
     Views: Record<string, never>
     Functions: {

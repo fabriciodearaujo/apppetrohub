@@ -19,6 +19,7 @@ Infra antiga do Flutter **não** é reutilizada. Use um projeto Supabase novo.
    - [`supabase/migrations/008_estoques_avancados.sql`](supabase/migrations/008_estoques_avancados.sql)
    - [`supabase/migrations/009_operacao_auxiliar.sql`](supabase/migrations/009_operacao_auxiliar.sql)
    - [`supabase/migrations/010_contratos_financeiro.sql`](supabase/migrations/010_contratos_financeiro.sql)
+   - [`supabase/migrations/011_corp_modulos.sql`](supabase/migrations/011_corp_modulos.sql)
 
 ## Setup
 
@@ -91,6 +92,15 @@ Várias telas de relatório exportam **CSV** (separador `;`, BOM UTF-8 para Exce
 | `/suprimentos/precos` | Tabela de preços refinaria |
 | `/financeiro/conta-corrente` | Conta-corrente refinarias |
 | `/laboratorio/conformidade` | Análise de conformidade |
+| `/juridico/processos` | Processos jurídicos |
+| `/juridico/documentos` | Documentos jurídicos |
+| `/rh/colaboradores` | Colaboradores |
+| `/rh/treinamentos` | Treinamentos / NRs |
+| `/manutencao/ativos` | Ativos |
+| `/manutencao/ordens` | Ordens de serviço |
+| `/compliance/checklists` | Checklists |
+| `/compliance/nao-conformidades` | Não conformidades |
+| `/circuito/ordem/[id]` | Detalhe da ordem |
 | `/perfil` | Perfil |
 
 ## Convenções

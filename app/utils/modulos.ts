@@ -27,12 +27,12 @@ export const SESSOES_MENU: SessaoMenu[] = [
   { slug: 'suprimentos', label: 'Suprimentos', icon: 'i-lucide-boxes' },
   { slug: 'laboratorio', label: 'Laboratório', icon: 'i-lucide-flask-conical' },
   { slug: 'financeiro', label: 'Financeiro', icon: 'i-lucide-wallet' },
-  { slug: 'juridico', label: 'Jurídico', icon: 'i-lucide-scale', emBreve: true },
+  { slug: 'juridico', label: 'Jurídico', icon: 'i-lucide-scale' },
   { slug: 'contratos', label: 'Gestão de contratos', icon: 'i-lucide-file-signature' },
-  { slug: 'rh', label: 'Recursos Humanos', icon: 'i-lucide-users-round', emBreve: true },
+  { slug: 'rh', label: 'Recursos Humanos', icon: 'i-lucide-users-round' },
   { slug: 'almoxarifado', label: 'Almoxarifado', icon: 'i-lucide-warehouse' },
-  { slug: 'manutencao', label: 'Manutenção e ativos', icon: 'i-lucide-wrench', emBreve: true },
-  { slug: 'compliance', label: 'Segurança & Compliance', icon: 'i-lucide-shield-alert', emBreve: true },
+  { slug: 'manutencao', label: 'Manutenção e ativos', icon: 'i-lucide-wrench' },
+  { slug: 'compliance', label: 'Segurança & Compliance', icon: 'i-lucide-shield-alert' },
   { slug: 'relatorios', label: 'Relatórios', icon: 'i-lucide-bar-chart-3' },
   { slug: 'configuracoes', label: 'Configurações', icon: 'i-lucide-settings' },
   { slug: 'suporte', label: 'Suporte', icon: 'i-lucide-life-buoy' }
@@ -95,6 +95,22 @@ export const CARDS_CATALOGO: CardCatalogo[] = [
   { tipo: 'contratos_etanol', titulo: 'Contratos etanol', sessao: 'Gestão de contratos', descricao: 'Contratos de etanol', icone: 'i-lucide-file-text', ordem: 10, rota: '/contratos/etanol' },
   { tipo: 'contratos_particulares', titulo: 'Contratos particulares', sessao: 'Gestão de contratos', descricao: 'Contratos particulares', icone: 'i-lucide-file-text', ordem: 20, rota: '/contratos/particulares' },
   { tipo: 'contratos_refinarias', titulo: 'Contratos refinarias', sessao: 'Gestão de contratos', descricao: 'Contratos com refinarias', icone: 'i-lucide-file-text', ordem: 30, rota: '/contratos/refinarias' },
+
+  // Jurídico
+  { tipo: 'processos_juridicos', titulo: 'Processos', sessao: 'Jurídico', descricao: 'Processos e prazos', icone: 'i-lucide-gavel', ordem: 10, rota: '/juridico/processos' },
+  { tipo: 'docs_juridicos', titulo: 'Documentos jurídicos', sessao: 'Jurídico', descricao: 'Licenças e pareceres', icone: 'i-lucide-file-badge', ordem: 20, rota: '/juridico/documentos' },
+
+  // RH
+  { tipo: 'colaboradores', titulo: 'Colaboradores', sessao: 'Recursos Humanos', descricao: 'Cadastro de pessoas', icone: 'i-lucide-users', ordem: 10, rota: '/rh/colaboradores' },
+  { tipo: 'treinamentos_rh', titulo: 'Treinamentos', sessao: 'Recursos Humanos', descricao: 'NRs e validade', icone: 'i-lucide-graduation-cap', ordem: 20, rota: '/rh/treinamentos' },
+
+  // Manutenção
+  { tipo: 'ativos', titulo: 'Ativos', sessao: 'Manutenção e ativos', descricao: 'Cadastro de equipamentos', icone: 'i-lucide-cog', ordem: 10, rota: '/manutencao/ativos' },
+  { tipo: 'os_manutencao', titulo: 'Ordens de serviço', sessao: 'Manutenção e ativos', descricao: 'OS de manutenção', icone: 'i-lucide-clipboard-check', ordem: 20, rota: '/manutencao/ordens' },
+
+  // Compliance
+  { tipo: 'checklists_compliance', titulo: 'Checklists', sessao: 'Segurança & Compliance', descricao: 'Inspeções e portarias', icone: 'i-lucide-list-checks', ordem: 10, rota: '/compliance/checklists' },
+  { tipo: 'nao_conformidades', titulo: 'Não conformidades', sessao: 'Segurança & Compliance', descricao: 'Tratamento de NCs', icone: 'i-lucide-triangle-alert', ordem: 20, rota: '/compliance/nao-conformidades' },
 
   // Relatórios / Suporte
   { tipo: 'downloads', titulo: 'Downloads', sessao: 'Relatórios', descricao: 'Arquivos e tabelas', icone: 'i-lucide-download', ordem: 10, rota: '/relatorios/downloads' },

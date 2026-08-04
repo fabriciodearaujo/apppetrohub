@@ -1,0 +1,322 @@
+<script setup lang="ts">
+import type { Database } from '~/types/database.types'
+import {
+  STATUS_CIRCUITO,
+  colorStatusCircuito,
+  labelStatusCircuito,
+  proximoStatus
+} from '~/utils/circuito'
+import { litros } from '~/utils/estoque'
+
+definePageMeta({ middleware: ['auth'] })
+
+const route = useRoute()
+const client = useSupabaseClient<Database>()
+const toast = useToast()
+
+const id = computed(() => String(route.params.id))
+
+type Ordem = Database['public']['Tables']['ordens']['Row']
+type Mov = Database['public']['Tables']['movimentacoes']['Row'] & {
+  produtos?: { nome: string, nome_dois: string | null } | null
+}
+type Nf = Database['public']['Tables']['notas_fiscais']['Row']
+type Analise = Database['public']['Tables']['ordens_analises']['Row']
+
+const avancando = ref(false)
+
+const { data, pending, refresh } = await useAsyncData(
+  () => `circuito-ordem-${id.value}`,
+  async () => {
+    const { data: ordem, error } = await client.from('ordens').select('*').eq('id', id.value).single()
+    if (error) throw error
+
+    const { data: movs } = await client
+      .from('movimentacoes')
+      .select('*, produtos ( nome, nome_dois )')
+      .eq('ordem_id', id.value)
+      .order('created_at')
+
+    const { data: nfs } = await client.from('notas_fiscais').select('*').eq('ordem_id', id.value)
+    const { data: analises } = await client
+      .from('ordens_analises')
+      .select('*')
+      .eq('ordem_id', id.value)
+      .order('data_criacao', { ascending: false })
+
+    const { data: terminais } = await client.from('terminais').select('id, nome')
+    const { data: empresas } = await client.from('empresas').select('id, nome, nome_dois')
+
+    return {
+      ordem: ordem as Ordem,
+      movs: (movs || []) as unknown as Mov[],
+      nfs: (nfs || []) as Nf[],
+      analises: (analises || []) as Analise[],
+      terminais: terminais || [],
+      empresas: empresas || []
+    }
+  },
+  { watch: [id] }
+)
+
+function nomeTerminal(tid: string | null) {
+  return data.value?.terminais.find(t => t.id === tid)?.nome || '—'
+}
+function nomeEmpresa(eid: string | null) {
+  const e = data.value?.empresas.find(x => x.id === eid)
+  return e?.nome_dois || e?.nome || '—'
+}
+
+async function avancar() {
+  const o = data.value?.ordem
+  if (!o) return
+  const prox = proximoStatus(o.status_term_orig)
+  if (!prox) return
+  avancando.value = true
+  try {
+    const patch: Database['public']['Tables']['ordens']['Update'] = {
+      status_term_orig: prox,
+      posicao_fila: prox === '2' ? new Date().toISOString() : null
+    }
+    const { error } = await client.from('ordens').update(patch).eq('id', o.id)
+    if (error) throw error
+    await client.from('movimentacoes').update({ status_circuito_orig: prox }).eq('ordem_id', o.id)
+    toast.add({ title: `Status → ${labelStatusCircuito(prox)}`, color: 'success' })
+    await refresh()
+  } catch (e) {
+    toast.add({ title: e instanceof Error ? e.message : 'Erro', color: 'error' })
+  } finally {
+    avancando.value = false
+  }
+}
+</script>
+
+<template>
+  <div class="flex flex-col gap-6 max-w-4xl">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h1 class="text-2xl font-semibold">
+          Ordem #{{ data?.ordem.n_controle ?? '…' }}
+        </h1>
+        <p class="text-sm text-muted mt-1">
+          Detalhe e acompanhamento do circuito.
+        </p>
+      </div>
+      <div class="flex gap-2">
+        <UButton
+          to="/circuito/visao-geral"
+          variant="ghost"
+          color="neutral"
+          icon="i-lucide-arrow-left"
+        >
+          Visão geral
+        </UButton>
+        <UButton
+          v-if="data?.ordem && proximoStatus(data.ordem.status_term_orig)"
+          :loading="avancando"
+          icon="i-lucide-arrow-right"
+          @click="avancar"
+        >
+          Avançar
+        </UButton>
+      </div>
+    </div>
+
+    <div
+      v-if="pending"
+      class="text-sm text-muted"
+    >
+      Carregando…
+    </div>
+
+    <template v-else-if="data?.ordem">
+      <div class="flex flex-wrap gap-2">
+        <UBadge
+          v-for="s in STATUS_CIRCUITO"
+          :key="s.value"
+          :color="String(data.ordem.status_term_orig) === s.value ? s.color : 'neutral'"
+          :variant="String(data.ordem.status_term_orig) === s.value ? 'solid' : 'subtle'"
+        >
+          {{ s.label }}
+        </UBadge>
+      </div>
+
+      <UCard>
+        <div class="grid gap-3 sm:grid-cols-2 text-sm">
+          <div>
+            <p class="text-xs text-muted">
+              Tipo
+            </p>
+            <p class="font-medium">
+              {{ data.ordem.tipo }}
+            </p>
+          </div>
+          <div>
+            <p class="text-xs text-muted">
+              Data
+            </p>
+            <p class="font-medium">
+              {{ data.ordem.data_ordem.split('-').reverse().join('/') }}
+            </p>
+          </div>
+          <div>
+            <p class="text-xs text-muted">
+              Empresa
+            </p>
+            <p class="font-medium">
+              {{ nomeEmpresa(data.ordem.empresa_id) }}
+            </p>
+          </div>
+          <div>
+            <p class="text-xs text-muted">
+              Status terminal
+            </p>
+            <UBadge
+              :color="colorStatusCircuito(data.ordem.status_term_orig)"
+              variant="subtle"
+            >
+              {{ labelStatusCircuito(data.ordem.status_term_orig) }}
+            </UBadge>
+          </div>
+          <div>
+            <p class="text-xs text-muted">
+              Origem
+            </p>
+            <p class="font-medium">
+              {{ nomeTerminal(data.ordem.terminal_id_orig || data.ordem.terminal_id) }}
+            </p>
+          </div>
+          <div>
+            <p class="text-xs text-muted">
+              Destino
+            </p>
+            <p class="font-medium">
+              {{ nomeTerminal(data.ordem.terminal_id_dest) }}
+            </p>
+          </div>
+        </div>
+      </UCard>
+
+      <UCard>
+        <h2 class="font-medium mb-3">
+          Movimentações
+        </h2>
+        <div
+          v-if="!data.movs.length"
+          class="text-sm text-muted"
+        >
+          Nenhuma movimentação.
+        </div>
+        <table
+          v-else
+          class="w-full text-sm"
+        >
+          <thead>
+            <tr class="border-b border-default text-left text-muted">
+              <th class="py-2 pr-3 font-medium">
+                Produto
+              </th>
+              <th class="py-2 pr-3 font-medium">
+                Placa
+              </th>
+              <th class="py-2 pr-3 font-medium">
+                Cliente
+              </th>
+              <th class="py-2 pr-3 font-medium text-right">
+                Volume
+              </th>
+              <th class="py-2 font-medium">
+                Status
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="m in data.movs"
+              :key="m.id"
+              class="border-b border-default/60"
+            >
+              <td class="py-2.5 pr-3">
+                {{ m.produtos?.nome_dois || m.produtos?.nome || m.tipo_op }}
+              </td>
+              <td class="py-2.5 pr-3">
+                {{ (m.placa || []).join(' / ') || '—' }}
+              </td>
+              <td class="py-2.5 pr-3">
+                {{ m.cliente || '—' }}
+              </td>
+              <td class="py-2.5 pr-3 text-right tabular-nums">
+                {{ litros(m.qtd_faturada ?? m.saida_amb ?? m.entrada_amb ?? 0) }}
+              </td>
+              <td class="py-2.5">
+                <UBadge
+                  variant="subtle"
+                  :color="colorStatusCircuito(m.status_circuito_orig)"
+                >
+                  {{ labelStatusCircuito(m.status_circuito_orig) }}
+                </UBadge>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </UCard>
+
+      <UCard>
+        <h2 class="font-medium mb-3">
+          Notas fiscais
+        </h2>
+        <div
+          v-if="!data.nfs.length"
+          class="text-sm text-muted"
+        >
+          Sem NF vinculada.
+        </div>
+        <ul
+          v-else
+          class="text-sm space-y-2"
+        >
+          <li
+            v-for="n in data.nfs"
+            :key="n.id"
+          >
+            NF {{ n.nota_fiscal || '—' }}
+            · {{ n.data_emissao?.split('-').reverse().join('/') || '—' }}
+            · {{ litros(n.quantidade_amb) }} L
+          </li>
+        </ul>
+      </UCard>
+
+      <UCard>
+        <h2 class="font-medium mb-3">
+          Certificados / análises
+        </h2>
+        <div
+          v-if="!data.analises.length"
+          class="text-sm text-muted"
+        >
+          Nenhum certificado.
+          <UButton
+            to="/operacao/certificados"
+            size="xs"
+            variant="link"
+            class="ml-1"
+          >
+            Emitir
+          </UButton>
+        </div>
+        <ul
+          v-else
+          class="text-sm space-y-2"
+        >
+          <li
+            v-for="a in data.analises"
+            :key="a.id"
+          >
+            #{{ a.numero_controle }} · {{ a.tipo_analise }} · {{ a.produto_nome || '—' }}
+            · dens 20°C {{ a.densidade_20c ?? '—' }}
+          </li>
+        </ul>
+      </UCard>
+    </template>
+  </div>
+</template>

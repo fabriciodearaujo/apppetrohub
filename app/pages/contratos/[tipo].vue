@@ -9,6 +9,7 @@ const route = useRoute()
 const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
+const confirmDialog = useConfirmDialog()
 
 type Contrato = Database['public']['Tables']['contratos']['Row']
 
@@ -166,7 +167,12 @@ async function salvar() {
 }
 
 async function remover(c: Contrato) {
-  if (!confirm('Excluir este contrato?')) return
+  const ok = await confirmDialog({
+    title: "Excluir",
+    description: "Excluir este contrato?",
+    confirmLabel: "Excluir"
+  })
+  if (!ok) return
   const { error } = await client.from('contratos').delete().eq('id', c.id)
   if (error) {
     toast.add({ title: error.message, color: 'error' })

@@ -7,6 +7,7 @@ definePageMeta({ middleware: ['auth'] })
 const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
+const confirmDialog = useConfirmDialog()
 
 type Mov = Database['public']['Tables']['movimentacoes']['Row']
 
@@ -138,7 +139,12 @@ async function salvar() {
 }
 
 async function remover(m: Mov) {
-  if (!confirm('Excluir este lançamento?')) return
+  const ok = await confirmDialog({
+    title: "Excluir",
+    description: "Excluir este lançamento?",
+    confirmLabel: "Excluir"
+  })
+  if (!ok) return
   const { error } = await client.from('movimentacoes').delete().eq('id', m.id)
   if (error) {
     toast.add({ title: error.message, color: 'error' })

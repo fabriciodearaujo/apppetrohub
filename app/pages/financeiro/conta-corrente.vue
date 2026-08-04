@@ -9,6 +9,7 @@ definePageMeta({ middleware: ['auth'] })
 const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
+const confirmDialog = useConfirmDialog()
 
 type Lanc = Database['public']['Tables']['conta_corrente_lancamentos']['Row']
 
@@ -182,7 +183,12 @@ async function salvar() {
 }
 
 async function remover(l: Lanc) {
-  if (!confirm('Excluir lançamento?')) return
+  const ok = await confirmDialog({
+    title: "Excluir",
+    description: "Excluir lançamento?",
+    confirmLabel: "Excluir"
+  })
+  if (!ok) return
   await client.from('conta_corrente_lancamentos').delete().eq('id', l.id)
   await refresh()
 }

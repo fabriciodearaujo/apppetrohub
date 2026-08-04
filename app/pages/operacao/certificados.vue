@@ -9,6 +9,7 @@ definePageMeta({ middleware: ['auth'] })
 const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
+const confirmDialog = useConfirmDialog()
 const { lookupAlcool, lookupPetroleo } = useConversao()
 const buscandoFcv = ref(false)
 
@@ -279,7 +280,12 @@ async function emitir() {
 }
 
 async function remover(a: Analise) {
-  if (!confirm(`Excluir certificado #${a.numero_controle}?`)) return
+  const ok = await confirmDialog({
+    title: "Excluir",
+    description: `Excluir certificado #${a.numero_controle}?`,
+    confirmLabel: "Excluir"
+  })
+  if (!ok) return
   const { error } = await client.from('ordens_analises').delete().eq('id', a.id)
   if (error) {
     toast.add({ title: error.message, color: 'error' })

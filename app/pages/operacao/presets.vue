@@ -8,6 +8,7 @@ definePageMeta({ middleware: ['auth'] })
 const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
+const confirmDialog = useConfirmDialog()
 
 type Preset = Database['public']['Tables']['presets']['Row']
 type Registro = Database['public']['Tables']['preset_registro']['Row']
@@ -224,7 +225,12 @@ async function salvarComplementar() {
 }
 
 async function removerPreset(p: Preset) {
-  if (!confirm(`Desativar preset ${p.preset_ref}?`)) return
+  const ok = await confirmDialog({
+    title: "Desativar",
+    description: `Desativar preset ${p.preset_ref}?`,
+    confirmLabel: "Desativar"
+  })
+  if (!ok) return
   await client.from('presets').update({ ativo: false }).eq('id', p.id)
   await refreshPresets()
 }

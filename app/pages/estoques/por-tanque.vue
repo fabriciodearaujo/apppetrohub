@@ -8,6 +8,7 @@ const route = useRoute()
 const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
+const confirmDialog = useConfirmDialog()
 
 const { data: tanques } = await useAsyncData('pt-tanques', async () => {
   const { data, error } = await client.from('tanques').select('id, referencia, produto_id, terminal_id').order('referencia')
@@ -114,7 +115,12 @@ async function salvarMov() {
 }
 
 async function remover(id: string) {
-  if (!confirm('Excluir movimentação?')) return
+  const ok = await confirmDialog({
+    title: "Excluir",
+    description: "Excluir movimentação?",
+    confirmLabel: "Excluir"
+  })
+  if (!ok) return
   const { error } = await client.from('movimentacoes_tanque').delete().eq('id', id)
   if (error) {
     toast.add({ title: error.message, color: 'error' })

@@ -15,6 +15,7 @@ definePageMeta({ middleware: ['auth'] })
 const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
+const confirmDialog = useConfirmDialog()
 const { lookupAlcool, lookupPetroleo } = useConversao()
 const buscandoFcv = ref<'inicial' | 'final' | null>(null)
 
@@ -352,7 +353,13 @@ async function salvar(emitir = false) {
 }
 
 async function cancelar(c: Cacl) {
-  if (!confirm(`Cancelar CACL #${c.numero_controle}?`)) return
+  const ok = await confirmDialog({
+    title: 'Cancelar CACL',
+    description: `Cancelar CACL #${c.numero_controle}? Esta ação não pode ser desfeita.`,
+    confirmLabel: 'Sim, cancelar',
+    color: 'warning'
+  })
+  if (!ok) return
   const { error } = await client.from('cacl').update({ status: 'cancelado' }).eq('id', c.id)
   if (error) {
     toast.add({ title: error.message, color: 'error' })

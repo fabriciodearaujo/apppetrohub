@@ -6,6 +6,7 @@ definePageMeta({ middleware: ['auth'] })
 const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
+const confirmDialog = useConfirmDialog()
 
 type Medicao = Database['public']['Tables']['temp_e_dens']['Row']
 
@@ -122,7 +123,12 @@ async function salvar() {
 }
 
 async function remover(m: Medicao) {
-  if (!confirm('Excluir esta medição?')) return
+  const ok = await confirmDialog({
+    title: "Excluir",
+    description: "Excluir esta medição?",
+    confirmLabel: "Excluir"
+  })
+  if (!ok) return
   const { error } = await client.from('temp_e_dens').delete().eq('id', m.id)
   if (error) {
     toast.add({ title: error.message, color: 'error' })

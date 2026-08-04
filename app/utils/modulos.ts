@@ -48,9 +48,9 @@ export const CARDS_CATALOGO: CardCatalogo[] = [
   { tipo: 'ordens_analise', titulo: 'Ordens / Análises', sessao: 'Operação', descricao: 'Ordens de análise', icone: 'i-lucide-clipboard-list', ordem: 10, rota: '/modulos/ordens_analise' },
   { tipo: 'historico_cacl', titulo: 'Histórico CACL', sessao: 'Operação', descricao: 'Histórico de CACLs', icone: 'i-lucide-history', ordem: 20, rota: '/modulos/historico_cacl' },
   { tipo: 'tabelas_conversao', titulo: 'Tabelas de conversão', sessao: 'Operação', descricao: 'TCV / TCD', icone: 'i-lucide-table', ordem: 30, rota: '/modulos/tabelas_conversao' },
-  { tipo: 'tanques', titulo: 'Tanques', sessao: 'Operação', descricao: 'Gestão de tanques', icone: 'i-lucide-cylinder', ordem: 40, rota: '/modulos/tanques' },
-  { tipo: 'estoque_por_tanque', titulo: 'Estoque por tanque', sessao: 'Operação', descricao: 'Saldo por tanque', icone: 'i-lucide-layers', ordem: 50, rota: '/modulos/estoque_por_tanque' },
-  { tipo: 'estoque_produto', titulo: 'Estoque por produto', sessao: 'Operação', descricao: 'Saldo por produto', icone: 'i-lucide-droplets', ordem: 60, rota: '/modulos/estoque_produto' },
+  { tipo: 'tanques', titulo: 'Tanques', sessao: 'Operação', descricao: 'Gestão de tanques', icone: 'i-lucide-cylinder', ordem: 40, rota: '/estoques/tanques' },
+  { tipo: 'estoque_por_tanque', titulo: 'Estoque por tanque', sessao: 'Operação', descricao: 'Saldo por tanque', icone: 'i-lucide-layers', ordem: 50, rota: '/estoques/por-tanque' },
+  { tipo: 'estoque_produto', titulo: 'Estoque por produto', sessao: 'Operação', descricao: 'Saldo por produto', icone: 'i-lucide-droplets', ordem: 60, rota: '/estoques/geral' },
   { tipo: 'resultados', titulo: 'Resultados', sessao: 'Operação', descricao: 'Resultados operacionais', icone: 'i-lucide-chart-line', ordem: 70, rota: '/modulos/resultados' },
   { tipo: 'registro_preset', titulo: 'Registro de preset', sessao: 'Operação', descricao: 'Presets diários', icone: 'i-lucide-sliders-horizontal', ordem: 80, rota: '/modulos/registro_preset' },
   { tipo: 'gestao_bombeios', titulo: 'Gestão de bombeios', sessao: 'Operação', descricao: 'Bombeios e rateio', icone: 'i-lucide-waves', ordem: 90, rota: '/modulos/gestao_bombeios' },
@@ -59,12 +59,12 @@ export const CARDS_CATALOGO: CardCatalogo[] = [
   { tipo: 'alocacao', titulo: 'Alocação', sessao: 'Operação', descricao: 'Alocação de tanques', icone: 'i-lucide-map-pinned', ordem: 120, rota: '/modulos/alocacao' },
 
   // Estoques
-  { tipo: 'estoque_geral', titulo: 'Estoque geral', sessao: 'Estoques', descricao: 'Visão geral de estoque', icone: 'i-lucide-boxes', ordem: 10, rota: '/modulos/estoque_geral' },
-  { tipo: 'compacto_final', titulo: 'Compacto final', sessao: 'Estoques', descricao: 'Compacto do dia', icone: 'i-lucide-file-stack', ordem: 20, rota: '/modulos/compacto_final' },
-  { tipo: 'transferencias', titulo: 'Transferências', sessao: 'Estoques', descricao: 'Transferências entre pontos', icone: 'i-lucide-arrow-left-right', ordem: 30, rota: '/modulos/transferencias' },
-  { tipo: 'controle_descargas', titulo: 'Controle de descargas', sessao: 'Estoques', descricao: 'Descargas', icone: 'i-lucide-download', ordem: 40, rota: '/modulos/controle_descargas' },
-  { tipo: 'estoque_fiscal', titulo: 'Contábil × físico', sessao: 'Estoques', descricao: 'Conciliação fiscal', icone: 'i-lucide-scale', ordem: 50, rota: '/modulos/estoque_fiscal' },
-  { tipo: 'movimentacao_por_empresa', titulo: 'Movimentação por empresa', sessao: 'Estoques', descricao: 'Movimentações', icone: 'i-lucide-building-2', ordem: 60, rota: '/modulos/movimentacao_por_empresa' },
+  { tipo: 'estoque_geral', titulo: 'Estoque geral', sessao: 'Estoques', descricao: 'Visão geral de estoque', icone: 'i-lucide-boxes', ordem: 10, rota: '/estoques/geral' },
+  { tipo: 'compacto_final', titulo: 'Compacto final', sessao: 'Estoques', descricao: 'Em breve', icone: 'i-lucide-file-stack', ordem: 20, rota: '/modulos/compacto_final', emBreve: true },
+  { tipo: 'transferencias', titulo: 'Transferências', sessao: 'Estoques', descricao: 'Transferências entre pontos', icone: 'i-lucide-arrow-left-right', ordem: 30, rota: '/estoques/transferencias' },
+  { tipo: 'controle_descargas', titulo: 'Controle de descargas', sessao: 'Estoques', descricao: 'Em breve', icone: 'i-lucide-download', ordem: 40, rota: '/modulos/controle_descargas', emBreve: true },
+  { tipo: 'estoque_fiscal', titulo: 'Contábil × físico', sessao: 'Estoques', descricao: 'Em breve', icone: 'i-lucide-scale', ordem: 50, rota: '/modulos/estoque_fiscal', emBreve: true },
+  { tipo: 'movimentacao_por_empresa', titulo: 'Movimentação por empresa', sessao: 'Estoques', descricao: 'Em breve', icone: 'i-lucide-building-2', ordem: 60, rota: '/modulos/movimentacao_por_empresa', emBreve: true },
 
   // Circuito
   { tipo: 'visao_geral_circuito', titulo: 'Visão geral', sessao: 'Circuito', descricao: 'Painel do circuito', icone: 'i-lucide-radar', ordem: 10, rota: '/modulos/visao_geral_circuito' },

@@ -45,6 +45,8 @@ function isActive(slug: string) {
   if (slug === 'suporte' && route.path.startsWith('/suporte')) return true
   if (slug === 'laboratorio' && route.path.startsWith('/laboratorio')) return true
   if (slug === 'relatorios' && route.path.startsWith('/relatorios')) return true
+  if (slug === 'estoques' && route.path.startsWith('/estoques')) return true
+  if (slug === 'operacao' && route.path.startsWith('/estoques')) return true
   return false
 }
 </script>

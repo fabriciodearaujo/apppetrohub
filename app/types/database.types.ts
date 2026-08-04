@@ -591,6 +591,219 @@ export interface Database {
         }
         Relationships: []
       }
+      tanques: {
+        Row: {
+          id: string
+          referencia: string
+          capacidade: number
+          lastro: number
+          produto_id: string | null
+          terminal_id: string | null
+          status: string
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          referencia: string
+          capacidade?: number
+          lastro?: number
+          produto_id?: string | null
+          terminal_id?: string | null
+          status?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          referencia?: string
+          capacidade?: number
+          lastro?: number
+          produto_id?: string | null
+          terminal_id?: string | null
+          status?: string
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      ordens: {
+        Row: {
+          id: string
+          empresa_id: string | null
+          filial_id: string | null
+          usuario_id: string | null
+          tipo: string
+          data_ordem: string
+          terminal_id_orig: string | null
+          terminal_id_dest: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          empresa_id?: string | null
+          filial_id?: string | null
+          usuario_id?: string | null
+          tipo?: string
+          data_ordem?: string
+          terminal_id_orig?: string | null
+          terminal_id_dest?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          empresa_id?: string | null
+          filial_id?: string | null
+          usuario_id?: string | null
+          tipo?: string
+          data_ordem?: string
+          terminal_id_orig?: string | null
+          terminal_id_dest?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
+      movimentacoes: {
+        Row: {
+          id: string
+          ordem_id: string | null
+          tipo_op: string
+          produto_id: string | null
+          qtd_faturada: number | null
+          saida_amb: number | null
+          entrada_amb: number | null
+          saida_vinte: number | null
+          entrada_vinte: number | null
+          descricao: string | null
+          placa: string[] | null
+          usuario_id: string | null
+          empresa_id: string | null
+          motorista_id: string | null
+          transportadora_id: string | null
+          data_mov: string
+          filial_origem_id: string | null
+          filial_destino_id: string | null
+          filial_id: string | null
+          tipo_mov: string | null
+          tipo_mov_orig: string | null
+          tipo_mov_dest: string | null
+          terminal_orig_id: string | null
+          terminal_dest_id: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          ordem_id?: string | null
+          tipo_op: string
+          produto_id?: string | null
+          qtd_faturada?: number | null
+          saida_amb?: number | null
+          entrada_amb?: number | null
+          saida_vinte?: number | null
+          entrada_vinte?: number | null
+          descricao?: string | null
+          placa?: string[] | null
+          usuario_id?: string | null
+          empresa_id?: string | null
+          motorista_id?: string | null
+          transportadora_id?: string | null
+          data_mov?: string
+          filial_origem_id?: string | null
+          filial_destino_id?: string | null
+          filial_id?: string | null
+          tipo_mov?: string | null
+          tipo_mov_orig?: string | null
+          tipo_mov_dest?: string | null
+          terminal_orig_id?: string | null
+          terminal_dest_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          ordem_id?: string | null
+          tipo_op?: string
+          produto_id?: string | null
+          qtd_faturada?: number | null
+          saida_amb?: number | null
+          entrada_amb?: number | null
+          saida_vinte?: number | null
+          entrada_vinte?: number | null
+          descricao?: string | null
+          placa?: string[] | null
+          usuario_id?: string | null
+          empresa_id?: string | null
+          motorista_id?: string | null
+          transportadora_id?: string | null
+          data_mov?: string
+          filial_origem_id?: string | null
+          filial_destino_id?: string | null
+          filial_id?: string | null
+          tipo_mov?: string | null
+          tipo_mov_orig?: string | null
+          tipo_mov_dest?: string | null
+          terminal_orig_id?: string | null
+          terminal_dest_id?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      movimentacoes_tanque: {
+        Row: {
+          id: string
+          tanque_id: string
+          produto_id: string | null
+          empresa_id: string | null
+          terminal_id: string | null
+          movimentacao_id: string | null
+          data_mov: string
+          descricao: string | null
+          tipo_mov: string | null
+          cliente: string | null
+          entrada_amb: number
+          entrada_vinte: number
+          saida_amb: number
+          saida_vinte: number
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          tanque_id: string
+          produto_id?: string | null
+          empresa_id?: string | null
+          terminal_id?: string | null
+          movimentacao_id?: string | null
+          data_mov?: string
+          descricao?: string | null
+          tipo_mov?: string | null
+          cliente?: string | null
+          entrada_amb?: number
+          entrada_vinte?: number
+          saida_amb?: number
+          saida_vinte?: number
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          tanque_id?: string
+          produto_id?: string | null
+          empresa_id?: string | null
+          terminal_id?: string | null
+          movimentacao_id?: string | null
+          data_mov?: string
+          descricao?: string | null
+          tipo_mov?: string | null
+          cliente?: string | null
+          entrada_amb?: number
+          entrada_vinte?: number
+          saida_amb?: number
+          saida_vinte?: number
+          created_at?: string
+        }
+        Relationships: []
+      }
     }
     Views: Record<string, never>
     Functions: {
@@ -601,6 +814,48 @@ export interface Database {
       is_admin: {
         Args: Record<string, never>
         Returns: boolean
+      }
+      fn_estoque_inicial_tanque: {
+        Args: {
+          p_tanque_id: string
+          p_data: string
+          p_terminal_id?: string
+          p_produto_id?: string
+        }
+        Returns: number
+      }
+      saldo_inicial_estoque_tanques_geral: {
+        Args: {
+          p_tanque_id: string
+          p_data: string
+        }
+        Returns: number
+      }
+      estoque_geral: {
+        Args: {
+          p_terminal_id: string
+          p_data: string
+          p_produto_id?: string
+          p_empresa_id?: string
+        }
+        Returns: unknown
+      }
+      estoque_geral_periodo: {
+        Args: {
+          p_terminal_id: string
+          p_data_ini: string
+          p_data_fim: string
+          p_produto_id?: string
+        }
+        Returns: {
+          produto_id: string
+          produto_nome: string
+          estoque_inicial: number
+          entradas: number
+          saidas: number
+          estoque_final: number
+          capacidade: number
+        }[]
       }
     }
     Enums: Record<string, never>

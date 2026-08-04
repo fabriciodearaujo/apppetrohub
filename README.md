@@ -13,6 +13,7 @@ Infra antiga do Flutter **não** é reutilizada. Use um projeto Supabase novo.
    - [`supabase/migrations/002_seed_cards_e_acl_admin.sql`](supabase/migrations/002_seed_cards_e_acl_admin.sql)
    - [`supabase/migrations/003_frota.sql`](supabase/migrations/003_frota.sql)
    - [`supabase/migrations/004_suporte_lab_downloads.sql`](supabase/migrations/004_suporte_lab_downloads.sql)
+   - [`supabase/migrations/005_estoques.sql`](supabase/migrations/005_estoques.sql)
 
 ## Setup
 
@@ -49,6 +50,10 @@ No Supabase Auth → URL Configuration:
 | `/suporte/fila` | Fila admin |
 | `/laboratorio/temp-densidade` | Medições temp/dens |
 | `/relatorios/downloads` | Arquivos TCV/TCD |
+| `/estoques/geral` | Estoque por produto (RPC) |
+| `/estoques/tanques` | Cadastro + saldo tanques |
+| `/estoques/por-tanque` | Ledger diário + avulsa |
+| `/estoques/transferencias` | Transferências / consumo |
 | `/perfil` | Perfil |
 
 ## Convenções

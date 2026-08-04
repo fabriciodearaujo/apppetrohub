@@ -1,19 +1,19 @@
 export default defineNuxtPlugin(async () => {
-  const user = useSupabaseUser()
+  const userId = useAuthUserId()
   const auth = useAuthStore()
 
-  if (user.value?.id && !auth.usuario) {
+  if (userId.value && !auth.usuario) {
     try {
-      await auth.carregarPerfil(user.value.id)
+      await auth.carregarPerfil(userId.value)
     } catch {
-      // perfil ausente / sem permissão — store já limpa / desloga
+      // perfil ausente / sem permissão — store já limpa, middleware redireciona
     }
   }
 
-  watch(user, async (next, prev) => {
-    if (next?.id && next.id !== prev?.id) {
+  watch(userId, async (next, prev) => {
+    if (next && next !== prev) {
       try {
-        await auth.carregarPerfil(next.id)
+        await auth.carregarPerfil(next)
       } catch {
         // ignore — redirecionamento tratado nas páginas/middleware
       }

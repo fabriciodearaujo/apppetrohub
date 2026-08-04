@@ -22,6 +22,10 @@ async function onSubmit() {
     toast.add({ title: 'A nova senha deve ter pelo menos 6 caracteres.', color: 'warning' })
     return
   }
+  if (!confirmar.value) {
+    toast.add({ title: 'Confirme a nova senha.', color: 'warning' })
+    return
+  }
   if (novaSenha.value !== confirmar.value) {
     toast.add({ title: 'As senhas não coincidem.', color: 'warning' })
     return

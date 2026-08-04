@@ -52,29 +52,30 @@ async function enviar() {
 </script>
 
 <template>
-  <div class="flex flex-col gap-8 max-w-3xl">
+  <div class="flex flex-col gap-4 max-w-3xl">
     <div class="flex flex-wrap items-start justify-between gap-3">
       <div>
         <h1 class="text-2xl font-semibold">
           Central de suporte
         </h1>
-        <p class="text-sm text-muted mt-1">
+        <p class="text-sm text-muted mt-0.5">
           FAQ e abertura de solicitações.
         </p>
       </div>
       <div class="flex gap-2">
         <UButton
-          v-if="auth.isAdmin"
           to="/suporte/fila"
           variant="soft"
+          size="sm"
           icon="i-lucide-inbox"
         >
-          Fila
+          {{ auth.isAdmin ? 'Fila' : 'Minhas solicitações' }}
         </UButton>
         <UButton
           to="/sessoes/suporte"
           variant="ghost"
           color="neutral"
+          size="sm"
           icon="i-lucide-arrow-left"
         >
           Voltar
@@ -82,22 +83,28 @@ async function enviar() {
       </div>
     </div>
 
-    <section class="flex flex-col gap-3">
-      <h2 class="font-medium">
-        Perguntas frequentes
-      </h2>
-      <UCard
-        v-for="item in faqs"
-        :key="item.q"
-      >
-        <p class="font-medium text-sm">
-          {{ item.q }}
-        </p>
-        <p class="text-sm text-muted mt-1">
-          {{ item.a }}
-        </p>
-      </UCard>
-    </section>
+    <UCard>
+      <template #header>
+        <h2 class="font-medium">
+          Perguntas frequentes
+        </h2>
+      </template>
+
+      <div class="divide-y divide-default">
+        <div
+          v-for="item in faqs"
+          :key="item.q"
+          class="py-2.5 first:pt-0 last:pb-0"
+        >
+          <p class="font-medium text-sm">
+            {{ item.q }}
+          </p>
+          <p class="text-sm text-muted mt-0.5">
+            {{ item.a }}
+          </p>
+        </div>
+      </div>
+    </UCard>
 
     <UCard>
       <template #header>
@@ -108,26 +115,37 @@ async function enviar() {
 
       <div
         v-if="enviado"
-        class="flex flex-col items-start gap-3"
+        class="flex flex-col items-start gap-2"
       >
         <UIcon
           name="i-lucide-check-circle-2"
-          class="size-10 text-success"
+          class="size-8 text-success"
         />
         <p class="text-sm">
-          Recebemos sua solicitação. Acompanhe pelo administrador ou abra outra.
+          Recebemos sua solicitação. Acompanhe o andamento em
+          {{ auth.isAdmin ? 'Fila' : 'Minhas solicitações' }}.
         </p>
-        <UButton
-          variant="soft"
-          @click="enviado = false"
-        >
-          Enviar outra
-        </UButton>
+        <div class="flex gap-2">
+          <UButton
+            variant="soft"
+            @click="enviado = false"
+          >
+            Enviar outra
+          </UButton>
+          <UButton
+            to="/suporte/fila"
+            variant="ghost"
+            color="neutral"
+            icon="i-lucide-inbox"
+          >
+            Acompanhar
+          </UButton>
+        </div>
       </div>
 
       <form
         v-else
-        class="flex flex-col gap-4"
+        class="flex flex-col gap-3"
         @submit.prevent="enviar"
       >
         <UFormField label="Título">
@@ -143,7 +161,7 @@ async function enviar() {
         >
           <UTextarea
             v-model="form.texto"
-            :rows="5"
+            :rows="4"
             placeholder="Descreva com o máximo de detalhes…"
             class="w-full"
           />

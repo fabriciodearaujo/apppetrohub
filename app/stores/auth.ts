@@ -40,8 +40,8 @@ export const useAuthStore = defineStore('auth', () => {
 
   async function carregarPerfil(userId?: string) {
     const client = useSupabaseClient<Database>()
-    const authUser = useSupabaseUser()
-    const id = userId || authUser.value?.id
+    const authUserId = useAuthUserId()
+    const id = userId || authUserId.value
 
     if (!id) {
       clear()
@@ -75,6 +75,14 @@ export const useAuthStore = defineStore('auth', () => {
       if (perfilError) throw perfilError
       if (!raw) throw new Error('Usuário não encontrado no perfil da aplicação.')
 
+      if (raw.status !== 'ativo') {
+        throw new Error(
+          raw.status === 'bloqueado'
+            ? 'Seu acesso está bloqueado. Procure o administrador.'
+            : 'Seu usuário está inativo. Procure o administrador.'
+        )
+      }
+
       const { data: permissoes, error: permError } = await client
         .from('permissoes')
         .select('id_sessao')
@@ -88,8 +96,6 @@ export const useAuthStore = defineStore('auth', () => {
         .filter(Boolean)
 
       if (raw.nivel < 3 && cardsPermitidosIds.length === 0) {
-        await client.auth.signOut()
-        clear()
         throw new Error('Você não tem permissão para acessar nenhuma funcionalidade.')
       }
 
@@ -149,7 +155,15 @@ export const useAuthStore = defineStore('auth', () => {
 
       if (!data.user) throw new Error('Falha na autenticação.')
 
-      return await carregarPerfil(data.user.id)
+      try {
+        return await carregarPerfil(data.user.id)
+      } catch (e) {
+        // Perfil recusado (inexistente, inativo, bloqueado ou sem permissões):
+        // a sessão precisa morrer junto, senão o JWT continua válido na API.
+        await client.auth.signOut()
+        clear()
+        throw e
+      }
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Erro ao fazer login.'
       erro.value = message
@@ -159,32 +173,27 @@ export const useAuthStore = defineStore('auth', () => {
     }
   }
 
-  async function logout() {
+  /** Derruba a sessão sem navegar (o middleware cuida do redirecionamento). */
+  async function encerrarSessao() {
     const client = useSupabaseClient<Database>()
     await client.auth.signOut()
     clear()
+  }
+
+  async function logout() {
+    await encerrarSessao()
     await navigateTo('/login')
   }
 
   async function definirSenhaDefinitiva(novaSenha: string) {
-    const client = useSupabaseClient<Database>()
-    const authUser = useSupabaseUser()
-
-    if (!authUser.value?.id) {
-      throw new Error('Usuário não autenticado.')
+    try {
+      await $fetch('/api/conta/definir-senha', {
+        method: 'POST',
+        body: { novaSenha }
+      })
+    } catch (e) {
+      throw new Error(mensagemDeErro(e, 'Erro ao definir senha.'), { cause: e })
     }
-
-    const { error: updateAuthError } = await client.auth.updateUser({
-      password: novaSenha
-    })
-    if (updateAuthError) throw updateAuthError
-
-    const { error: updatePerfilError } = await client
-      .from('usuarios')
-      .update({ senha_temporaria: false })
-      .eq('id', authUser.value.id)
-
-    if (updatePerfilError) throw updatePerfilError
 
     if (usuario.value) {
       usuario.value = {
@@ -201,28 +210,21 @@ export const useAuthStore = defineStore('auth', () => {
   }
 
   async function alterarSenha(senhaAtual: string, novaSenha: string) {
-    const client = useSupabaseClient<Database>()
-    const authUser = useSupabaseUser()
-    const email = authUser.value?.email
-
-    if (!email) {
-      throw new Error('Usuário não autenticado.')
+    try {
+      await $fetch('/api/conta/alterar-senha', {
+        method: 'POST',
+        body: { senhaAtual, novaSenha }
+      })
+    } catch (e) {
+      throw new Error(mensagemDeErro(e, 'Erro ao alterar senha.'), { cause: e })
     }
 
-    const { error: verifyError } = await client.auth.signInWithPassword({
-      email,
-      password: senhaAtual
-    })
-
-    if (verifyError) {
-      throw new Error('Senha atual incorreta.')
+    if (usuario.value?.senhaTemporaria) {
+      usuario.value = {
+        ...usuario.value,
+        senhaTemporaria: false
+      }
     }
-
-    const { error: updateError } = await client.auth.updateUser({
-      password: novaSenha
-    })
-
-    if (updateError) throw updateError
   }
 
   async function solicitarResetSenha(email: string) {
@@ -247,7 +249,6 @@ export const useAuthStore = defineStore('auth', () => {
   }) {
     const client = useSupabaseClient<Database>()
 
-    const timeBucket = Math.floor(Date.now() / (1000 * 600))
     let clientId = 'web'
     if (import.meta.client) {
       clientId = localStorage.getItem('petrohub_client_id') || crypto.randomUUID()
@@ -263,13 +264,16 @@ export const useAuthStore = defineStore('auth', () => {
       empresa: payload.empresa?.trim() || null,
       terminal: payload.terminal?.trim() || null,
       status: 'pendente',
-      time_bucket: timeBucket,
+      // time_bucket é recalculado pelo trigger de rate limit (migration 017).
       client_id: clientId
     })
 
     if (error) {
       if (error.code === '23505') {
         throw new Error('Já existe uma solicitação de cadastro pendente para este e-mail.')
+      }
+      if (error.code === '54000') {
+        throw new Error('Muitas solicitações de cadastro. Tente novamente em alguns minutos.')
       }
       throw error
     }
@@ -287,6 +291,7 @@ export const useAuthStore = defineStore('auth', () => {
     carregarPerfil,
     login,
     logout,
+    encerrarSessao,
     definirSenhaDefinitiva,
     redefinirSenha,
     alterarSenha,

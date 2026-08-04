@@ -7,23 +7,28 @@ const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
 
-if (!auth.isAdmin) {
-  throw createError({ statusCode: 403, statusMessage: 'Acesso restrito a administradores' })
-}
-
 type Ajuda = Database['public']['Tables']['ajuda']['Row']
 
 const { data: usuarios } = await useAsyncData('suporte-users', async () => {
+  if (!auth.isAdmin) return []
   const { data, error } = await client.from('usuarios').select('id, nome, nome_apelido')
   if (error) throw error
   return data
 })
 
 const { data, pending, refresh } = await useAsyncData('suporte-fila', async () => {
-  const { data, error } = await client
+  const proprioId = auth.usuario?.id
+  if (!auth.isAdmin && !proprioId) return []
+
+  let query = client
     .from('ajuda')
     .select('*')
     .order('data_criacao', { ascending: false })
+
+  // Sem ser admin, a fila é a lista das próprias solicitações.
+  if (!auth.isAdmin) query = query.eq('usuario_id', proprioId!)
+
+  const { data, error } = await query
   if (error) throw error
   return data as Ajuda[]
 })
@@ -65,24 +70,38 @@ function corStatus(status: string) {
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
+  <div class="flex flex-col gap-4">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-semibold">
-          Fila de solicitações
+          {{ auth.isAdmin ? 'Fila de solicitações' : 'Minhas solicitações' }}
         </h1>
-        <p class="text-sm text-muted mt-1">
-          Todas as solicitações de suporte (admin).
+        <p class="text-sm text-muted mt-0.5">
+          {{ auth.isAdmin
+            ? 'Todas as solicitações de suporte.'
+            : 'Acompanhe o andamento das solicitações que você abriu.' }}
         </p>
       </div>
-      <UButton
-        to="/suporte"
-        variant="ghost"
-        color="neutral"
-        icon="i-lucide-arrow-left"
-      >
-        Voltar
-      </UButton>
+      <div class="flex gap-2">
+        <UButton
+          v-if="!auth.isAdmin"
+          to="/suporte"
+          variant="soft"
+          size="sm"
+          icon="i-lucide-plus"
+        >
+          Nova solicitação
+        </UButton>
+        <UButton
+          to="/suporte"
+          variant="ghost"
+          color="neutral"
+          size="sm"
+          icon="i-lucide-arrow-left"
+        >
+          Voltar
+        </UButton>
+      </div>
     </div>
 
     <UCard>
@@ -105,7 +124,10 @@ function corStatus(status: string) {
               <th class="py-2 pr-3 font-medium">
                 Nº
               </th>
-              <th class="py-2 pr-3 font-medium">
+              <th
+                v-if="auth.isAdmin"
+                class="py-2 pr-3 font-medium"
+              >
                 Solicitante
               </th>
               <th class="py-2 pr-3 font-medium">
@@ -129,7 +151,10 @@ function corStatus(status: string) {
               <td class="py-3 pr-3 font-mono text-xs">
                 {{ row.n_controle || '—' }}
               </td>
-              <td class="py-3 pr-3">
+              <td
+                v-if="auth.isAdmin"
+                class="py-3 pr-3"
+              >
                 {{ nomeUsuario(row.usuario_id) }}
               </td>
               <td class="py-3 pr-3">
@@ -152,6 +177,7 @@ function corStatus(status: string) {
                   Detalhe
                 </UButton>
                 <USelect
+                  v-if="auth.isAdmin"
                   :model-value="row.status"
                   :items="statusItems"
                   value-key="value"
@@ -168,7 +194,9 @@ function corStatus(status: string) {
           v-if="!(data || []).length"
           class="text-sm text-muted py-4"
         >
-          Nenhuma solicitação.
+          {{ auth.isAdmin
+            ? 'Nenhuma solicitação.'
+            : 'Você ainda não abriu nenhuma solicitação.' }}
         </p>
       </div>
     </UCard>

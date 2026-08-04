@@ -5,6 +5,7 @@ definePageMeta({
 
 const route = useRoute()
 const toast = useToast()
+const auth = useAuthStore()
 const { sessoes, cardsDaSessaoSlug, carregar, carregando, toggleFavorito } = useModulos()
 
 const slug = computed(() => String(route.params.slug || ''))
@@ -14,6 +15,14 @@ await carregar()
 
 if (!sessao.value) {
   throw createError({ statusCode: 404, statusMessage: 'Sessão não encontrada' })
+}
+
+if (sessao.value.somenteAdmin && !auth.isAdmin) {
+  throw createError({
+    statusCode: 403,
+    statusMessage: 'Acesso restrito a administradores',
+    fatal: true
+  })
 }
 
 const cards = computed(() => cardsDaSessaoSlug(slug.value))

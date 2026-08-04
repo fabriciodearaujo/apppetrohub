@@ -70,6 +70,7 @@ async function onToggle(card: Parameters<typeof toggleFavorito>[0]) {
           </p>
         </div>
         <UButton
+          v-if="auth.isAdmin"
           to="/sessoes/configuracoes"
           variant="soft"
         >

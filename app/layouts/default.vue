@@ -19,7 +19,7 @@ const userMenu = computed(() => [
     {
       label: 'Alterar senha',
       icon: 'i-lucide-key-round',
-      to: '/senha'
+      to: '/alterar-senha'
     }
   ],
   [
@@ -92,7 +92,7 @@ function isActive(slug: string) {
           :key="sessao.slug"
         >
           <NuxtLink
-            v-if="sessaoTemAcesso(sessao.slug) || sessao.emBreve || auth.isAdmin"
+            v-if="sessaoTemAcesso(sessao.slug)"
             :to="linkSessao(sessao.slug)"
             class="flex items-center gap-2 rounded-md px-2.5 py-2 text-sm transition"
             :class="[

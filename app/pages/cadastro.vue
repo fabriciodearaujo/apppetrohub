@@ -20,9 +20,21 @@ const form = reactive({
 const loading = ref(false)
 const enviado = ref(false)
 
+// Espelha a policy cadastros_insert_anon (migration 016) para o usuário não
+// receber o erro cru de violação de RLS.
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
 async function onSubmit() {
-  if (!form.nome.trim() || !form.email.trim()) {
-    toast.add({ title: 'Nome e e-mail são obrigatórios.', color: 'warning' })
+  const nome = form.nome.trim()
+  const email = form.email.trim()
+
+  if (nome.length < 3 || nome.length > 120) {
+    toast.add({ title: 'Informe o nome completo, entre 3 e 120 caracteres.', color: 'warning' })
+    return
+  }
+
+  if (!EMAIL_RE.test(email)) {
+    toast.add({ title: 'Informe um e-mail válido.', color: 'warning' })
     return
   }
 

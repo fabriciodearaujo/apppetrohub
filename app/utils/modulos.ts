@@ -3,6 +3,8 @@ export interface SessaoMenu {
   label: string
   icon: string
   emBreve?: boolean
+  /** Sessão visível e acessível somente para nível 3 (admin). */
+  somenteAdmin?: boolean
 }
 
 export interface CardCatalogo {
@@ -34,7 +36,7 @@ export const SESSOES_MENU: SessaoMenu[] = [
   { slug: 'manutencao', label: 'Manutenção e ativos', icon: 'i-lucide-wrench' },
   { slug: 'compliance', label: 'Segurança & Compliance', icon: 'i-lucide-shield-alert' },
   { slug: 'relatorios', label: 'Relatórios', icon: 'i-lucide-bar-chart-3' },
-  { slug: 'configuracoes', label: 'Configurações', icon: 'i-lucide-settings' },
+  { slug: 'configuracoes', label: 'Configurações', icon: 'i-lucide-settings', somenteAdmin: true },
   { slug: 'suporte', label: 'Suporte', icon: 'i-lucide-life-buoy' }
 ]
 
@@ -126,6 +128,12 @@ export function sessaoPorSlug(slug: string) {
 export function slugDaSessao(label: string) {
   const found = SESSOES_MENU.find(s => s.label.toLowerCase() === label.toLowerCase())
   return found?.slug
+}
+
+/** Sessão restrita a admin, identificada pelo label usado nos cards. */
+export function sessaoSomenteAdmin(label: string) {
+  const found = SESSOES_MENU.find(s => s.label.toLowerCase() === label.toLowerCase())
+  return !!found?.somenteAdmin
 }
 
 export function catalogoPorTipo(tipo: string) {

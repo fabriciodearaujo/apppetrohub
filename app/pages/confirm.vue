@@ -3,13 +3,13 @@ definePageMeta({
   layout: false
 })
 
-const user = useSupabaseUser()
+const userId = useAuthUserId()
 
-watch(user, async (next) => {
+watch(userId, async (next) => {
   if (next) {
     const auth = useAuthStore()
     try {
-      await auth.carregarPerfil(next.id)
+      await auth.carregarPerfil(next)
       if (auth.precisaTrocarSenha) {
         await navigateTo('/escolher-senha')
         return

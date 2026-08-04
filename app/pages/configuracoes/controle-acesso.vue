@@ -2,17 +2,12 @@
 import type { Database } from '~/types/database.types'
 
 definePageMeta({
-  middleware: ['auth']
+  middleware: ['auth', 'admin']
 })
 
 const client = useSupabaseClient<Database>()
-const auth = useAuthStore()
 const toast = useToast()
 const { carregar: carregarModulos } = useModulos()
-
-if (!auth.isAdmin) {
-  throw createError({ statusCode: 403, statusMessage: 'Acesso restrito a administradores' })
-}
 
 const { data: usuarios, pending: loadingUsers } = await useAsyncData('acl-usuarios', async () => {
   const { data, error } = await client

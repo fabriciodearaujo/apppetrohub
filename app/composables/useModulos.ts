@@ -1,5 +1,5 @@
 import type { Database } from '~/types/database.types'
-import { CARDS_CATALOGO, catalogoPorTipo, rotaDoCard, SESSOES_MENU, slugDaSessao } from '~/utils/modulos'
+import { CARDS_CATALOGO, catalogoPorTipo, rotaDoCard, sessaoSomenteAdmin, SESSOES_MENU, slugDaSessao } from '~/utils/modulos'
 
 export interface CardModulo {
   id: string
@@ -89,6 +89,7 @@ export function useModulos() {
 
   const cardsPermitidos = computed(() => {
     return cards.value.filter((card) => {
+      if (sessaoSomenteAdmin(card.sessao)) return auth.isAdmin
       if (auth.isAdmin) return true
       return auth.podeAcessarCard(card.id)
     })
@@ -139,6 +140,7 @@ export function useModulos() {
   function sessaoTemAcesso(slug: string) {
     const sessao = SESSOES_MENU.find(s => s.slug === slug)
     if (!sessao) return false
+    if (sessao.somenteAdmin) return auth.isAdmin
     if (sessao.emBreve) return true
     if (slug === 'inicio') return true
     return cardsDaSessao(sessao.label).length > 0 || auth.isAdmin

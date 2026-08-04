@@ -24,21 +24,28 @@ Infra antiga do Flutter **não** é reutilizada. Use um projeto Supabase novo.
    - [`supabase/migrations/013_tcd_alcool_e_tcv_chave.sql`](supabase/migrations/013_tcd_alcool_e_tcv_chave.sql)
    - [`supabase/migrations/014_produto_aditivo.sql`](supabase/migrations/014_produto_aditivo.sql)
    - [`supabase/migrations/015_cards_descricao_em_breve.sql`](supabase/migrations/015_cards_descricao_em_breve.sql)
+   - [`supabase/migrations/016_hardening_usuarios.sql`](supabase/migrations/016_hardening_usuarios.sql)
+   - [`supabase/migrations/017_regras_conta_e_cadastro.sql`](supabase/migrations/017_regras_conta_e_cadastro.sql)
+   - [`supabase/migrations/018_rls_operacional.sql`](supabase/migrations/018_rls_operacional.sql)
    - [`supabase/seed_tcv_tcd.sql`](supabase/seed_tcv_tcd.sql) — dados oficiais TCV/TCD (substitui qualquer seed amostral)
 
 ## Setup
 
 ```bash
 cp .env.example .env
-# preencha NUXT_PUBLIC_SUPABASE_URL e NUXT_PUBLIC_SUPABASE_KEY
+# preencha NUXT_PUBLIC_SUPABASE_URL, NUXT_PUBLIC_SUPABASE_KEY e NUXT_SUPABASE_SECRET_KEY
 npm install
 npm run dev
 ```
 
+`NUXT_SUPABASE_SECRET_KEY` é a *secret key* do projeto (Project Settings → API Keys). Ela
+nunca vai para o browser e é usada só pelas rotas em `server/api` que precisam de privilégio
+administrativo: criação de usuários, aprovação de cadastros e troca de senha.
+
 No Supabase Auth → URL Configuration:
 
 - Site URL: `http://localhost:3000`
-- Redirect URLs: `http://localhost:3000/confirm`, `http://localhost:3000/senha`
+- Redirect URLs: `http://localhost:3000/confirm`, `http://localhost:3000/redefinir-senha`
 
 ## Seeds opcionais
 
@@ -65,11 +72,13 @@ Várias telas de relatório exportam **CSV** (separador `;`, BOM UTF-8 para Exce
 | `/login` | Login |
 | `/cadastro` | Solicita acesso |
 | `/esqueci-senha` | E-mail de recovery |
-| `/senha` | Alterar / definir senha |
+| `/redefinir-senha` | Nova senha via link do e-mail |
+| `/alterar-senha` | Alterar senha (logado) |
+| `/escolher-senha` | Troca obrigatória de senha temporária |
 | `/` | Início (favoritos) |
 | `/sessoes/[slug]` | Cards da sessão |
 | `/modulos/[tipo]` | Placeholder do módulo |
-| `/configuracoes/usuarios` | Usuários (admin) |
+| `/configuracoes/usuarios` | Usuários + solicitações pendentes (admin) |
 | `/configuracoes/controle-acesso` | ACL de cards (admin) |
 | `/frota/transportadoras` | CRUD transportadoras |
 | `/frota/veiculos` | Veículos + conjuntos |
@@ -122,10 +131,41 @@ Várias telas de relatório exportam **CSV** (separador `;`, BOM UTF-8 para Exce
 ## Convenções
 
 - Sempre `useSupabaseClient()` / `useSupabaseUser()`
+- `useSupabaseUser()` devolve as **claims do JWT**, não o `User`: o id do usuário é `sub`.
+  Use `useAuthUserId()` (`app/composables/useAuthUserId.ts`) em vez de acessar `.id`.
 - Sessão em `stores/auth.ts`
 - Catálogo de módulos em `utils/modulos.ts` + `composables/useModulos.ts`
+- Sessões com `somenteAdmin: true` em `SESSOES_MENU` ficam fora do menu e das rotas de
+  quem não é nível 3; as páginas correspondentes usam `middleware: ['auth', 'admin']`
+- Rotas em `server/api` que precisam de privilégio usam `requireUser` / `requireAdmin`
+  (`server/utils/requireAdmin.ts`); o nível vem sempre do banco, nunca do payload
 
-## Usuário admin de teste
+## Autorização no banco
+
+A partir da [migration 018](supabase/migrations/018_rls_operacional.sql) as tabelas
+operacionais deixaram de aceitar escrita de qualquer autenticado:
+
+- **Leitura**: exige `usuario_ativo()` e escopo de terminal. Usuário sem `terminal_id`
+  enxerga todos os terminais; linha sem terminal é visível a todos.
+- **Escrita**: exige, além disso, `pode_escrever_tabela('<tabela>')`, que confere se o
+  usuário tem algum card liberado mapeado para aquela tabela em `public.card_tabela`.
+
+O mapa card → tabela é dado, não código: para ajustar quem escreve onde, edite
+`public.card_tabela` em vez de reescrever policies.
+
+### Passo manual após a migration 018
+
+Os cards de Jurídico, RH, Manutenção, Compliance e o Radar do circuito passam a existir
+no banco, mas nascem sem permissão para ninguém. Libere-os em
+`/configuracoes/controle-acesso` para quem precisa deles; caso contrário esses usuários
+veem as telas em modo leitura e recebem erro ao salvar.
+
+## Primeiro usuário admin
 
 1. Auth → Users → Add user  
 2. Inserir em `public.usuarios` com o mesmo `id` e `nivel = 3` (ver `supabase/seed_admin_example.sql`)
+
+Os usuários seguintes podem ser criados pela própria aplicação em
+`/configuracoes/usuarios` (botão **Novo usuário** ou aprovação de uma solicitação
+pendente vinda de `/cadastro`). A conta nasce com senha temporária e a troca é
+exigida no primeiro acesso.

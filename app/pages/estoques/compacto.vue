@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
+import { downloadCsv, stampFilename } from '~/utils/exportCsv'
 import { hojeISO, litros, ontemISO } from '~/utils/estoque'
 
 definePageMeta({ middleware: ['auth'] })
@@ -103,6 +104,24 @@ function imprimir() {
   if (import.meta.client) window.print()
 }
 
+function exportar() {
+  downloadCsv(
+    stampFilename('compacto'),
+    ['Produto', 'Inicial', 'Entradas', 'Saidas', 'Tanque', 'Transito', 'Final', 'Capacidade', 'Espaco'],
+    linhas.value.map(l => [
+      l.produto_nome,
+      l.estoque_inicial,
+      l.entradas,
+      l.saidas,
+      l.estoque_final,
+      l.transito,
+      l.finalDoDia,
+      l.capacidade,
+      l.espaco
+    ])
+  )
+}
+
 onMounted(() => {
   if (!terminalId.value && terminais.value?.[0]) terminalId.value = terminais.value[0].id
   if (terminalId.value) consultar()
@@ -181,15 +200,25 @@ onMounted(() => {
             {{ terminalNome }} · {{ dataRef.split('-').reverse().join('/') }}
           </p>
         </div>
-        <UButton
-          variant="outline"
-          color="neutral"
-          icon="i-lucide-printer"
-          class="print:hidden"
-          @click="imprimir"
-        >
-          Imprimir
-        </UButton>
+        <div class="flex gap-2 print:hidden">
+          <UButton
+            variant="soft"
+            color="neutral"
+            icon="i-lucide-download"
+            :disabled="!linhas.length"
+            @click="exportar"
+          >
+            CSV
+          </UButton>
+          <UButton
+            variant="outline"
+            color="neutral"
+            icon="i-lucide-printer"
+            @click="imprimir"
+          >
+            Imprimir
+          </UButton>
+        </div>
       </div>
 
       <div

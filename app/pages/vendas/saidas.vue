@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
+import { downloadCsv, stampFilename } from '~/utils/exportCsv'
 import { litros } from '~/utils/estoque'
 
 definePageMeta({ middleware: ['auth'] })
@@ -56,6 +57,21 @@ const terminalItems = computed(() =>
 const totalL = computed(() =>
   (data.value ?? []).reduce((acc, r) => acc + Number(r.qtd_faturada ?? r.saida_amb ?? 0), 0)
 )
+
+function exportar() {
+  downloadCsv(
+    stampFilename('saidas'),
+    ['Data', 'Placa', 'Produto', 'Cliente', 'NF', 'Volume_L'],
+    (data.value ?? []).map(r => [
+      new Date(r.data_mov).toLocaleString('pt-BR'),
+      (r.placa || []).join(' / '),
+      r.produtos?.nome_dois || r.produtos?.nome || '',
+      r.cliente || '',
+      r.nota_fiscal || '',
+      r.qtd_faturada ?? r.saida_amb ?? 0
+    ])
+  )
+}
 </script>
 
 <template>
@@ -69,14 +85,25 @@ const totalL = computed(() =>
           Vendas / saídas no período.
         </p>
       </div>
-      <UButton
-        to="/sessoes/vendas"
-        variant="ghost"
-        color="neutral"
-        icon="i-lucide-arrow-left"
-      >
-        Voltar
-      </UButton>
+      <div class="flex gap-2">
+        <UButton
+          to="/sessoes/vendas"
+          variant="ghost"
+          color="neutral"
+          icon="i-lucide-arrow-left"
+        >
+          Voltar
+        </UButton>
+        <UButton
+          variant="soft"
+          color="neutral"
+          icon="i-lucide-download"
+          :disabled="!data?.length"
+          @click="exportar"
+        >
+          CSV
+        </UButton>
+      </div>
     </div>
 
     <UCard>

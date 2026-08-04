@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
 import { colorStatusCircuito, labelStatusCircuito } from '~/utils/circuito'
+import { downloadCsv, stampFilename } from '~/utils/exportCsv'
 import { litros } from '~/utils/estoque'
 
 definePageMeta({ middleware: ['auth'] })
@@ -100,6 +101,22 @@ function statusDe(r: Row) {
 function nomeProduto(r: Row) {
   return r.produtos?.nome_dois || r.produtos?.nome || '—'
 }
+
+function exportar() {
+  downloadCsv(
+    stampFilename('programacao'),
+    ['N_controle', 'Placa', 'Produto', 'Cliente', 'Volume_L', 'Pagamento', 'Status'],
+    filtrados.value.map(r => [
+      r.ordens?.n_controle ?? '',
+      (r.placa || []).join(' / '),
+      nomeProduto(r),
+      r.cliente || '',
+      r.qtd_faturada ?? r.saida_amb ?? 0,
+      r.forma_pagamento || '',
+      labelStatusCircuito(statusDe(r))
+    ])
+  )
+}
 </script>
 
 <template>
@@ -121,6 +138,15 @@ function nomeProduto(r: Row) {
           icon="i-lucide-arrow-left"
         >
           Voltar
+        </UButton>
+        <UButton
+          variant="soft"
+          color="neutral"
+          icon="i-lucide-download"
+          :disabled="!filtrados.length"
+          @click="exportar"
+        >
+          CSV
         </UButton>
         <UButton
           to="/vendas/nova"

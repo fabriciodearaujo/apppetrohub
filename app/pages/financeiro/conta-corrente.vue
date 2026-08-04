@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
+import { downloadCsv, stampFilename } from '~/utils/exportCsv'
 import { numOrNull } from '~/utils/operacao'
 import { litros } from '~/utils/estoque'
 
@@ -185,6 +186,25 @@ async function remover(l: Lanc) {
   await client.from('conta_corrente_lancamentos').delete().eq('id', l.id)
   await refresh()
 }
+
+function exportar() {
+  downloadCsv(
+    stampFilename('conta_corrente'),
+    ['Data', 'Base', 'NF', 'Produto', 'Qtd', 'Preco', 'Preco_tabela', 'Dif', 'Total', 'Saldo'],
+    comSaldo.value.map(l => [
+      l.data,
+      nomeTerminal(l.terminal_id),
+      l.nf || '',
+      nomeProduto(l.produto_id),
+      l.qtd ?? '',
+      l.preco ?? '',
+      l.preco_tabela ?? '',
+      l.dif_preco ?? '',
+      l.entrada ?? l.total_nf ?? '',
+      l.saldo_final
+    ])
+  )
+}
 </script>
 
 <template>
@@ -213,6 +233,15 @@ async function remover(l: Lanc) {
           icon="i-lucide-arrow-left"
         >
           Voltar
+        </UButton>
+        <UButton
+          variant="soft"
+          color="neutral"
+          icon="i-lucide-download"
+          :disabled="!comSaldo.length"
+          @click="exportar"
+        >
+          CSV
         </UButton>
         <UButton
           icon="i-lucide-plus"

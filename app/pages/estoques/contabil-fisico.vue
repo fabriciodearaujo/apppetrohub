@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
 import { montarLinhasFiscais, type LinhaFiscal, type MovFiscal } from '~/utils/estoqueFiscal'
+import { downloadCsv, stampFilename } from '~/utils/exportCsv'
 import { litros } from '~/utils/estoque'
 
 definePageMeta({ middleware: ['auth'] })
@@ -83,6 +84,26 @@ async function consultar() {
   }
 }
 
+function exportar() {
+  downloadCsv(
+    stampFilename('contabil_fisico'),
+    ['Data', 'Tipo', 'Produto', 'Cliente', 'NF', 'Entrada_20', 'Saida_20', 'Saldo_20'],
+    [
+      ['', 'saldo_anterior', '', '', '', '', '', saldoIniVinte.value],
+      ...linhas.value.map(l => [
+        l.data,
+        l.tipo,
+        l.produto,
+        l.cliente,
+        l.nota,
+        l.entrada_vinte,
+        l.saida_vinte,
+        l.saldo_vinte
+      ])
+    ]
+  )
+}
+
 onMounted(() => consultar())
 </script>
 
@@ -97,14 +118,25 @@ onMounted(() => consultar())
           Razão de movimentações com saldo corrente (ambiente e 20 °C).
         </p>
       </div>
-      <UButton
-        to="/sessoes/estoques"
-        variant="ghost"
-        color="neutral"
-        icon="i-lucide-arrow-left"
-      >
-        Voltar
-      </UButton>
+      <div class="flex gap-2">
+        <UButton
+          to="/sessoes/estoques"
+          variant="ghost"
+          color="neutral"
+          icon="i-lucide-arrow-left"
+        >
+          Voltar
+        </UButton>
+        <UButton
+          variant="soft"
+          color="neutral"
+          icon="i-lucide-download"
+          :disabled="!linhas.length"
+          @click="exportar"
+        >
+          CSV
+        </UButton>
+      </div>
     </div>
 
     <UCard>

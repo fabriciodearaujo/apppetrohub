@@ -49,7 +49,7 @@ async function onToggle(card: Parameters<typeof toggleFavorito>[0]) {
 
     <div
       v-if="sessao?.emBreve"
-      class="rounded-lg border border-default bg-elevated p-8 text-center"
+      class="rounded-lg border border-default bg-elevated p-8 text-center max-w-lg mx-auto"
     >
       <UBadge
         color="neutral"
@@ -58,9 +58,20 @@ async function onToggle(card: Parameters<typeof toggleFavorito>[0]) {
       >
         Em breve
       </UBadge>
-      <p class="text-muted">
-        Esta área ainda não está disponível no Petrohub.
+      <p class="text-muted mb-2">
+        {{ sessao?.label }} ainda não faz parte do MVP do Petrohub.
       </p>
+      <p class="text-sm text-muted">
+        O núcleo operacional (estoques, circuito, vendas, operação, frota, lab e financeiro básico) já está disponível nas outras sessões.
+      </p>
+      <UButton
+        to="/"
+        class="mt-5"
+        variant="soft"
+        icon="i-lucide-house"
+      >
+        Ir ao início
+      </UButton>
     </div>
 
     <div

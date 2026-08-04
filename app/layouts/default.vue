@@ -93,15 +93,14 @@ function isActive(slug: string) {
         >
           <NuxtLink
             v-if="sessaoTemAcesso(sessao.slug) || sessao.emBreve || auth.isAdmin"
-            :to="sessao.emBreve ? undefined : linkSessao(sessao.slug)"
+            :to="linkSessao(sessao.slug)"
             class="flex items-center gap-2 rounded-md px-2.5 py-2 text-sm transition"
             :class="[
               isActive(sessao.slug)
                 ? 'bg-primary/10 text-primary font-medium'
                 : 'text-muted hover:bg-muted hover:text-default',
-              sessao.emBreve ? 'opacity-50 cursor-not-allowed' : ''
+              sessao.emBreve ? 'opacity-60' : ''
             ]"
-            @click="sessao.emBreve ? $event.preventDefault() : undefined"
           >
             <UIcon
               :name="sessao.icon"

@@ -34,7 +34,17 @@ No Supabase Auth → URL Configuration:
 - Site URL: `http://localhost:3000`
 - Redirect URLs: `http://localhost:3000/confirm`, `http://localhost:3000/senha`
 
-## Rotas (Fases 1–3)
+## Seeds opcionais
+
+Após as migrations e o usuário admin:
+
+- [`supabase/seed_admin_example.sql`](supabase/seed_admin_example.sql) — linha em `usuarios` com `nivel = 3`
+- [`supabase/seed_demo.sql`](supabase/seed_demo.sql) — terminais, empresas, tanques, frota, preço e estoque inicial
+- [`supabase/seed_estoques_exemplo.sql`](supabase/seed_estoques_exemplo.sql) — tanque mínimo
+
+Várias telas de relatório exportam **CSV** (separador `;`, BOM UTF-8 para Excel).
+
+## Rotas
 
 | Rota | Função |
 |---|---|

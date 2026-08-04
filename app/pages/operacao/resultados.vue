@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
+import { downloadCsv, stampFilename } from '~/utils/exportCsv'
 import { litros } from '~/utils/estoque'
 
 definePageMeta({ middleware: ['auth'] })
@@ -106,6 +107,21 @@ async function consultar() {
   }
 }
 
+function exportar() {
+  downloadCsv(
+    stampFilename('resultados'),
+    ['Tanque', 'Produto', 'Inicial', 'Entradas', 'Saidas', 'Final'],
+    linhas.value.map(l => [
+      l.referencia,
+      l.produto,
+      l.estoque_inicial,
+      l.entradas,
+      l.saidas,
+      l.estoque_final
+    ])
+  )
+}
+
 onMounted(() => {
   if (!terminalId.value && terminais.value?.[0]) terminalId.value = terminais.value[0].id
   if (terminalId.value) consultar()
@@ -123,14 +139,25 @@ onMounted(() => {
           Movimentação por tanque no período (20 °C).
         </p>
       </div>
-      <UButton
-        to="/sessoes/operacao"
-        variant="ghost"
-        color="neutral"
-        icon="i-lucide-arrow-left"
-      >
-        Voltar
-      </UButton>
+      <div class="flex gap-2">
+        <UButton
+          to="/sessoes/operacao"
+          variant="ghost"
+          color="neutral"
+          icon="i-lucide-arrow-left"
+        >
+          Voltar
+        </UButton>
+        <UButton
+          variant="soft"
+          color="neutral"
+          icon="i-lucide-download"
+          :disabled="!linhas.length"
+          @click="exportar"
+        >
+          CSV
+        </UButton>
+      </div>
     </div>
 
     <UCard>

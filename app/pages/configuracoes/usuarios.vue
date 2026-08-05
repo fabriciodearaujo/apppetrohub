@@ -613,7 +613,7 @@ async function rejeitar(c: CadastroPendente) {
           </UFormField>
           <UFormField
             label="Terminal"
-            help="Sem terminal o usuário enxerga todos os terminais."
+            help="Sem terminal o usuário não vê dados operacionais (exceto admin)."
           >
             <USelect
               :model-value="editando.terminal_id ?? undefined"

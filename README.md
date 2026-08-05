@@ -28,6 +28,7 @@ Infra antiga do Flutter **não** é reutilizada. Use um projeto Supabase novo.
    - [`supabase/migrations/017_regras_conta_e_cadastro.sql`](supabase/migrations/017_regras_conta_e_cadastro.sql)
    - [`supabase/migrations/018_rls_operacional.sql`](supabase/migrations/018_rls_operacional.sql)
    - [`supabase/migrations/019_cadastros_base.sql`](supabase/migrations/019_cadastros_base.sql)
+   - [`supabase/migrations/020_escopo_sem_terminal.sql`](supabase/migrations/020_escopo_sem_terminal.sql)
    - [`supabase/seed_tcv_tcd.sql`](supabase/seed_tcv_tcd.sql) — dados oficiais TCV/TCD (substitui qualquer seed amostral)
 
 ## Setup
@@ -148,7 +149,8 @@ A partir da [migration 018](supabase/migrations/018_rls_operacional.sql) as tabe
 operacionais deixaram de aceitar escrita de qualquer autenticado:
 
 - **Leitura**: exige `usuario_ativo()` e escopo de terminal. Usuário sem `terminal_id`
-  enxerga todos os terminais; linha sem terminal é visível a todos.
+  (não-admin) não vê dados operacionais; linha sem terminal continua visível a quem
+  tem vínculo de terminal.
 - **Escrita**: exige, além disso, `pode_escrever_tabela('<tabela>')`, que confere se o
   usuário tem algum card liberado mapeado para aquela tabela em `public.card_tabela`.
 

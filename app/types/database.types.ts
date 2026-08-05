@@ -832,6 +832,11 @@ export interface Database {
           valor_nf: number | null
           data_descarga: string | null
           observacoes: string | null
+          temperatura_declarada: number | null
+          densidade_observada_declarada: number | null
+          densidade_20_declarada: number | null
+          fator_correcao_declarado: number | null
+          n_compartimento: number | null
         }
         Insert: {
           id?: string
@@ -872,6 +877,11 @@ export interface Database {
           valor_nf?: number | null
           data_descarga?: string | null
           observacoes?: string | null
+          temperatura_declarada?: number | null
+          densidade_observada_declarada?: number | null
+          densidade_20_declarada?: number | null
+          fator_correcao_declarado?: number | null
+          n_compartimento?: number | null
         }
         Update: {
           id?: string
@@ -912,6 +922,11 @@ export interface Database {
           valor_nf?: number | null
           data_descarga?: string | null
           observacoes?: string | null
+          temperatura_declarada?: number | null
+          densidade_observada_declarada?: number | null
+          densidade_20_declarada?: number | null
+          fator_correcao_declarado?: number | null
+          n_compartimento?: number | null
         }
         Relationships: []
       }

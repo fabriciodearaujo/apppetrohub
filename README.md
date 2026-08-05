@@ -29,6 +29,7 @@ Infra antiga do Flutter **não** é reutilizada. Use um projeto Supabase novo.
    - [`supabase/migrations/018_rls_operacional.sql`](supabase/migrations/018_rls_operacional.sql)
    - [`supabase/migrations/019_cadastros_base.sql`](supabase/migrations/019_cadastros_base.sql)
    - [`supabase/migrations/020_escopo_sem_terminal.sql`](supabase/migrations/020_escopo_sem_terminal.sql)
+   - [`supabase/migrations/021_movimentacoes_medicao_declarada.sql`](supabase/migrations/021_movimentacoes_medicao_declarada.sql)
    - [`supabase/seed_tcv_tcd.sql`](supabase/seed_tcv_tcd.sql) — dados oficiais TCV/TCD (substitui qualquer seed amostral)
 
 ## Setup

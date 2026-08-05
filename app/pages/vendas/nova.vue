@@ -91,9 +91,9 @@ watch(veiculoId, (id) => {
 })
 
 const preenchidos = computed(() =>
-  compartimentos.value.filter(
-    c => c.ativo && c.produto_id && c.cliente.trim() && c.forma_pagamento
-  )
+  compartimentos.value
+    .map((c, i) => ({ c, i }))
+    .filter(({ c }) => c.ativo && c.produto_id && c.cliente.trim() && c.forma_pagamento)
 )
 
 async function salvar() {
@@ -135,7 +135,7 @@ async function salvar() {
 
     const placa = [veiculo.value.placa]
     const agora = new Date().toISOString()
-    const rows = preenchidos.value.map(c => ({
+    const rows = preenchidos.value.map(({ c, i }) => ({
       ordem_id: ordem.id,
       tipo_op: 'venda',
       tipo_mov: 'saida',
@@ -155,7 +155,8 @@ async function salvar() {
       usuario_id: auth.usuario?.id || null,
       empresa_id: form.empresa_id || null,
       data_mov: agora,
-      terminal_orig_id: form.terminal_id!
+      terminal_orig_id: form.terminal_id!,
+      n_compartimento: i + 1
     }))
 
     const { error } = await client.from('movimentacoes').insert(rows)
@@ -245,62 +246,44 @@ async function salvar() {
       </div>
     </UCard>
 
-    <UCard v-if="compartimentos.length">
-      <h2 class="font-medium mb-4">
-        Compartimentos — {{ veiculo?.placa }}
-      </h2>
-      <div class="flex flex-col gap-4">
-        <div
-          v-for="(c, i) in compartimentos"
-          :key="i"
-          class="rounded-lg border border-default p-4 flex flex-col gap-3"
-        >
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-sm font-medium">
-              Tanque {{ i + 1 }} · {{ c.capacidadeL.toLocaleString('pt-BR') }} L
-            </span>
-            <UCheckbox
-              v-model="c.ativo"
-              label="Incluir"
-            />
-          </div>
-          <div
-            v-if="c.ativo"
-            class="grid gap-3 md:grid-cols-3"
+    <CircuitoCompartimentosVeiculo
+      v-model:compartimentos="compartimentos"
+      :placa="veiculo?.placa"
+    >
+      <template #default="{ compartimento: c }">
+        <div class="grid gap-3 md:grid-cols-3">
+          <UFormField
+            label="Produto"
+            required
           >
-            <UFormField
-              label="Produto"
-              required
-            >
-              <USelect
-                v-model="c.produto_id"
-                :items="produtoItems"
-                class="w-full"
-              />
-            </UFormField>
-            <UFormField
-              label="Cliente"
-              required
-            >
-              <UInput
-                v-model="c.cliente"
-                class="w-full"
-              />
-            </UFormField>
-            <UFormField
-              label="Pagamento"
-              required
-            >
-              <USelect
-                v-model="c.forma_pagamento"
-                :items="FORMAS_PAGAMENTO"
-                class="w-full"
-              />
-            </UFormField>
-          </div>
+            <USelect
+              v-model="c.produto_id"
+              :items="produtoItems"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField
+            label="Cliente"
+            required
+          >
+            <UInput
+              v-model="c.cliente"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField
+            label="Pagamento"
+            required
+          >
+            <USelect
+              v-model="c.forma_pagamento"
+              :items="FORMAS_PAGAMENTO"
+              class="w-full"
+            />
+          </UFormField>
         </div>
-      </div>
-    </UCard>
+      </template>
+    </CircuitoCompartimentosVeiculo>
 
     <div class="flex justify-end gap-2">
       <UButton

@@ -35,6 +35,7 @@ const { data, pending, refresh } = await useAsyncData(
       .from('movimentacoes')
       .select('*, produtos ( nome, nome_dois )')
       .eq('ordem_id', id.value)
+      .order('n_compartimento', { nullsFirst: false })
       .order('created_at')
 
     const { data: nfs } = await client.from('notas_fiscais').select('*').eq('ordem_id', id.value)
@@ -207,58 +208,87 @@ async function avancar() {
         >
           Nenhuma movimentação.
         </div>
-        <table
+        <div
           v-else
-          class="w-full text-sm"
+          class="overflow-x-auto"
         >
-          <thead>
-            <tr class="border-b border-default text-left text-muted">
-              <th class="py-2 pr-3 font-medium">
-                Produto
-              </th>
-              <th class="py-2 pr-3 font-medium">
-                Placa
-              </th>
-              <th class="py-2 pr-3 font-medium">
-                Cliente
-              </th>
-              <th class="py-2 pr-3 font-medium text-right">
-                Volume
-              </th>
-              <th class="py-2 font-medium">
-                Status
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="m in data.movs"
-              :key="m.id"
-              class="border-b border-default/60"
-            >
-              <td class="py-2.5 pr-3">
-                {{ m.produtos?.nome_dois || m.produtos?.nome || m.tipo_op }}
-              </td>
-              <td class="py-2.5 pr-3">
-                {{ (m.placa || []).join(' / ') || '—' }}
-              </td>
-              <td class="py-2.5 pr-3">
-                {{ m.cliente || '—' }}
-              </td>
-              <td class="py-2.5 pr-3 text-right tabular-nums">
-                {{ litros(m.qtd_faturada ?? m.saida_amb ?? m.entrada_amb ?? 0) }}
-              </td>
-              <td class="py-2.5">
-                <UBadge
-                  variant="subtle"
-                  :color="colorStatusCircuito(m.status_circuito_orig)"
-                >
-                  {{ labelStatusCircuito(m.status_circuito_orig) }}
-                </UBadge>
-              </td>
-            </tr>
-          </tbody>
-        </table>
+          <table class="w-full text-sm min-w-[40rem]">
+            <thead>
+              <tr class="border-b border-default text-left text-muted">
+                <th class="py-2 pr-3 font-medium">
+                  Comp.
+                </th>
+                <th class="py-2 pr-3 font-medium">
+                  Produto
+                </th>
+                <th class="py-2 pr-3 font-medium">
+                  Placa
+                </th>
+                <th class="py-2 pr-3 font-medium">
+                  Cliente
+                </th>
+                <th class="py-2 pr-3 font-medium text-right">
+                  Amb
+                </th>
+                <th class="py-2 pr-3 font-medium text-right">
+                  20 °C
+                </th>
+                <th class="py-2 pr-3 font-medium">
+                  Temp / dens
+                </th>
+                <th class="py-2 font-medium">
+                  Status
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="m in data.movs"
+                :key="m.id"
+                class="border-b border-default/60"
+              >
+                <td class="py-2.5 pr-3 tabular-nums">
+                  {{ m.n_compartimento ?? '—' }}
+                </td>
+                <td class="py-2.5 pr-3">
+                  {{ m.produtos?.nome_dois || m.produtos?.nome || m.tipo_op }}
+                </td>
+                <td class="py-2.5 pr-3">
+                  {{ (m.placa || []).join(' / ') || '—' }}
+                </td>
+                <td class="py-2.5 pr-3">
+                  {{ m.cliente || '—' }}
+                </td>
+                <td class="py-2.5 pr-3 text-right tabular-nums">
+                  {{ litros(m.saida_amb || m.entrada_amb || m.qtd_faturada || 0) }}
+                </td>
+                <td class="py-2.5 pr-3 text-right tabular-nums">
+                  {{ litros(m.saida_vinte || m.entrada_vinte || 0) }}
+                </td>
+                <td class="py-2.5 pr-3 text-xs text-muted">
+                  <template v-if="m.temperatura_declarada != null || m.densidade_observada_declarada != null">
+                    {{ m.temperatura_declarada ?? '—' }} °C
+                    · dens {{ m.densidade_observada_declarada ?? '—' }}
+                    <span v-if="m.densidade_20_declarada != null">
+                      · 20°C {{ m.densidade_20_declarada }}
+                    </span>
+                  </template>
+                  <template v-else>
+                    —
+                  </template>
+                </td>
+                <td class="py-2.5">
+                  <UBadge
+                    variant="subtle"
+                    :color="colorStatusCircuito(m.status_circuito_orig)"
+                  >
+                    {{ labelStatusCircuito(m.status_circuito_orig) }}
+                  </UBadge>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </UCard>
 
       <UCard>

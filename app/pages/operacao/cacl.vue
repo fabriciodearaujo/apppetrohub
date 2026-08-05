@@ -61,7 +61,7 @@ const form = reactive({
 })
 
 const { data: terminais } = await useAsyncData('op-cacl-term', async () => {
-  const { data, error } = await client.from('terminais').select('id, nome').order('nome')
+  const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
   if (error) throw error
   return data
 })
@@ -69,8 +69,7 @@ const { data: terminais } = await useAsyncData('op-cacl-term', async () => {
 const { data: produtos } = await useAsyncData('op-cacl-prod', async () => {
   const { data, error } = await client
     .from('produtos')
-    .select('id, nome, nome_dois, tabela_alcool')
-    .eq('ativo', true)
+    .select('id, nome, nome_dois, tabela_alcool, ativo')
     .order('nome')
   if (error) throw error
   return data
@@ -119,7 +118,7 @@ const { data: tanques } = await useAsyncData('op-cacl-tanques', async () => {
 })
 
 const { data: empresas } = await useAsyncData('op-cacl-emp', async () => {
-  const { data, error } = await client.from('empresas').select('id, nome, nome_dois').order('nome')
+  const { data, error } = await client.from('empresas').select('id, nome, nome_dois, ativo').order('nome')
   if (error) throw error
   return data
 })
@@ -145,9 +144,9 @@ const { data, pending, refresh } = await useAsyncData(
   { watch: [dataFiltro, terminalId, statusFiltro] }
 )
 
-const terminalItems = computed(() => (terminais.value ?? []).map(t => ({ label: t.nome, value: t.id })))
-const produtoItems = computed(() => (produtos.value ?? []).map(p => ({ label: p.nome_dois || p.nome, value: p.id })))
-const empresaItems = computed(() => (empresas.value ?? []).map(e => ({ label: e.nome_dois || e.nome, value: e.id })))
+const terminalItems = computed(() => (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id })))
+const produtoItems = computed(() => (produtos.value ?? []).filter(p => p.ativo).map(p => ({ label: p.nome_dois || p.nome, value: p.id })))
+const empresaItems = computed(() => (empresas.value ?? []).filter(e => e.ativo).map(e => ({ label: e.nome_dois || e.nome, value: e.id })))
 const tanqueItems = computed(() => {
   const list = tanques.value ?? []
   const filtrados = form.terminal_id ? list.filter(t => t.terminal_id === form.terminal_id) : list

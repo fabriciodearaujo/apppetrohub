@@ -27,7 +27,7 @@ const form = reactive({
 })
 
 const { data: terminais } = await useAsyncData('comp-nc-term', async () => {
-  const { data, error } = await client.from('terminais').select('id, nome').order('nome')
+  const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
   if (error) throw error
   return data
 })
@@ -45,7 +45,7 @@ const { data, pending, refresh } = await useAsyncData(
   { watch: [statusFiltro, terminalId] }
 )
 
-const terminalItems = computed(() => (terminais.value ?? []).map(t => ({ label: t.nome, value: t.id })))
+const terminalItems = computed(() => (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id })))
 const severidadeItems = [
   { label: 'Baixa', value: 'baixa' },
   { label: 'Média', value: 'media' },

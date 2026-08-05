@@ -45,6 +45,7 @@ export const CARDS_CATALOGO: CardCatalogo[] = [
   // Configurações
   { tipo: 'usuarios', titulo: 'Usuários', sessao: 'Configurações', descricao: 'Gestão de usuários', icone: 'i-lucide-users', ordem: 10, rota: '/configuracoes/usuarios' },
   { tipo: 'controle_acesso', titulo: 'Controle de acesso', sessao: 'Configurações', descricao: 'Permissões por módulo', icone: 'i-lucide-shield', ordem: 20, rota: '/configuracoes/controle-acesso' },
+  { tipo: 'cadastros_base', titulo: 'Cadastros', sessao: 'Configurações', descricao: 'Empresas, terminais, filiais e produtos', icone: 'i-lucide-library', ordem: 30, rota: '/configuracoes/cadastros' },
 
   // Operação
   { tipo: 'ordens_analise', titulo: 'Ordens / Análises', sessao: 'Operação', descricao: 'Certificados / análises', icone: 'i-lucide-clipboard-list', ordem: 10, rota: '/operacao/certificados' },

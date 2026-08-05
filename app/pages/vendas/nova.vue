@@ -39,13 +39,13 @@ const { data: veiculos } = await useAsyncData('venda-veiculos', async () => {
 })
 
 const { data: terminais } = await useAsyncData('venda-terminais', async () => {
-  const { data, error } = await client.from('terminais').select('id, nome').order('nome')
+  const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
   if (error) throw error
   return data
 })
 
 const { data: empresas } = await useAsyncData('venda-empresas', async () => {
-  const { data, error } = await client.from('empresas').select('id, nome, nome_dois').order('nome')
+  const { data, error } = await client.from('empresas').select('id, nome, nome_dois, ativo').order('nome')
   if (error) throw error
   return data
 })
@@ -53,8 +53,7 @@ const { data: empresas } = await useAsyncData('venda-empresas', async () => {
 const { data: produtos } = await useAsyncData('venda-produtos', async () => {
   const { data, error } = await client
     .from('produtos')
-    .select('id, nome, nome_dois')
-    .eq('ativo', true)
+    .select('id, nome, nome_dois, ativo')
     .order('nome')
   if (error) throw error
   return data
@@ -64,13 +63,13 @@ const veiculoItems = computed(() =>
   (veiculos.value ?? []).map(v => ({ label: v.placa, value: v.id }))
 )
 const terminalItems = computed(() =>
-  (terminais.value ?? []).map(t => ({ label: t.nome, value: t.id }))
+  (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id }))
 )
 const empresaItems = computed(() =>
-  (empresas.value ?? []).map(e => ({ label: e.nome_dois || e.nome, value: e.id }))
+  (empresas.value ?? []).filter(e => e.ativo).map(e => ({ label: e.nome_dois || e.nome, value: e.id }))
 )
 const produtoItems = computed(() =>
-  (produtos.value ?? []).map(p => ({ label: p.nome_dois || p.nome, value: p.id }))
+  (produtos.value ?? []).filter(p => p.ativo).map(p => ({ label: p.nome_dois || p.nome, value: p.id }))
 )
 
 const veiculo = computed(() => veiculos.value?.find(v => v.id === veiculoId.value))

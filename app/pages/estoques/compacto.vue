@@ -28,12 +28,12 @@ const carregando = ref(false)
 const linhas = ref<Linha[]>([])
 
 const { data: terminais } = await useAsyncData('comp-term', async () => {
-  const { data, error } = await client.from('terminais').select('id, nome').order('nome')
+  const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
   if (error) throw error
   return data
 })
 
-const terminalItems = computed(() => (terminais.value ?? []).map(t => ({ label: t.nome, value: t.id })))
+const terminalItems = computed(() => (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id })))
 const terminalNome = computed(() => terminais.value?.find(t => t.id === terminalId.value)?.nome || '—')
 
 const totais = computed(() => {

@@ -11,13 +11,13 @@ const confirmDialog = useConfirmDialog()
 type Tanque = Database['public']['Tables']['tanques']['Row'] & { saldo?: number }
 
 const { data: terminais } = await useAsyncData('tq-terminais', async () => {
-  const { data, error } = await client.from('terminais').select('id, nome').order('nome')
+  const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
   if (error) throw error
   return data
 })
 
 const { data: produtos } = await useAsyncData('tq-produtos', async () => {
-  const { data, error } = await client.from('produtos').select('id, nome, nome_dois').eq('ativo', true).order('nome')
+  const { data, error } = await client.from('produtos').select('id, nome, nome_dois, ativo').order('nome')
   if (error) throw error
   return data
 })
@@ -65,10 +65,10 @@ const { data: tanques, pending, refresh } = await useAsyncData('estoques-tanques
 }, { watch: [terminalId] })
 
 const terminalItems = computed(() =>
-  (terminais.value ?? []).map(t => ({ label: t.nome, value: t.id }))
+  (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id }))
 )
 const produtoItems = computed(() =>
-  (produtos.value ?? []).map(p => ({ label: p.nome_dois || p.nome, value: p.id }))
+  (produtos.value ?? []).filter(p => p.ativo).map(p => ({ label: p.nome_dois || p.nome, value: p.id }))
 )
 
 function nomeProduto(id: string | null) {

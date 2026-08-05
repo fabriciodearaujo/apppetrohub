@@ -25,7 +25,7 @@ const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined
 const fator = 0.0001 // 1 L aditivo por 10.000 L (legado)
 
 const { data: terminais } = await useAsyncData('adit-term', async () => {
-  const { data, error } = await client.from('terminais').select('id, nome').order('nome')
+  const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
   if (error) throw error
   return data
 })
@@ -33,9 +33,8 @@ const { data: terminais } = await useAsyncData('adit-term', async () => {
 const { data: aditivos } = await useAsyncData('adit-prod', async () => {
   const { data, error } = await client
     .from('produtos')
-    .select('id, nome, nome_dois')
+    .select('id, nome, nome_dois, ativo')
     .eq('aditivo', true)
-    .eq('ativo', true)
   if (error) throw error
   return data
 })
@@ -64,7 +63,7 @@ const { data, pending, refresh } = await useAsyncData(
   { watch: [dataIni, dataFim, terminalId, aditivos] }
 )
 
-const terminalItems = computed(() => (terminais.value ?? []).map(t => ({ label: t.nome, value: t.id })))
+const terminalItems = computed(() => (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id })))
 
 const enriquecidas = computed(() =>
   (data.value ?? []).map((r) => {

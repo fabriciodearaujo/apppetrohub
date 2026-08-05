@@ -15,6 +15,7 @@ export interface Database {
           nome: string
           nome_dois: string | null
           nome_abrev: string | null
+          ativo: boolean
           created_at: string
         }
         Insert: {
@@ -22,6 +23,7 @@ export interface Database {
           nome: string
           nome_dois?: string | null
           nome_abrev?: string | null
+          ativo?: boolean
           created_at?: string
         }
         Update: {
@@ -29,6 +31,7 @@ export interface Database {
           nome?: string
           nome_dois?: string | null
           nome_abrev?: string | null
+          ativo?: boolean
           created_at?: string
         }
         Relationships: []
@@ -39,6 +42,7 @@ export interface Database {
           nome: string
           nome_dois: string | null
           cidade: string | null
+          ativo: boolean
           created_at: string
         }
         Insert: {
@@ -46,6 +50,7 @@ export interface Database {
           nome: string
           nome_dois?: string | null
           cidade?: string | null
+          ativo?: boolean
           created_at?: string
         }
         Update: {
@@ -53,6 +58,7 @@ export interface Database {
           nome?: string
           nome_dois?: string | null
           cidade?: string | null
+          ativo?: boolean
           created_at?: string
         }
         Relationships: []
@@ -62,18 +68,21 @@ export interface Database {
           id: string
           nome: string
           terminal_id: string | null
+          ativo: boolean
           created_at: string
         }
         Insert: {
           id?: string
           nome: string
           terminal_id?: string | null
+          ativo?: boolean
           created_at?: string
         }
         Update: {
           id?: string
           nome?: string
           terminal_id?: string | null
+          ativo?: boolean
           created_at?: string
         }
         Relationships: []

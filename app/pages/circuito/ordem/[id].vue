@@ -44,8 +44,8 @@ const { data, pending, refresh } = await useAsyncData(
       .eq('ordem_id', id.value)
       .order('data_criacao', { ascending: false })
 
-    const { data: terminais } = await client.from('terminais').select('id, nome')
-    const { data: empresas } = await client.from('empresas').select('id, nome, nome_dois')
+    const { data: terminais } = await client.from('terminais').select('id, nome, ativo')
+    const { data: empresas } = await client.from('empresas').select('id, nome, nome_dois, ativo')
 
     return {
       ordem: ordem as Ordem,

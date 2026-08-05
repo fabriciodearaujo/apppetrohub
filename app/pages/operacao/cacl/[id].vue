@@ -18,8 +18,8 @@ const { data, pending } = await useAsyncData(
 
     const [{ data: tanques }, { data: produtos }, { data: terminais }] = await Promise.all([
       client.from('tanques').select('id, referencia'),
-      client.from('produtos').select('id, nome, nome_dois'),
-      client.from('terminais').select('id, nome')
+      client.from('produtos').select('id, nome, nome_dois, ativo'),
+      client.from('terminais').select('id, nome, ativo')
     ])
 
     return { cacl, tanques: tanques || [], produtos: produtos || [], terminais: terminais || [] }

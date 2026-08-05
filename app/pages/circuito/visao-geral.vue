@@ -42,7 +42,7 @@ const busca = ref('')
 const avancando = ref<string | null>(null)
 
 const { data: terminais } = await useAsyncData('circ-vg-term', async () => {
-  const { data, error } = await client.from('terminais').select('id, nome').order('nome')
+  const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
   if (error) throw error
   return data
 })
@@ -109,7 +109,7 @@ const { data, pending, refresh } = await useAsyncData(
 )
 
 const terminalItems = computed(() =>
-  (terminais.value ?? []).map(t => ({ label: t.nome, value: t.id }))
+  (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id }))
 )
 
 function textoOrdem(o: OrdemRow) {

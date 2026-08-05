@@ -14,7 +14,7 @@ const dataFiltro = ref(new Date().toISOString().slice(0, 10))
 const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
 
 const { data: terminais } = await useAsyncData('aloc-term', async () => {
-  const { data, error } = await client.from('terminais').select('id, nome').order('nome')
+  const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
   if (error) throw error
   return data
 })
@@ -30,7 +30,7 @@ const { data: tanques } = await useAsyncData('aloc-tanques', async () => {
 })
 
 const { data: produtos } = await useAsyncData('aloc-prod', async () => {
-  const { data, error } = await client.from('produtos').select('id, nome, nome_dois')
+  const { data, error } = await client.from('produtos').select('id, nome, nome_dois, ativo')
   if (error) throw error
   return data
 })
@@ -52,7 +52,7 @@ const { data: cacls, pending } = await useAsyncData(
   { watch: [dataFiltro, terminalId] }
 )
 
-const terminalItems = computed(() => (terminais.value ?? []).map(t => ({ label: t.nome, value: t.id })))
+const terminalItems = computed(() => (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id })))
 
 const cards = computed(() => {
   const list = (tanques.value ?? []).filter(t => !terminalId.value || t.terminal_id === terminalId.value)

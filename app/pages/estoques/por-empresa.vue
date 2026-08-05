@@ -10,13 +10,13 @@ const auth = useAuthStore()
 const empresaId = ref<string | undefined>(auth.usuario?.empresaId || undefined)
 
 const { data: empresas } = await useAsyncData('mov-emp-list', async () => {
-  const { data, error } = await client.from('empresas').select('id, nome, nome_dois').order('nome')
+  const { data, error } = await client.from('empresas').select('id, nome, nome_dois, ativo').order('nome')
   if (error) throw error
   return data
 })
 
 const empresaItems = computed(() =>
-  (empresas.value ?? []).map(e => ({ label: e.nome_dois || e.nome, value: e.id }))
+  (empresas.value ?? []).filter(e => e.ativo).map(e => ({ label: e.nome_dois || e.nome, value: e.id }))
 )
 
 function abrir() {

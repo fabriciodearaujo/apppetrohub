@@ -23,19 +23,19 @@ const saldoIniVinte = ref(0)
 const linhas = ref<LinhaFiscal[]>([])
 
 const { data: empresas } = await useAsyncData('cf-emp', async () => {
-  const { data, error } = await client.from('empresas').select('id, nome, nome_dois').order('nome')
+  const { data, error } = await client.from('empresas').select('id, nome, nome_dois, ativo').order('nome')
   if (error) throw error
   return data
 })
 
 const { data: produtos } = await useAsyncData('cf-prod', async () => {
-  const { data, error } = await client.from('produtos').select('id, nome, nome_dois').eq('ativo', true).order('nome')
+  const { data, error } = await client.from('produtos').select('id, nome, nome_dois, ativo').order('nome')
   if (error) throw error
   return data
 })
 
-const empresaItems = computed(() => (empresas.value ?? []).map(e => ({ label: e.nome_dois || e.nome, value: e.id })))
-const produtoItems = computed(() => (produtos.value ?? []).map(p => ({ label: p.nome_dois || p.nome, value: p.id })))
+const empresaItems = computed(() => (empresas.value ?? []).filter(e => e.ativo).map(e => ({ label: e.nome_dois || e.nome, value: e.id })))
+const produtoItems = computed(() => (produtos.value ?? []).filter(p => p.ativo).map(p => ({ label: p.nome_dois || p.nome, value: p.id })))
 
 const totais = computed(() => {
   const list = linhas.value

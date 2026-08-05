@@ -24,7 +24,7 @@ const dataFim = ref(new Date().toISOString().slice(0, 10))
 const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
 
 const { data: terminais } = await useAsyncData('saidas-term', async () => {
-  const { data, error } = await client.from('terminais').select('id, nome').order('nome')
+  const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
   if (error) throw error
   return data
 })
@@ -51,7 +51,7 @@ const { data, pending, refresh } = await useAsyncData(
 )
 
 const terminalItems = computed(() =>
-  (terminais.value ?? []).map(t => ({ label: t.nome, value: t.id }))
+  (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id }))
 )
 
 const totalL = computed(() =>

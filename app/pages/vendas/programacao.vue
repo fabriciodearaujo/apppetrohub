@@ -36,13 +36,13 @@ const empresaId = ref<string | undefined>(auth.usuario?.empresaId || undefined)
 const busca = ref('')
 
 const { data: terminais } = await useAsyncData('vendas-prog-term', async () => {
-  const { data, error } = await client.from('terminais').select('id, nome').order('nome')
+  const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
   if (error) throw error
   return data
 })
 
 const { data: empresas } = await useAsyncData('vendas-prog-emp', async () => {
-  const { data, error } = await client.from('empresas').select('id, nome, nome_dois').order('nome')
+  const { data, error } = await client.from('empresas').select('id, nome, nome_dois, ativo').order('nome')
   if (error) throw error
   return data
 })
@@ -76,10 +76,10 @@ const { data, pending, refresh } = await useAsyncData(
 )
 
 const terminalItems = computed(() =>
-  (terminais.value ?? []).map(t => ({ label: t.nome, value: t.id }))
+  (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id }))
 )
 const empresaItems = computed(() =>
-  (empresas.value ?? []).map(e => ({ label: e.nome_dois || e.nome, value: e.id }))
+  (empresas.value ?? []).filter(e => e.ativo).map(e => ({ label: e.nome_dois || e.nome, value: e.id }))
 )
 
 const filtrados = computed(() => {

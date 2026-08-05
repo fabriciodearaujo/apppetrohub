@@ -19,7 +19,7 @@ type LinhaEstoque = {
 }
 
 const { data: terminais } = await useAsyncData('est-terminais', async () => {
-  const { data, error } = await client.from('terminais').select('id, nome').order('nome')
+  const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
   if (error) throw error
   return data
 })
@@ -31,7 +31,7 @@ const carregando = ref(false)
 const linhas = ref<LinhaEstoque[]>([])
 
 const terminalItems = computed(() =>
-  (terminais.value ?? []).map(t => ({ label: t.nome, value: t.id }))
+  (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id }))
 )
 
 const totais = computed(() => {

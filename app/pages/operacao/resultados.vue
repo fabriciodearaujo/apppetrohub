@@ -28,18 +28,18 @@ const carregando = ref(false)
 const linhas = ref<Linha[]>([])
 
 const { data: terminais } = await useAsyncData('res-term', async () => {
-  const { data, error } = await client.from('terminais').select('id, nome').order('nome')
+  const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
   if (error) throw error
   return data
 })
 
 const { data: produtos } = await useAsyncData('res-prod', async () => {
-  const { data, error } = await client.from('produtos').select('id, nome, nome_dois')
+  const { data, error } = await client.from('produtos').select('id, nome, nome_dois, ativo')
   if (error) throw error
   return data
 })
 
-const terminalItems = computed(() => (terminais.value ?? []).map(t => ({ label: t.nome, value: t.id })))
+const terminalItems = computed(() => (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id })))
 
 const totais = computed(() => ({
   inicial: linhas.value.reduce((s, l) => s + l.estoque_inicial, 0),

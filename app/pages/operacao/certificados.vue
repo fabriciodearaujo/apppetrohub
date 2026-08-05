@@ -44,7 +44,7 @@ const form = reactive({
 })
 
 const { data: terminais } = await useAsyncData('op-cert-term', async () => {
-  const { data, error } = await client.from('terminais').select('id, nome').order('nome')
+  const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
   if (error) throw error
   return data
 })
@@ -52,8 +52,7 @@ const { data: terminais } = await useAsyncData('op-cert-term', async () => {
 const { data: produtos } = await useAsyncData('op-cert-prod', async () => {
   const { data, error } = await client
     .from('produtos')
-    .select('id, nome, nome_dois, tabela_alcool')
-    .eq('ativo', true)
+    .select('id, nome, nome_dois, tabela_alcool, ativo')
     .order('nome')
   if (error) throw error
   return data
@@ -133,8 +132,8 @@ const { data, pending, refresh } = await useAsyncData(
   { watch: [dataFiltro, terminalId] }
 )
 
-const terminalItems = computed(() => (terminais.value ?? []).map(t => ({ label: t.nome, value: t.id })))
-const produtoItems = computed(() => (produtos.value ?? []).map(p => ({ label: p.nome_dois || p.nome, value: p.id })))
+const terminalItems = computed(() => (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id })))
+const produtoItems = computed(() => (produtos.value ?? []).filter(p => p.ativo).map(p => ({ label: p.nome_dois || p.nome, value: p.id })))
 const movItems = computed(() =>
   (movsPendentes.value ?? []).map((m) => {
     const placa = (m.placa || []).join('/') || 's/ placa'

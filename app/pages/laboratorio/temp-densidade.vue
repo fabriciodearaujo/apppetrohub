@@ -25,13 +25,13 @@ const form = reactive({
 })
 
 const { data: produtos } = await useAsyncData('lab-produtos', async () => {
-  const { data, error } = await client.from('produtos').select('id, nome').eq('ativo', true).order('nome')
+  const { data, error } = await client.from('produtos').select('id, nome, ativo').order('nome')
   if (error) throw error
   return data
 })
 
 const { data: terminais } = await useAsyncData('lab-terminais', async () => {
-  const { data, error } = await client.from('terminais').select('id, nome').order('nome')
+  const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
   if (error) throw error
   return data
 })
@@ -69,10 +69,10 @@ const medias = computed(() => {
 })
 
 const produtoItems = computed(() =>
-  (produtos.value ?? []).map(p => ({ label: p.nome, value: p.id }))
+  (produtos.value ?? []).filter(p => p.ativo).map(p => ({ label: p.nome, value: p.id }))
 )
 const terminalItems = computed(() =>
-  (terminais.value ?? []).map(t => ({ label: t.nome, value: t.id }))
+  (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id }))
 )
 
 function nomeProduto(id: string | null) {

@@ -27,6 +27,7 @@ Infra antiga do Flutter **não** é reutilizada. Use um projeto Supabase novo.
    - [`supabase/migrations/016_hardening_usuarios.sql`](supabase/migrations/016_hardening_usuarios.sql)
    - [`supabase/migrations/017_regras_conta_e_cadastro.sql`](supabase/migrations/017_regras_conta_e_cadastro.sql)
    - [`supabase/migrations/018_rls_operacional.sql`](supabase/migrations/018_rls_operacional.sql)
+   - [`supabase/migrations/019_cadastros_base.sql`](supabase/migrations/019_cadastros_base.sql)
    - [`supabase/seed_tcv_tcd.sql`](supabase/seed_tcv_tcd.sql) — dados oficiais TCV/TCD (substitui qualquer seed amostral)
 
 ## Setup
@@ -80,6 +81,7 @@ Várias telas de relatório exportam **CSV** (separador `;`, BOM UTF-8 para Exce
 | `/modulos/[tipo]` | Placeholder do módulo |
 | `/configuracoes/usuarios` | Usuários + solicitações pendentes (admin) |
 | `/configuracoes/controle-acesso` | ACL de cards (admin) |
+| `/configuracoes/cadastros` | Empresas, terminais, filiais e produtos (admin) |
 | `/frota/transportadoras` | CRUD transportadoras |
 | `/frota/veiculos` | Veículos + conjuntos |
 | `/frota/motoristas` | CRUD motoristas |

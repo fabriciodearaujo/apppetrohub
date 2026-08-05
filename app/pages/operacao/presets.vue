@@ -39,13 +39,13 @@ const formComp = reactive({
 })
 
 const { data: terminais } = await useAsyncData('preset-term', async () => {
-  const { data, error } = await client.from('terminais').select('id, nome').order('nome')
+  const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
   if (error) throw error
   return data
 })
 
 const { data: produtos } = await useAsyncData('preset-prod', async () => {
-  const { data, error } = await client.from('produtos').select('id, nome, nome_dois').eq('ativo', true).order('nome')
+  const { data, error } = await client.from('produtos').select('id, nome, nome_dois, ativo').order('nome')
   if (error) throw error
   return data
 })
@@ -94,8 +94,8 @@ const { data: orpDia } = await useAsyncData(
   { watch: [dataMov, terminalId] }
 )
 
-const terminalItems = computed(() => (terminais.value ?? []).map(t => ({ label: t.nome, value: t.id })))
-const produtoItems = computed(() => (produtos.value ?? []).map(p => ({ label: p.nome_dois || p.nome, value: p.id })))
+const terminalItems = computed(() => (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id })))
+const produtoItems = computed(() => (produtos.value ?? []).filter(p => p.ativo).map(p => ({ label: p.nome_dois || p.nome, value: p.id })))
 const presetItems = computed(() =>
   (presets.value ?? []).map(p => ({
     label: `${p.preset_ref} · ${nomeProduto(p.produto_id)}`,

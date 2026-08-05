@@ -37,7 +37,7 @@ const { data: pendentes, pending: loadingPendentes, refresh: refreshPendentes }
 const { data: empresas } = await useAsyncData('config-empresas', async () => {
   const { data, error } = await client
     .from('empresas')
-    .select('id, nome, nome_dois')
+    .select('id, nome, nome_dois, ativo')
     .order('nome')
   if (error) throw error
   return data
@@ -46,7 +46,7 @@ const { data: empresas } = await useAsyncData('config-empresas', async () => {
 const { data: terminais } = await useAsyncData('config-terminais', async () => {
   const { data, error } = await client
     .from('terminais')
-    .select('id, nome')
+    .select('id, nome, ativo')
     .order('nome')
   if (error) throw error
   return data
@@ -55,7 +55,7 @@ const { data: terminais } = await useAsyncData('config-terminais', async () => {
 const { data: filiais } = await useAsyncData('config-filiais', async () => {
   const { data, error } = await client
     .from('filiais')
-    .select('id, nome, terminal_id')
+    .select('id, nome, terminal_id, ativo')
     .order('nome')
   if (error) throw error
   return data
@@ -77,21 +77,21 @@ const statusOpts = [
 ]
 
 const empresaItems = computed(() =>
-  (empresas.value ?? []).map(e => ({
+  (empresas.value ?? []).filter(e => e.ativo).map(e => ({
     label: e.nome_dois || e.nome,
     value: e.id
   }))
 )
 
 const terminalItems = computed(() =>
-  (terminais.value ?? []).map(t => ({
+  (terminais.value ?? []).filter(t => t.ativo).map(t => ({
     label: t.nome,
     value: t.id
   }))
 )
 
 const filialItems = computed(() =>
-  (filiais.value ?? []).map(f => ({
+  (filiais.value ?? []).filter(f => f.ativo).map(f => ({
     label: f.nome,
     value: f.id
   }))

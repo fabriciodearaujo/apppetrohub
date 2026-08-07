@@ -4,7 +4,7 @@ import { dens20Formula, fcvFormula, normalizarDens } from '~/utils/conversao'
 export function useConversao() {
   const client = useSupabaseClient<Database>()
 
-  async function lookupAlcool(temp: number, densObs: number) {
+  async function lookupAlcool(temp: number, densObs: number, tempFcv = temp) {
     const dens = normalizarDens(densObs)
     let dens20 = dens20Formula(temp, dens)
     let fonteDens: 'tabela' | 'formula' = 'formula'
@@ -18,11 +18,11 @@ export function useConversao() {
       fonteDens = 'tabela'
     }
 
-    let fcv = fcvFormula(temp, dens20)
+    let fcv = fcvFormula(tempFcv, dens20)
     let grau: number | null = null
     let fonteFcv: 'tabela' | 'formula' = 'formula'
     const { data: tcv } = await client.rpc('lookup_tcv_alcool', {
-      p_temp: temp,
+      p_temp: tempFcv,
       p_dens20: dens20
     })
     if (tcv?.[0]?.fcv != null) {
@@ -40,7 +40,7 @@ export function useConversao() {
     return { dens20, fcv, grau, fonte }
   }
 
-  async function lookupPetroleo(temp: number, densObs: number) {
+  async function lookupPetroleo(temp: number, densObs: number, tempFcv = temp) {
     const dens = normalizarDens(densObs)
     let dens20 = dens20Formula(temp, dens)
     let fonteDens: 'tabela' | 'formula' = 'formula'
@@ -54,10 +54,10 @@ export function useConversao() {
       fonteDens = 'tabela'
     }
 
-    let fcv = fcvFormula(temp, dens20)
+    let fcv = fcvFormula(tempFcv, dens20)
     let fonteFcv: 'tabela' | 'formula' = 'formula'
     const { data: tcv } = await client.rpc('lookup_tcv_petroleo', {
-      p_temp: temp,
+      p_temp: tempFcv,
       p_dens20: dens20
     })
     if (tcv?.[0]?.fcv != null) {

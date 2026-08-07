@@ -68,6 +68,24 @@ function nomeEmpresa(eid: string | null) {
   return e?.nome_dois || e?.nome || '—'
 }
 
+const movimentacaoParaCertificado = computed(() => {
+  const movs = data.value?.movs ?? []
+  const analisadas = new Set((data.value?.analises ?? []).map(analise => analise.movimentacao_id))
+  const produtosAnalisados = new Set(
+    (data.value?.analises ?? []).map(analise => analise.produto_id).filter(Boolean)
+  )
+  return movs.find(movimentacao =>
+    !analisadas.has(movimentacao.id)
+    && (!movimentacao.produto_id || !produtosAnalisados.has(movimentacao.produto_id))
+  )
+})
+
+const linkEmitirCertificado = computed(() => {
+  const movimentacaoId = movimentacaoParaCertificado.value?.id
+  const query = movimentacaoId ? `?movimentacao=${movimentacaoId}` : ''
+  return `/operacao/certificados/ordem/${id.value}${query}`
+})
+
 async function avancar() {
   const o = data.value?.ordem
   if (!o) return
@@ -317,22 +335,24 @@ async function avancar() {
       </UCard>
 
       <UCard>
-        <h2 class="font-medium mb-3">
-          Certificados / análises
-        </h2>
+        <div class="mb-3 flex items-center justify-between gap-3">
+          <h2 class="font-medium">
+            Certificados / análises
+          </h2>
+          <UButton
+            v-if="movimentacaoParaCertificado"
+            :to="linkEmitirCertificado"
+            size="xs"
+            icon="i-lucide-file-check"
+          >
+            Emitir certificado
+          </UButton>
+        </div>
         <div
           v-if="!data.analises.length"
           class="text-sm text-muted"
         >
           Nenhum certificado.
-          <UButton
-            to="/operacao/certificados"
-            size="xs"
-            variant="link"
-            class="ml-1"
-          >
-            Emitir
-          </UButton>
         </div>
         <ul
           v-else

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
 import { m3ParaLitros } from '~/utils/frota'
+import { cadastroEhReboque } from '~/utils/frotaClassificacao'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -8,23 +9,18 @@ const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
 const router = useRouter()
-const { lookupAlcool, lookupPetroleo } = useConversao()
 
 type Compartimento = {
   capacidadeL: number
   ativo: boolean
   produto_id: string | undefined
   quantidade_amb: string
-  quantidade_20: string
-  temperatura: string
-  densidade: string
-  densidade_20: number | null
-  fator_correcao: number | null
-  calculando: boolean
 }
 
 const salvando = ref(false)
 const veiculoId = ref<string | undefined>()
+const reboqueUmId = ref<string | undefined>()
+const reboqueDoisId = ref<string | undefined>()
 const compartimentos = ref<Compartimento[]>([])
 
 const form = reactive({
@@ -57,9 +53,18 @@ const sentidoItems = [
 const { data: veiculos } = await useAsyncData('circ-ordem-veic', async () => {
   const { data, error } = await client
     .from('veiculos')
-    .select('id, placa, tanques')
+    .select('id, placa, tanques, transportadora_id, tipo')
     .eq('status', 'ativo')
     .order('placa')
+  if (error) throw error
+  return data
+})
+
+const { data: conjuntos } = await useAsyncData('circ-ordem-conj', async () => {
+  const { data, error } = await client
+    .from('conjuntos')
+    .select('id, motorista_id, cavalo_id, reboque_um_id, reboque_dois_id, updated_at')
+    .order('updated_at', { ascending: false })
   if (error) throw error
   return data
 })
@@ -79,14 +84,34 @@ const { data: empresas } = await useAsyncData('circ-ordem-emp', async () => {
 const { data: produtos } = await useAsyncData('circ-ordem-prod', async () => {
   const { data, error } = await client
     .from('produtos')
-    .select('id, nome, nome_dois, ativo, tabela_alcool')
+    .select('id, nome, nome_dois, ativo')
     .order('nome')
   if (error) throw error
   return data
 })
 
+const idsReboquesVinculados = computed(() => new Set(
+  (conjuntos.value ?? []).flatMap(conjunto => [
+    conjunto.reboque_um_id,
+    conjunto.reboque_dois_id
+  ]).filter((id): id is string => Boolean(id))
+))
+const ehReboque = (veiculo: NonNullable<typeof veiculos.value>[number]) =>
+  idsReboquesVinculados.value.has(veiculo.id) || cadastroEhReboque(veiculo)
 const veiculoItems = computed(() =>
-  (veiculos.value ?? []).map(v => ({ label: v.placa, value: v.id }))
+  (veiculos.value ?? [])
+    .filter(veiculo => !ehReboque(veiculo))
+    .map(v => ({ label: v.placa, value: v.id }))
+)
+const reboqueUmItems = computed(() =>
+  (veiculos.value ?? [])
+    .filter(v => ehReboque(v) && v.id !== reboqueDoisId.value)
+    .map(v => ({ label: v.placa, value: v.id }))
+)
+const reboqueDoisItems = computed(() =>
+  (veiculos.value ?? [])
+    .filter(v => ehReboque(v) && v.id !== reboqueUmId.value)
+    .map(v => ({ label: v.placa, value: v.id }))
 )
 const terminalItems = computed(() =>
   (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id }))
@@ -99,33 +124,54 @@ const produtoItems = computed(() =>
 )
 
 const veiculo = computed(() => veiculos.value?.find(v => v.id === veiculoId.value))
+const conjuntoSelecionado = computed(() =>
+  conjuntos.value?.find(conjunto => conjunto.cavalo_id === veiculoId.value)
+)
+
+const reboquesSelecionados = computed(() => {
+  const ids = [reboqueUmId.value, reboqueDoisId.value].filter(
+    (id): id is string => Boolean(id)
+  )
+  return ids
+    .map(id => veiculos.value?.find(item => item.id === id))
+    .filter((item): item is NonNullable<typeof item> => Boolean(item))
+})
+
+const placasSelecionadas = computed(() => [
+  ...(veiculo.value ? [veiculo.value.placa] : []),
+  ...reboquesSelecionados.value.map(item => item.placa)
+])
 
 function novoCompartimento(capacidadeL: number): Compartimento {
   return {
     capacidadeL,
     ativo: true,
     produto_id: undefined,
-    quantidade_amb: String(capacidadeL),
-    quantidade_20: '',
-    temperatura: '',
-    densidade: '',
-    densidade_20: null,
-    fator_correcao: null,
-    calculando: false
+    quantidade_amb: String(capacidadeL)
   }
 }
 
 watch(veiculoId, (id) => {
-  const v = veiculos.value?.find(x => x.id === id)
-  if (!v) {
+  const conjunto = conjuntos.value?.find(item => item.cavalo_id === id)
+  reboqueUmId.value = conjunto?.reboque_um_id || undefined
+  reboqueDoisId.value = conjunto?.reboque_dois_id || undefined
+})
+
+watch([veiculoId, reboqueUmId, reboqueDoisId], () => {
+  if (!veiculo.value) {
     compartimentos.value = []
     return
   }
-  const litrosArr = m3ParaLitros(v.tanques || [])
+  if (!reboquesSelecionados.value.length) {
+    compartimentos.value = []
+    return
+  }
+  const tanquesReboques = reboquesSelecionados.value.flatMap(reboque => reboque.tanques || [])
+  const litrosArr = m3ParaLitros(tanquesReboques)
   if (!litrosArr.length) {
     compartimentos.value = []
     toast.add({
-      title: 'Veículo sem tanques cadastrados. Cadastre em Frota.',
+      title: 'Os reboques selecionados não possuem tanques cadastrados. Revise em Frota.',
       color: 'warning'
     })
     return
@@ -142,46 +188,6 @@ const preenchidos = computed(() =>
 const totalAmb = computed(() =>
   preenchidos.value.reduce((acc, { c }) => acc + Number(c.quantidade_amb), 0)
 )
-const total20 = computed(() =>
-  preenchidos.value.reduce((acc, { c }) => {
-    const q20 = Number(c.quantidade_20 || c.quantidade_amb)
-    return acc + (q20 || 0)
-  }, 0)
-)
-
-function numOrNull(v: string) {
-  const n = Number(String(v).replace(',', '.'))
-  return Number.isFinite(n) && String(v).trim() !== '' ? n : null
-}
-
-async function recalcular20(c: Compartimento) {
-  const temp = numOrNull(c.temperatura)
-  const dens = numOrNull(c.densidade)
-  const qAmb = numOrNull(c.quantidade_amb)
-
-  if (temp == null || dens == null) {
-    c.densidade_20 = null
-    c.fator_correcao = null
-    return
-  }
-
-  c.calculando = true
-  try {
-    const prod = produtos.value?.find(p => p.id === c.produto_id)
-    const r = prod?.tabela_alcool
-      ? await lookupAlcool(temp, dens)
-      : await lookupPetroleo(temp, dens)
-    c.densidade_20 = r.dens20
-    c.fator_correcao = r.fcv
-    if (qAmb != null && r.fcv != null) {
-      c.quantidade_20 = String(Number((qAmb * r.fcv).toFixed(3)))
-    }
-  } catch {
-    toast.add({ title: 'Não foi possível calcular correção a 20 °C.', color: 'warning' })
-  } finally {
-    c.calculando = false
-  }
-}
 
 async function salvar() {
   if (!form.terminal_id) {
@@ -192,6 +198,10 @@ async function salvar() {
     toast.add({ title: 'Selecione o veículo.', color: 'warning' })
     return
   }
+  if (!reboquesSelecionados.value.length) {
+    toast.add({ title: 'Selecione ao menos um reboque.', color: 'warning' })
+    return
+  }
   if (!preenchidos.value.length) {
     toast.add({
       title: 'Preencha ao menos um compartimento (produto e quantidade).',
@@ -199,7 +209,6 @@ async function salvar() {
     })
     return
   }
-
   for (const { c, i } of preenchidos.value) {
     const qAmb = Number(c.quantidade_amb)
     if (qAmb > c.capacidadeL) {
@@ -238,7 +247,7 @@ async function salvar() {
 
     const cliente = (isEntrada ? form.origem : form.destino).trim() || null
     const dataMov = new Date(`${form.data_ordem}T12:00:00`).toISOString()
-    const placa = [veiculo.value.placa]
+    const placa = placasSelecionadas.value
 
     if (form.nota_fiscal.trim()) {
       const { error: nfError } = await client.from('notas_fiscais').insert({
@@ -247,7 +256,7 @@ async function salvar() {
         nota_fiscal: form.nota_fiscal.trim(),
         data_emissao: form.data_emissao || null,
         quantidade_amb: totalAmb.value,
-        quantidade_20: total20.value || totalAmb.value,
+        quantidade_20: null,
         produto_id: preenchidos.value[0]?.c.produto_id || null,
         valor_unit: form.valor_unit ? Number(form.valor_unit) : null,
         valor_nf: form.valor_nf ? Number(form.valor_nf) : null
@@ -257,7 +266,6 @@ async function salvar() {
 
     const rows = preenchidos.value.map(({ c, i }) => {
       const qAmb = Number(c.quantidade_amb)
-      const q20 = Number(c.quantidade_20 || c.quantidade_amb)
       return {
         ordem_id: ordem.id,
         tipo_op: form.tipo_op,
@@ -267,12 +275,14 @@ async function salvar() {
         produto_id: c.produto_id!,
         qtd_faturada: qAmb,
         saida_amb: isEntrada ? 0 : qAmb,
-        saida_vinte: isEntrada ? 0 : q20,
+        saida_vinte: null,
         entrada_amb: isEntrada ? qAmb : 0,
-        entrada_vinte: isEntrada ? q20 : 0,
+        entrada_vinte: null,
         cliente,
         nota_fiscal: form.nota_fiscal.trim() || null,
         placa,
+        motorista_id: conjuntoSelecionado.value?.motorista_id || null,
+        transportadora_id: veiculo.value?.transportadora_id || null,
         seta_carregada: isEntrada,
         status_circuito_orig: '1',
         status_circuito_dest: '1',
@@ -285,11 +295,7 @@ async function salvar() {
         terminal_orig_id: isEntrada ? null : form.terminal_id!,
         terminal_dest_id: isEntrada ? form.terminal_id! : null,
         descricao: `ordem circuito (${form.tipo_op})`,
-        n_compartimento: i + 1,
-        temperatura_declarada: numOrNull(c.temperatura),
-        densidade_observada_declarada: numOrNull(c.densidade),
-        densidade_20_declarada: c.densidade_20,
-        fator_correcao_declarado: c.fator_correcao
+        n_compartimento: i + 1
       }
     })
 
@@ -363,13 +369,34 @@ async function salvar() {
           />
         </UFormField>
         <UFormField
-          label="Veículo"
+          label="Veículo / cavalo"
           required
         >
-          <USelect
+          <UInputMenu
             v-model="veiculoId"
             :items="veiculoItems"
-            placeholder="Selecione a placa"
+            value-key="value"
+            placeholder="Digite a placa"
+            class="w-full"
+          />
+        </UFormField>
+        <UFormField label="Reboque 1">
+          <UInputMenu
+            v-model="reboqueUmId"
+            :items="reboqueUmItems"
+            value-key="value"
+            clear
+            placeholder="Digite a placa"
+            class="w-full"
+          />
+        </UFormField>
+        <UFormField label="Reboque 2">
+          <UInputMenu
+            v-model="reboqueDoisId"
+            :items="reboqueDoisItems"
+            value-key="value"
+            clear
+            placeholder="Digite a placa"
             class="w-full"
           />
         </UFormField>
@@ -420,7 +447,7 @@ async function salvar() {
 
     <CircuitoCompartimentosVeiculo
       v-model:compartimentos="compartimentos"
-      :placa="veiculo?.placa"
+      :placa="placasSelecionadas.join(' / ')"
     >
       <template #default="{ compartimento: c }">
         <div class="grid gap-3 md:grid-cols-2">
@@ -433,7 +460,6 @@ async function salvar() {
               v-model="c.produto_id"
               :items="produtoItems"
               class="w-full"
-              @update:model-value="recalcular20(c)"
             />
           </UFormField>
           <UFormField
@@ -444,42 +470,8 @@ async function salvar() {
               v-model="c.quantidade_amb"
               type="number"
               class="w-full"
-              @blur="recalcular20(c)"
             />
           </UFormField>
-          <UFormField label="Qtd a 20 °C (L)">
-            <UInput
-              v-model="c.quantidade_20"
-              type="number"
-              class="w-full"
-              :placeholder="c.calculando ? 'Calculando…' : 'Opcional'"
-            />
-          </UFormField>
-          <UFormField label="Temperatura (°C)">
-            <UInput
-              v-model="c.temperatura"
-              type="number"
-              step="0.1"
-              class="w-full"
-              @blur="recalcular20(c)"
-            />
-          </UFormField>
-          <UFormField label="Densidade observada">
-            <UInput
-              v-model="c.densidade"
-              type="number"
-              step="0.0001"
-              class="w-full"
-              @blur="recalcular20(c)"
-            />
-          </UFormField>
-          <p
-            v-if="c.densidade_20 != null || c.fator_correcao != null"
-            class="md:col-span-2 text-xs text-muted"
-          >
-            dens 20 °C {{ c.densidade_20 ?? '—' }}
-            · FCV {{ c.fator_correcao ?? '—' }}
-          </p>
         </div>
       </template>
     </CircuitoCompartimentosVeiculo>
@@ -523,8 +515,7 @@ async function salvar() {
         v-if="preenchidos.length"
         class="mt-3 text-xs text-muted"
       >
-        Totais dos compartimentos: {{ totalAmb.toLocaleString('pt-BR') }} L amb
-        · {{ total20.toLocaleString('pt-BR') }} L a 20 °C
+        Total dos compartimentos: {{ totalAmb.toLocaleString('pt-BR') }} L ambiente
       </p>
     </UCard>
 

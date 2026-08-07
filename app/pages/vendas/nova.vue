@@ -2,6 +2,7 @@
 import type { Database } from '~/types/database.types'
 import { FORMAS_PAGAMENTO } from '~/utils/circuito'
 import { m3ParaLitros } from '~/utils/frota'
+import { cadastroEhReboque } from '~/utils/frotaClassificacao'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -20,6 +21,8 @@ type Compartimento = {
 
 const salvando = ref(false)
 const veiculoId = ref<string | undefined>()
+const reboqueUmId = ref<string | undefined>()
+const reboqueDoisId = ref<string | undefined>()
 const form = reactive({
   terminal_id: (auth.usuario?.terminalId || undefined) as string | undefined,
   empresa_id: (auth.usuario?.empresaId || undefined) as string | undefined,
@@ -31,9 +34,18 @@ const compartimentos = ref<Compartimento[]>([])
 const { data: veiculos } = await useAsyncData('venda-veiculos', async () => {
   const { data, error } = await client
     .from('veiculos')
-    .select('id, placa, tanques')
+    .select('id, placa, tanques, tipo')
     .eq('status', 'ativo')
     .order('placa')
+  if (error) throw error
+  return data
+})
+
+const { data: conjuntos } = await useAsyncData('venda-conjuntos', async () => {
+  const { data, error } = await client
+    .from('conjuntos')
+    .select('cavalo_id, reboque_um_id, reboque_dois_id')
+    .order('updated_at', { ascending: false })
   if (error) throw error
   return data
 })
@@ -59,8 +71,28 @@ const { data: produtos } = await useAsyncData('venda-produtos', async () => {
   return data
 })
 
+const idsReboquesVinculados = computed(() => new Set(
+  (conjuntos.value ?? []).flatMap(conjunto => [
+    conjunto.reboque_um_id,
+    conjunto.reboque_dois_id
+  ]).filter((id): id is string => Boolean(id))
+))
+const ehReboque = (veiculo: NonNullable<typeof veiculos.value>[number]) =>
+  idsReboquesVinculados.value.has(veiculo.id) || cadastroEhReboque(veiculo)
 const veiculoItems = computed(() =>
-  (veiculos.value ?? []).map(v => ({ label: v.placa, value: v.id }))
+  (veiculos.value ?? [])
+    .filter(veiculo => !ehReboque(veiculo))
+    .map(v => ({ label: v.placa, value: v.id }))
+)
+const reboqueUmItems = computed(() =>
+  (veiculos.value ?? [])
+    .filter(v => ehReboque(v) && v.id !== reboqueDoisId.value)
+    .map(v => ({ label: v.placa, value: v.id }))
+)
+const reboqueDoisItems = computed(() =>
+  (veiculos.value ?? [])
+    .filter(v => ehReboque(v) && v.id !== reboqueUmId.value)
+    .map(v => ({ label: v.placa, value: v.id }))
 )
 const terminalItems = computed(() =>
   (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id }))
@@ -73,14 +105,36 @@ const produtoItems = computed(() =>
 )
 
 const veiculo = computed(() => veiculos.value?.find(v => v.id === veiculoId.value))
+const reboquesSelecionados = computed(() => [reboqueUmId.value, reboqueDoisId.value]
+  .filter((id): id is string => Boolean(id))
+  .map(id => veiculos.value?.find(item => item.id === id))
+  .filter((item): item is NonNullable<typeof item> => Boolean(item)))
+const placasSelecionadas = computed(() => [
+  ...(veiculo.value ? [veiculo.value.placa] : []),
+  ...reboquesSelecionados.value.map(item => item.placa)
+])
 
 watch(veiculoId, (id) => {
-  const v = veiculos.value?.find(x => x.id === id)
-  if (!v) {
+  const conjunto = conjuntos.value?.find(item => item.cavalo_id === id)
+  reboqueUmId.value = conjunto?.reboque_um_id || undefined
+  reboqueDoisId.value = conjunto?.reboque_dois_id || undefined
+})
+
+watch([veiculoId, reboqueUmId, reboqueDoisId], () => {
+  if (!veiculo.value || !reboquesSelecionados.value.length) {
     compartimentos.value = []
     return
   }
-  const litrosArr = m3ParaLitros(v.tanques || [])
+  const tanques = reboquesSelecionados.value.flatMap(reboque => reboque.tanques || [])
+  const litrosArr = m3ParaLitros(tanques)
+  if (!litrosArr.length) {
+    compartimentos.value = []
+    toast.add({
+      title: 'Os reboques selecionados não possuem tanques cadastrados. Revise em Frota.',
+      color: 'warning'
+    })
+    return
+  }
   compartimentos.value = litrosArr.map(capacidadeL => ({
     capacidadeL,
     produto_id: undefined,
@@ -103,6 +157,10 @@ async function salvar() {
   }
   if (!veiculo.value) {
     toast.add({ title: 'Selecione o veículo.', color: 'warning' })
+    return
+  }
+  if (!reboquesSelecionados.value.length) {
+    toast.add({ title: 'Selecione ao menos um reboque.', color: 'warning' })
     return
   }
   if (!preenchidos.value.length) {
@@ -133,7 +191,7 @@ async function salvar() {
 
     if (ordemError) throw ordemError
 
-    const placa = [veiculo.value.placa]
+    const placa = placasSelecionadas.value
     const agora = new Date().toISOString()
     const rows = preenchidos.value.map(({ c, i }) => ({
       ordem_id: ordem.id,
@@ -209,13 +267,34 @@ async function salvar() {
           />
         </UFormField>
         <UFormField
-          label="Veículo"
+          label="Veículo / cavalo"
           required
         >
-          <USelect
+          <UInputMenu
             v-model="veiculoId"
             :items="veiculoItems"
-            placeholder="Selecione a placa"
+            value-key="value"
+            placeholder="Digite a placa"
+            class="w-full"
+          />
+        </UFormField>
+        <UFormField label="Reboque 1">
+          <UInputMenu
+            v-model="reboqueUmId"
+            :items="reboqueUmItems"
+            value-key="value"
+            clear
+            placeholder="Digite a placa"
+            class="w-full"
+          />
+        </UFormField>
+        <UFormField label="Reboque 2">
+          <UInputMenu
+            v-model="reboqueDoisId"
+            :items="reboqueDoisItems"
+            value-key="value"
+            clear
+            placeholder="Digite a placa"
             class="w-full"
           />
         </UFormField>
@@ -248,7 +327,7 @@ async function salvar() {
 
     <CircuitoCompartimentosVeiculo
       v-model:compartimentos="compartimentos"
-      :placa="veiculo?.placa"
+      :placa="placasSelecionadas.join(' / ')"
     >
       <template #default="{ compartimento: c }">
         <div class="grid gap-3 md:grid-cols-3">

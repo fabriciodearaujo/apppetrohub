@@ -30,6 +30,9 @@ Infra antiga do Flutter **não** é reutilizada. Use um projeto Supabase novo.
    - [`supabase/migrations/019_cadastros_base.sql`](supabase/migrations/019_cadastros_base.sql)
    - [`supabase/migrations/020_escopo_sem_terminal.sql`](supabase/migrations/020_escopo_sem_terminal.sql)
    - [`supabase/migrations/021_movimentacoes_medicao_declarada.sql`](supabase/migrations/021_movimentacoes_medicao_declarada.sql)
+   - [`supabase/migrations/022_seed_frota_importada.sql`](supabase/migrations/022_seed_frota_importada.sql) — transportadoras, motoristas, veículos e conjuntos importados
+   - [`supabase/migrations/023_seta_certificado_descarga.sql`](supabase/migrations/023_seta_certificado_descarga.sql) — ajuste da seta na emissão do certificado de descarga
+   - [`supabase/migrations/024_certificado_por_compartimento.sql`](supabase/migrations/024_certificado_por_compartimento.sql) — emissão de certificado por compartimento
    - [`supabase/seed_tcv_tcd.sql`](supabase/seed_tcv_tcd.sql) — dados oficiais TCV/TCD (substitui qualquer seed amostral)
 
 ## Setup
@@ -57,6 +60,9 @@ Após as migrations e o usuário admin:
 - [`supabase/seed_admin_example.sql`](supabase/seed_admin_example.sql) — linha em `usuarios` com `nivel = 3`
 - [`supabase/seed_demo.sql`](supabase/seed_demo.sql) — terminais, empresas, tanques, frota, preço e estoque inicial
 - [`supabase/seed_estoques_exemplo.sql`](supabase/seed_estoques_exemplo.sql) — tanque mínimo
+
+Os critérios da importação de frota e os vínculos cavalo–reboque que precisam de
+confirmação manual estão em [`supabase/IMPORTACAO_FROTA.md`](supabase/IMPORTACAO_FROTA.md).
 
 ### Regenerar TCV/TCD a partir das planilhas
 

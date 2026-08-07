@@ -1200,6 +1200,10 @@ export interface Database {
           temperatura_ct: number | null
           densidade_20c: number | null
           fator_correcao: number | null
+          n_compartimento: number | null
+          capacidade_aferida: number | null
+          valor_seta: number | null
+          acao_seta: string | null
           origem_ambiente: number | null
           destino_ambiente: number | null
           origem_20c: number | null
@@ -1233,6 +1237,10 @@ export interface Database {
           temperatura_ct?: number | null
           densidade_20c?: number | null
           fator_correcao?: number | null
+          n_compartimento?: number | null
+          capacidade_aferida?: number | null
+          valor_seta?: number | null
+          acao_seta?: string | null
           origem_ambiente?: number | null
           destino_ambiente?: number | null
           origem_20c?: number | null
@@ -1266,6 +1274,10 @@ export interface Database {
           temperatura_ct?: number | null
           densidade_20c?: number | null
           fator_correcao?: number | null
+          n_compartimento?: number | null
+          capacidade_aferida?: number | null
+          valor_seta?: number | null
+          acao_seta?: string | null
           origem_ambiente?: number | null
           destino_ambiente?: number | null
           origem_20c?: number | null

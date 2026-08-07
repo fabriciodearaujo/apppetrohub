@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
 import { formatTanquesLitros, litrosParaM3, normalizarPlaca, parseTanquesLitros } from '~/utils/frota'
+import { cadastroEhReboque, tipoCadastro, tipoPropriedade } from '~/utils/frotaClassificacao'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -10,7 +11,7 @@ const confirmDialog = useConfirmDialog()
 
 type Veiculo = Database['public']['Tables']['veiculos']['Row']
 
-const tab = ref<'veiculos' | 'conjuntos'>('veiculos')
+const tab = ref<'veiculos' | 'reboques' | 'conjuntos'>('veiculos')
 const busca = ref('')
 const open = ref(false)
 const salvando = ref(false)
@@ -21,6 +22,7 @@ const form = reactive({
   renavam: '',
   tanquesLitros: '',
   transportadora_id: undefined as string | undefined,
+  categoria: 'veiculo' as 'veiculo' | 'reboque',
   tipo: 'proprio',
   status: 'ativo'
 })
@@ -67,21 +69,47 @@ function motoristaById(id: string | null | undefined) {
   return motoristas.value?.find(m => m.id === id)?.nome || '—'
 }
 
+const idsReboquesVinculados = computed(() => new Set(
+  (conjuntos.value ?? []).flatMap(conjunto => [
+    conjunto.reboque_um_id,
+    conjunto.reboque_dois_id
+  ]).filter((id): id is string => Boolean(id))
+))
+
+function ehReboque(veiculo: Veiculo) {
+  return idsReboquesVinculados.value.has(veiculo.id) || cadastroEhReboque(veiculo)
+}
+
+function descricaoReboque(id: string | null | undefined) {
+  if (!id) return '—'
+  const reboque = data.value?.find(v => v.id === id)
+  if (!reboque) return '—'
+  const capacidade = formatTanquesLitros(reboque.tanques)
+  return capacidade === '—' ? reboque.placa : `${reboque.placa} · ${capacidade} L`
+}
+
 const filtrados = computed(() => {
   const q = busca.value.trim().toLowerCase()
-  if (!q) return data.value ?? []
-  return (data.value ?? []).filter(v =>
-    v.placa.toLowerCase().includes(q)
-    || (v.renavam || '').includes(q)
-    || nomeTransportadora(v.transportadora_id).toLowerCase().includes(q)
-  )
+  return (data.value ?? [])
+    .filter(veiculo => tab.value === 'reboques' ? ehReboque(veiculo) : !ehReboque(veiculo))
+    .filter(v => !q
+      || v.placa.toLowerCase().includes(q)
+      || (v.renavam || '').includes(q)
+      || nomeTransportadora(v.transportadora_id).toLowerCase().includes(q))
 })
 
 const trItems = computed(() =>
   (transportadoras.value ?? []).map(t => ({ label: t.nome, value: t.id }))
 )
 const veiculoItems = computed(() =>
-  (data.value ?? []).map(v => ({ label: v.placa, value: v.id }))
+  (data.value ?? [])
+    .filter(veiculo => !ehReboque(veiculo))
+    .map(v => ({ label: v.placa, value: v.id }))
+)
+const reboqueItems = computed(() =>
+  (data.value ?? [])
+    .filter(ehReboque)
+    .map(v => ({ label: v.placa, value: v.id }))
 )
 const motoristaItems = computed(() =>
   (motoristas.value ?? []).map(m => ({ label: m.nome, value: m.id }))
@@ -94,6 +122,7 @@ function novo() {
     renavam: '',
     tanquesLitros: '',
     transportadora_id: undefined,
+    categoria: tab.value === 'reboques' ? 'reboque' : 'veiculo',
     tipo: 'proprio',
     status: 'ativo'
   })
@@ -107,7 +136,8 @@ function editar(v: Veiculo) {
     renavam: v.renavam || '',
     tanquesLitros: v.tanques?.length ? formatTanquesLitros(v.tanques).replace('—', '') : '',
     transportadora_id: v.transportadora_id || undefined,
-    tipo: v.tipo,
+    categoria: ehReboque(v) ? 'reboque' : 'veiculo',
+    tipo: tipoPropriedade(v.tipo),
     status: v.status
   })
   open.value = true
@@ -121,13 +151,18 @@ async function salvar() {
   }
   salvando.value = true
   try {
-    const litros = parseTanquesLitros(form.tanquesLitros)
+    const reboque = form.categoria === 'reboque'
+    const litros = reboque ? parseTanquesLitros(form.tanquesLitros) : []
+    if (reboque && !litros.length) {
+      toast.add({ title: 'Informe ao menos um compartimento do reboque.', color: 'warning' })
+      return
+    }
     const payload = {
       placa,
       renavam: form.renavam.trim() || null,
       tanques: litrosParaM3(litros),
       transportadora_id: form.transportadora_id || null,
-      tipo: form.tipo,
+      tipo: tipoCadastro(form.tipo, reboque),
       status: form.status
     }
     if (form.id) {
@@ -149,9 +184,9 @@ async function salvar() {
 
 async function remover(v: Veiculo) {
   const ok = await confirmDialog({
-    title: "Excluir",
+    title: 'Excluir',
     description: `Excluir veículo ${v.placa}?`,
-    confirmLabel: "Excluir"
+    confirmLabel: 'Excluir'
   })
   if (!ok) return
   const { error } = await client.from('veiculos').delete().eq('id', v.id)
@@ -207,9 +242,9 @@ async function salvarConjunto() {
 
 async function removerConjunto(id: string) {
   const ok = await confirmDialog({
-    title: "Excluir",
-    description: "Excluir este conjunto?",
-    confirmLabel: "Excluir"
+    title: 'Excluir',
+    description: 'Excluir este conjunto?',
+    confirmLabel: 'Excluir'
   })
   if (!ok) return
   const { error } = await client.from('conjuntos').delete().eq('id', id)
@@ -226,10 +261,10 @@ async function removerConjunto(id: string) {
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-semibold">
-          Veículos
+          Gestão de frota
         </h1>
         <p class="text-sm text-muted mt-1">
-          Cadastro de veículos e conjuntos. Capacidades na UI em litros.
+          Cadastro separado de veículos, reboques e conjuntos.
         </p>
       </div>
       <div class="flex gap-2">
@@ -247,6 +282,13 @@ async function removerConjunto(id: string) {
           @click="novo"
         >
           Novo veículo
+        </UButton>
+        <UButton
+          v-else-if="tab === 'reboques'"
+          icon="i-lucide-plus"
+          @click="novo"
+        >
+          Novo reboque
         </UButton>
         <UButton
           v-else
@@ -267,6 +309,13 @@ async function removerConjunto(id: string) {
         Veículos
       </UButton>
       <UButton
+        :variant="tab === 'reboques' ? 'solid' : 'soft'"
+        color="neutral"
+        @click="tab = 'reboques'"
+      >
+        Reboques
+      </UButton>
+      <UButton
         :variant="tab === 'conjuntos' ? 'solid' : 'soft'"
         color="neutral"
         @click="tab = 'conjuntos'"
@@ -275,7 +324,7 @@ async function removerConjunto(id: string) {
       </UButton>
     </div>
 
-    <template v-if="tab === 'veiculos'">
+    <template v-if="tab !== 'conjuntos'">
       <UInput
         v-model="busca"
         icon="i-lucide-search"
@@ -300,8 +349,11 @@ async function removerConjunto(id: string) {
                 <th class="py-2 pr-3 font-medium">
                   Placa
                 </th>
-                <th class="py-2 pr-3 font-medium">
-                  Tanques (L)
+                <th
+                  v-if="tab === 'reboques'"
+                  class="py-2 pr-3 font-medium"
+                >
+                  Compartimentos (L)
                 </th>
                 <th class="py-2 pr-3 font-medium">
                   Transportadora
@@ -324,14 +376,17 @@ async function removerConjunto(id: string) {
                 <td class="py-3 pr-3 font-medium font-mono">
                   {{ v.placa }}
                 </td>
-                <td class="py-3 pr-3 text-muted">
+                <td
+                  v-if="tab === 'reboques'"
+                  class="py-3 pr-3 text-muted"
+                >
                   {{ formatTanquesLitros(v.tanques) }}
                 </td>
                 <td class="py-3 pr-3">
                   {{ nomeTransportadora(v.transportadora_id) }}
                 </td>
                 <td class="py-3 pr-3 capitalize">
-                  {{ v.tipo }}
+                  {{ tipoPropriedade(v.tipo) }}
                 </td>
                 <td class="py-3 pr-3">
                   <UBadge
@@ -363,7 +418,7 @@ async function removerConjunto(id: string) {
             v-if="!filtrados.length"
             class="text-sm text-muted py-4"
           >
-            Nenhum veículo encontrado.
+            Nenhum {{ tab === 'reboques' ? 'reboque' : 'veículo' }} encontrado.
           </p>
         </div>
       </UCard>
@@ -412,10 +467,10 @@ async function removerConjunto(id: string) {
                   {{ placaById(c.cavalo_id) }}
                 </td>
                 <td class="py-3 pr-3 font-mono">
-                  {{ placaById(c.reboque_um_id) }}
+                  {{ descricaoReboque(c.reboque_um_id) }}
                 </td>
                 <td class="py-3 pr-3 font-mono">
-                  {{ placaById(c.reboque_dois_id) }}
+                  {{ descricaoReboque(c.reboque_dois_id) }}
                 </td>
                 <td class="py-3 text-right">
                   <UButton
@@ -441,7 +496,7 @@ async function removerConjunto(id: string) {
 
     <UModal
       v-model:open="open"
-      :title="form.id ? 'Editar veículo' : 'Novo veículo'"
+      :title="`${form.id ? 'Editar' : 'Novo'} ${form.categoria === 'reboque' ? 'reboque' : 'veículo'}`"
     >
       <template #body>
         <div class="flex flex-col gap-4">
@@ -464,7 +519,8 @@ async function removerConjunto(id: string) {
             </UFormField>
           </div>
           <UFormField
-            label="Tanques (litros)"
+            v-if="form.categoria === 'reboque'"
+            label="Compartimentos (litros)"
             hint="Separe por vírgula, ex: 10000, 10000, 5000"
           >
             <UInput
@@ -550,7 +606,7 @@ async function removerConjunto(id: string) {
           <UFormField label="Reboque 1">
             <USelect
               v-model="formConj.reboque_um_id"
-              :items="veiculoItems"
+              :items="reboqueItems"
               value-key="value"
               label-key="label"
               class="w-full"
@@ -559,7 +615,7 @@ async function removerConjunto(id: string) {
           <UFormField label="Reboque 2">
             <USelect
               v-model="formConj.reboque_dois_id"
-              :items="veiculoItems"
+              :items="reboqueItems"
               value-key="value"
               label-key="label"
               class="w-full"

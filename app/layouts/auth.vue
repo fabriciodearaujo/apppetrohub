@@ -1,23 +1,40 @@
 <template>
-  <div class="min-h-screen flex flex-col bg-zinc-100 dark:bg-zinc-900">
-    <div class="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_rgba(113,113,122,0.12),_transparent_55%)] dark:bg-[radial-gradient(ellipse_at_top,_rgba(161,161,170,0.08),_transparent_55%)]" />
-    <header class="relative z-10 px-6 py-5 flex items-center justify-between">
+  <div class="relative min-h-screen overflow-hidden bg-navy-950">
+    <img
+      src="/images/login-terminal.png"
+      alt=""
+      class="absolute inset-0 size-full object-cover"
+      loading="eager"
+      fetchpriority="high"
+    >
+    <div class="absolute inset-0 bg-navy-950/55" />
+    <div class="absolute inset-0 bg-gradient-to-b from-navy-950/45 via-transparent to-navy-950/80" />
+    <div class="absolute inset-0 bg-[radial-gradient(circle_at_center,_rgba(30,77,140,0.08),_rgba(7,18,34,0.35)_75%)]" />
+
+    <header class="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-5 py-5 sm:px-8">
       <NuxtLink
         to="/login"
-        class="inline-flex items-center gap-2 text-zinc-900 dark:text-zinc-100 font-semibold tracking-wide"
+        class="inline-flex items-center gap-3 text-white"
       >
-        <span class="size-8 rounded-lg bg-zinc-200 dark:bg-zinc-800 border border-zinc-300 dark:border-zinc-700 flex items-center justify-center">
+        <span class="flex size-10 items-center justify-center rounded-xl border border-white/20 bg-white/10 backdrop-blur-md">
           <UIcon
             name="i-lucide-fuel"
-            class="size-4 text-zinc-700 dark:text-zinc-300"
+            class="size-5"
           />
         </span>
-        Petrohub
+        <span class="text-lg font-semibold tracking-wide">Petrohub</span>
       </NuxtLink>
-      <UColorModeButton />
+      <div class="rounded-lg border border-white/15 bg-black/15 backdrop-blur-md">
+        <UColorModeButton class="text-white hover:bg-white/10" />
+      </div>
     </header>
-    <main class="relative z-10 flex-1 flex items-center justify-center px-4 pb-12">
+
+    <main class="relative z-10 flex min-h-screen items-center justify-center px-4 py-24 sm:px-8">
       <slot />
     </main>
+
+    <footer class="absolute inset-x-0 bottom-0 z-20 px-6 py-5 text-center text-xs text-white/65">
+      Ambiente seguro · Petrohub
+    </footer>
   </div>
 </template>

@@ -7,6 +7,7 @@ import { litros } from '~/utils/estoque'
 definePageMeta({ middleware: ['auth'] })
 
 const client = useSupabaseClient<Database>()
+const route = useRoute()
 const auth = useAuthStore()
 const toast = useToast()
 const confirmDialog = useConfirmDialog()
@@ -40,8 +41,34 @@ const form = reactive({
   origem_ambiente: '',
   origem_20c: '',
   destino_ambiente: '',
-  destino_20c: ''
+  destino_20c: '',
+  valor_seta: ''
 })
+
+type AcaoSeta = 'retirar' | 'completar' | 'na_seta'
+
+const volumeOrigemReferencia = computed(() => numOrNull(form.origem_ambiente))
+const valorSeta = computed(() => numOrNull(form.valor_seta))
+const acaoSeta = computed<AcaoSeta | null>(() => {
+  if (valorSeta.value == null) return null
+  if (valorSeta.value > 0) return 'retirar'
+  if (valorSeta.value < 0) return 'completar'
+  return 'na_seta'
+})
+const volumeAmbienteDescarga = computed(() => {
+  if (volumeOrigemReferencia.value == null || valorSeta.value == null) return null
+  return Number((volumeOrigemReferencia.value + valorSeta.value).toFixed(3))
+})
+
+function recalcularVolumeDescarga() {
+  if (form.tipo_analise !== 'destino') return
+  const volumeAmbiente = volumeAmbienteDescarga.value
+  form.destino_ambiente = volumeAmbiente == null ? '' : String(volumeAmbiente)
+  const fcv = numOrNull(form.fator_correcao)
+  form.destino_20c = volumeAmbiente != null && fcv != null
+    ? String(Math.round(volume20FromAmb(volumeAmbiente, fcv)))
+    : ''
+}
 
 const { data: terminais } = await useAsyncData('op-cert-term', async () => {
   const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
@@ -65,19 +92,23 @@ async function buscarFcv() {
     toast.add({ title: 'Informe temperatura (amostra ou CT) e densidade observada.', color: 'warning' })
     return
   }
+  const tempFcv = numOrNull(form.temperatura_ct) ?? temp
   buscandoFcv.value = true
   try {
     const prod = produtos.value?.find(x => x.id === form.produto_id)
     const r = isAlcoolProduto(prod)
-      ? await lookupAlcool(temp, dens)
-      : await lookupPetroleo(temp, dens)
-    form.densidade_20c = String(r.dens20)
+      ? await lookupAlcool(temp, dens, tempFcv)
+      : await lookupPetroleo(temp, dens, tempFcv)
+    const densidade20Exibicao = r.dens20 >= 10 ? r.dens20 / 1000 : r.dens20
+    form.densidade_20c = String(Number(densidade20Exibicao.toFixed(4)))
     form.fator_correcao = String(r.fcv)
-    const origAmb = numOrNull(form.origem_ambiente)
-    if (origAmb != null) form.origem_20c = String(volume20FromAmb(origAmb, r.fcv))
-    const destAmb = numOrNull(form.destino_ambiente)
-    if (destAmb != null) form.destino_20c = String(volume20FromAmb(destAmb, r.fcv))
-    toast.add({ title: `FCV ${r.fcv} · dens20 ${r.dens20} (${r.fonte})`, color: 'success' })
+    if (form.tipo_analise === 'destino') {
+      recalcularVolumeDescarga()
+    } else {
+      const origAmb = numOrNull(form.origem_ambiente)
+      if (origAmb != null) form.origem_20c = String(Math.round(volume20FromAmb(origAmb, r.fcv)))
+    }
+    toast.add({ title: `FCV ${r.fcv} · dens20 ${form.densidade_20c} (${r.fonte})`, color: 'success' })
   } catch (e) {
     toast.add({ title: e instanceof Error ? e.message : 'Erro no lookup', color: 'error' })
   } finally {
@@ -85,19 +116,15 @@ async function buscarFcv() {
   }
 }
 
-const { data: movsPendentes } = await useAsyncData(
+const { data: movsPendentes, refresh: refreshMovs } = await useAsyncData(
   'op-cert-movs',
   async () => {
-    const ini = `${dataFiltro.value}T00:00:00`
-    const fim = `${dataFiltro.value}T23:59:59.999`
     let q = client
       .from('movimentacoes')
-      .select('id, placa, cliente, qtd_faturada, saida_amb, entrada_amb, tipo_op, produto_id, ordem_id, status_circuito_orig, nota_fiscal')
-      .gte('data_mov', ini)
-      .lte('data_mov', fim)
-      .in('status_circuito_orig', ['1', '2', '3', '4'])
+      .select('id, placa, cliente, qtd_faturada, saida_amb, entrada_amb, tipo_op, tipo_mov, tipo_mov_orig, tipo_mov_dest, produto_id, ordem_id, terminal_orig_id, terminal_dest_id, status_circuito_orig, status_circuito_dest, nota_fiscal, n_compartimento, motorista_id, transportadora_id')
+      .or('status_circuito_orig.in.(1,2,3,4),status_circuito_dest.in.(1,2,3,4)')
       .order('data_mov', { ascending: false })
-      .limit(80)
+      .limit(200)
 
     if (terminalId.value) {
       q = q.or(`terminal_orig_id.eq.${terminalId.value},terminal_dest_id.eq.${terminalId.value}`)
@@ -107,7 +134,7 @@ const { data: movsPendentes } = await useAsyncData(
     if (error) throw error
     return data
   },
-  { watch: [dataFiltro, terminalId] }
+  { watch: [terminalId] }
 )
 
 const { data, pending, refresh } = await useAsyncData(
@@ -134,41 +161,160 @@ const { data, pending, refresh } = await useAsyncData(
 
 const terminalItems = computed(() => (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id })))
 const produtoItems = computed(() => (produtos.value ?? []).filter(p => p.ativo).map(p => ({ label: p.nome_dois || p.nome, value: p.id })))
+function movimentoDestino(m: NonNullable<typeof movsPendentes.value>[number]) {
+  return m.tipo_mov === 'entrada'
+    || (m.tipo_mov_dest === 'entrada' && m.tipo_mov_orig !== 'saida')
+}
+function movimentoPendente(m: NonNullable<typeof movsPendentes.value>[number]) {
+  const status = movimentoDestino(m) ? m.status_circuito_dest : m.status_circuito_orig
+  return ['1', '2', '3', '4'].includes(String(status))
+}
+const movsDisponiveis = computed(() => (movsPendentes.value ?? []).filter(movimentoPendente))
+function movimentosMesmoProduto(m: NonNullable<typeof movsPendentes.value>[number]) {
+  return movsDisponiveis.value.filter(item =>
+    item.ordem_id === m.ordem_id
+    && item.produto_id === m.produto_id
+  )
+}
 const movItems = computed(() =>
-  (movsPendentes.value ?? []).map((m) => {
+  [...new Map(movsDisponiveis.value.map((movimento) => {
+    const chave = `${movimento.ordem_id || movimento.id}:${movimento.produto_id || movimento.id}`
+    return [chave, movimento] as const
+  })).values()].map((m) => {
+    const movimentos = movimentosMesmoProduto(m)
     const placa = (m.placa || []).join('/') || 's/ placa'
-    const vol = m.qtd_faturada ?? m.saida_amb ?? m.entrada_amb ?? 0
+    const vol = movimentos.reduce((total, movimento) => total + Number(
+      movimento.qtd_faturada ?? movimento.saida_amb ?? movimento.entrada_amb ?? 0
+    ), 0)
+    const compartimentos = movimentos
+      .map(movimento => movimento.n_compartimento)
+      .filter(numero => numero != null)
+      .join(' e ')
     return {
-      label: `${placa} · ${m.tipo_op} · ${litros(Number(vol))} L`,
+      label: `Comp. ${compartimentos || '—'} · ${placa} · ${m.tipo_op} · ${litros(vol)} L`,
       value: m.id
     }
   })
 )
 
-watch(() => form.movimentacao_id, (id) => {
-  const m = movsPendentes.value?.find(x => x.id === id)
-  if (!m) return
+watch(() => form.movimentacao_id, async (id) => {
+  const m = movsDisponiveis.value.find(x => x.id === id)
+  if (!m) {
+    form.origem_ambiente = ''
+    form.valor_seta = ''
+    form.placa_cavalo = ''
+    form.carreta1 = ''
+    form.carreta2 = ''
+    form.transportadora = ''
+    form.motorista = ''
+    return
+  }
+  const destino = movimentoDestino(m)
+  form.tipo_analise = destino ? 'destino' : 'origem'
+  form.terminal_id = (destino ? m.terminal_dest_id : m.terminal_orig_id)
+    || auth.usuario?.terminalId
+    || terminalId.value
+    || undefined
+  form.valor_seta = ''
   form.produto_id = m.produto_id || undefined
   const p = produtos.value?.find(x => x.id === m.produto_id)
   form.produto_nome = p?.nome_dois || p?.nome || ''
   form.placa_cavalo = m.placa?.[0] || ''
   form.carreta1 = m.placa?.[1] || ''
   form.carreta2 = m.placa?.[2] || ''
-  form.notas_fiscais = m.nota_fiscal || ''
-  const vol = m.qtd_faturada ?? m.saida_amb ?? m.entrada_amb
+  form.transportadora = ''
+  form.motorista = ''
+  const movimentos = movimentosMesmoProduto(m)
+  form.notas_fiscais = [...new Set(movimentos.map(item => item.nota_fiscal).filter(Boolean))].join(' / ')
+  const vol = movimentos.reduce((total, movimento) => total + Number(
+    movimento.qtd_faturada ?? movimento.saida_amb ?? movimento.entrada_amb ?? 0
+  ), 0)
+  form.origem_ambiente = String(vol)
   if (form.tipo_analise === 'origem') {
-    form.origem_ambiente = vol != null ? String(vol) : ''
-    form.origem_20c = vol != null ? String(vol) : ''
+    form.origem_20c = ''
   } else {
-    form.destino_ambiente = vol != null ? String(vol) : ''
-    form.destino_20c = vol != null ? String(vol) : ''
+    recalcularVolumeDescarga()
   }
+
+  const placaCavalo = m.placa?.[0]
+  const { data: cavalo } = placaCavalo
+    ? await client
+        .from('veiculos')
+        .select('id, transportadora_id')
+        .eq('placa', placaCavalo)
+        .maybeSingle()
+    : { data: null }
+  const { data: conjunto } = cavalo?.id
+    ? await client
+        .from('conjuntos')
+        .select('motorista_id')
+        .eq('cavalo_id', cavalo.id)
+        .order('updated_at', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+    : { data: null }
+  const motoristaId = m.motorista_id || conjunto?.motorista_id
+  const transportadoraId = m.transportadora_id || cavalo?.transportadora_id
+  const [motoristaResult, transportadoraResult] = await Promise.all([
+    motoristaId
+      ? client.from('motoristas').select('nome, nome_dois').eq('id', motoristaId).maybeSingle()
+      : Promise.resolve({ data: null }),
+    transportadoraId
+      ? client.from('transportadoras').select('nome, nome_dois').eq('id', transportadoraId).maybeSingle()
+      : Promise.resolve({ data: null })
+  ])
+  if (form.movimentacao_id !== id) return
+  form.motorista = motoristaResult.data?.nome_dois || motoristaResult.data?.nome || ''
+  form.transportadora = transportadoraResult.data?.nome_dois || transportadoraResult.data?.nome || ''
 })
+
+watch(
+  () => [form.tipo_analise, form.origem_ambiente, form.valor_seta, form.fator_correcao],
+  recalcularVolumeDescarga
+)
 
 watch(() => form.produto_id, (id) => {
   const p = produtos.value?.find(x => x.id === id)
   if (p) form.produto_nome = p.nome_dois || p.nome
 })
+
+const movimentacaoSelecionada = computed(() =>
+  movsDisponiveis.value.find(item => item.id === form.movimentacao_id)
+)
+const movimentacoesSelecionadas = computed(() => movimentacaoSelecionada.value
+  ? movimentosMesmoProduto(movimentacaoSelecionada.value)
+  : [])
+const labelOrigemCompartimento = computed(() =>
+  `${movimentacoesSelecionadas.value.length > 1 ? 'Origem dos compartimentos' : 'Origem do compartimento'} ${movimentacoesSelecionadas.value
+    .map(item => item.n_compartimento)
+    .filter(numero => numero != null)
+    .join(' e ')} (L)`
+)
+
+const prePreenchimentoAplicado = ref(false)
+watch(
+  movsPendentes,
+  (movimentacoes) => {
+    if (prePreenchimentoAplicado.value || !movimentacoes?.length) return
+    const movimentacaoQuery = Array.isArray(route.query.movimentacao)
+      ? route.query.movimentacao[0]
+      : route.query.movimentacao
+    const ordemQuery = Array.isArray(route.query.ordem)
+      ? route.query.ordem[0]
+      : route.query.ordem
+    if (!movimentacaoQuery && !ordemQuery) return
+
+    const disponiveis = movimentacoes.filter(movimentoPendente)
+    const movimentacao = disponiveis.find(item => item.id === movimentacaoQuery)
+      ?? disponiveis.find(item => item.ordem_id === ordemQuery)
+    if (!movimentacao) return
+
+    prePreenchimentoAplicado.value = true
+    form.movimentacao_id = movimentosMesmoProduto(movimentacao)[0]?.id || movimentacao.id
+    open.value = true
+  },
+  { immediate: true }
+)
 
 function novo() {
   Object.assign(form, {
@@ -191,7 +337,8 @@ function novo() {
     origem_ambiente: '',
     origem_20c: '',
     destino_ambiente: '',
-    destino_20c: ''
+    destino_20c: '',
+    valor_seta: ''
   })
   open.value = true
 }
@@ -201,9 +348,45 @@ async function emitir() {
     toast.add({ title: 'Informe terminal e produto.', color: 'warning' })
     return
   }
+  if (form.tipo_analise === 'destino') {
+    if (volumeOrigemReferencia.value == null || volumeOrigemReferencia.value <= 0) {
+      toast.add({ title: 'A movimentação não possui quantidade de origem para este compartimento.', color: 'warning' })
+      return
+    }
+    if (valorSeta.value == null) {
+      toast.add({ title: 'Informe o valor da seta. Use 0 quando estiver exatamente na seta.', color: 'warning' })
+      return
+    }
+    if (volumeAmbienteDescarga.value == null || volumeAmbienteDescarga.value <= 0) {
+      toast.add({ title: 'O volume ambiente calculado deve ser maior que zero.', color: 'warning' })
+      return
+    }
+    if ((numOrNull(form.fator_correcao) ?? 0) <= 0 || numOrNull(form.destino_20c) == null) {
+      toast.add({ title: 'Busque ou informe um FCV válido para calcular o volume a 20 °C.', color: 'warning' })
+      return
+    }
+  }
   salvando.value = true
   try {
-    const mov = movsPendentes.value?.find(m => m.id === form.movimentacao_id)
+    const mov = movsDisponiveis.value.find(m => m.id === form.movimentacao_id)
+    const movimentos = mov ? movimentosMesmoProduto(mov) : []
+    if (mov) {
+      let existenteQuery = client
+        .from('ordens_analises')
+        .select('id')
+        .eq('ordem_id', mov.ordem_id || '')
+        .neq('status', 'cancelada')
+        .limit(1)
+      existenteQuery = mov.produto_id
+        ? existenteQuery.eq('produto_id', mov.produto_id)
+        : existenteQuery.in('movimentacao_id', movimentos.map(item => item.id))
+      const { data: certificadosExistentes, error: existenteError } = await existenteQuery
+      if (existenteError) throw existenteError
+      if (certificadosExistentes?.length) {
+        toast.add({ title: 'Este produto já possui certificado emitido nesta ordem.', color: 'warning' })
+        return
+      }
+    }
     const agora = new Date()
     const { data: row, error } = await client
       .from('ordens_analises')
@@ -211,8 +394,9 @@ async function emitir() {
         tipo_analise: form.tipo_analise,
         status: 'concluida',
         terminal_id: form.terminal_id,
-        movimentacao_id: form.movimentacao_id || null,
+        movimentacao_id: mov?.id || null,
         ordem_id: mov?.ordem_id || null,
+        n_compartimento: movimentos.length === 1 ? (mov?.n_compartimento ?? null) : null,
         usuario_id: auth.usuario?.id || null,
         produto_id: form.produto_id,
         produto_nome: form.produto_nome || null,
@@ -231,6 +415,9 @@ async function emitir() {
         origem_20c: numOrNull(form.origem_20c),
         destino_ambiente: numOrNull(form.destino_ambiente),
         destino_20c: numOrNull(form.destino_20c),
+        capacidade_aferida: null,
+        valor_seta: form.tipo_analise === 'destino' ? valorSeta.value : null,
+        acao_seta: form.tipo_analise === 'destino' ? acaoSeta.value : null,
         analise_concluida: true,
         data_analise: agora.toISOString().slice(0, 10),
         hora_analise: agora.toTimeString().slice(0, 8),
@@ -241,36 +428,60 @@ async function emitir() {
 
     if (error) throw error
 
-    if (form.movimentacao_id) {
-      const patch: Database['public']['Tables']['movimentacoes']['Update'] = {
-        data_carga: agora.toISOString()
+    if (movimentos.length) {
+      const origens = movimentos.map(movimento => Number(
+        movimento.qtd_faturada ?? movimento.saida_amb ?? movimento.entrada_amb ?? 0
+      ))
+      const totalOrigem = origens.reduce((total, volume) => total + volume, 0)
+      const totalAmbiente = numOrNull(
+        form.tipo_analise === 'destino' ? form.destino_ambiente : form.origem_ambiente
+      ) ?? totalOrigem
+      const totalVinte = numOrNull(
+        form.tipo_analise === 'destino' ? form.destino_20c : form.origem_20c
+      ) ?? 0
+      let ambienteDistribuido = 0
+      let vinteDistribuido = 0
+
+      for (const [indice, movimento] of movimentos.entries()) {
+        const origem = origens[indice] ?? 0
+        const ultimo = indice === movimentos.length - 1
+        const proporcao = totalOrigem > 0 ? origem / totalOrigem : 0
+        const ambiente = form.tipo_analise === 'origem'
+          ? origem
+          : ultimo
+            ? Number((totalAmbiente - ambienteDistribuido).toFixed(3))
+            : Number((totalAmbiente * proporcao).toFixed(3))
+        const vinte = ultimo
+          ? totalVinte - vinteDistribuido
+          : Math.round(totalVinte * proporcao)
+        ambienteDistribuido += ambiente
+        vinteDistribuido += vinte
+
+        const patch: Database['public']['Tables']['movimentacoes']['Update'] = form.tipo_analise === 'origem'
+          ? {
+              status_circuito_orig: '5',
+              saida_amb: ambiente,
+              saida_vinte: vinte,
+              qtd_faturada: origem,
+              data_carga: agora.toISOString()
+            }
+          : {
+              status_circuito_dest: '5',
+              entrada_amb: ambiente,
+              entrada_vinte: vinte,
+              data_descarga: agora.toISOString()
+            }
+        const { error: movError } = await client
+          .from('movimentacoes')
+          .update(patch)
+          .eq('id', movimento.id)
+        if (movError) throw movError
       }
-      if (form.tipo_analise === 'origem') {
-        patch.status_circuito_orig = '5'
-        const amb = numOrNull(form.origem_ambiente)
-        const v20 = numOrNull(form.origem_20c)
-        if (amb != null) {
-          patch.saida_amb = amb
-          patch.qtd_faturada = amb
-        }
-        if (v20 != null) patch.saida_vinte = v20
-      } else {
-        patch.status_circuito_dest = '5'
-        const amb = numOrNull(form.destino_ambiente)
-        const v20 = numOrNull(form.destino_20c)
-        if (amb != null) patch.entrada_amb = amb
-        if (v20 != null) patch.entrada_vinte = v20
-      }
-      const { error: movError } = await client
-        .from('movimentacoes')
-        .update(patch)
-        .eq('id', form.movimentacao_id)
-      if (movError) throw movError
     }
 
     toast.add({ title: `Certificado #${row.numero_controle ?? ''} emitido`, color: 'success' })
     open.value = false
-    await refresh()
+    await Promise.all([refresh(), refreshMovs()])
   } catch (e) {
     toast.add({ title: e instanceof Error ? e.message : 'Erro ao emitir', color: 'error' })
   } finally {
@@ -280,9 +491,9 @@ async function emitir() {
 
 async function remover(a: Analise) {
   const ok = await confirmDialog({
-    title: "Excluir",
+    title: 'Excluir',
     description: `Excluir certificado #${a.numero_controle}?`,
-    confirmLabel: "Excluir"
+    confirmLabel: 'Excluir'
   })
   if (!ok) return
   const { error } = await client.from('ordens_analises').delete().eq('id', a.id)
@@ -336,6 +547,7 @@ async function remover(a: Analise) {
           <USelect
             v-model="terminalId"
             :items="terminalItems"
+            value-key="value"
             placeholder="Todos"
             class="w-full"
           />
@@ -370,6 +582,9 @@ async function remover(a: Analise) {
                 Tipo
               </th>
               <th class="py-2 pr-3 font-medium">
+                Comp.
+              </th>
+              <th class="py-2 pr-3 font-medium">
                 Placa
               </th>
               <th class="py-2 pr-3 font-medium">
@@ -380,6 +595,9 @@ async function remover(a: Analise) {
               </th>
               <th class="py-2 pr-3 font-medium text-right">
                 Vol. amb.
+              </th>
+              <th class="py-2 pr-3 font-medium">
+                Seta
               </th>
               <th class="py-2 font-medium" />
             </tr>
@@ -401,6 +619,9 @@ async function remover(a: Analise) {
                   {{ a.tipo_analise }}
                 </UBadge>
               </td>
+              <td class="py-2.5 pr-3 tabular-nums">
+                {{ a.n_compartimento ?? '—' }}
+              </td>
               <td class="py-2.5 pr-3">
                 {{ [a.placa_cavalo, a.carreta1, a.carreta2].filter(Boolean).join(' / ') || '—' }}
               </td>
@@ -412,6 +633,24 @@ async function remover(a: Analise) {
               </td>
               <td class="py-2.5 pr-3 text-right tabular-nums">
                 {{ litros(a.tipo_analise === 'destino' ? (a.destino_ambiente ?? 0) : (a.origem_ambiente ?? 0)) }}
+              </td>
+              <td class="py-2.5 pr-3">
+                <div
+                  v-if="a.tipo_analise === 'destino' && a.valor_seta != null"
+                  class="flex items-center gap-2"
+                >
+                  <span class="tabular-nums">
+                    {{ a.valor_seta > 0 ? '+' : '' }}{{ litros(a.valor_seta) }} L
+                  </span>
+                  <UBadge
+                    size="xs"
+                    variant="subtle"
+                    :color="a.acao_seta === 'retirar' ? 'warning' : a.acao_seta === 'completar' ? 'info' : 'success'"
+                  >
+                    {{ a.acao_seta === 'retirar' ? 'Retirar' : a.acao_seta === 'completar' ? 'Completar' : 'Na seta' }}
+                  </UBadge>
+                </div>
+                <span v-else>—</span>
               </td>
               <td class="py-2.5 text-right">
                 <UButton
@@ -454,6 +693,7 @@ async function remover(a: Analise) {
               <USelect
                 v-model="form.terminal_id"
                 :items="terminalItems"
+                value-key="value"
                 class="w-full"
               />
             </UFormField>
@@ -461,10 +701,11 @@ async function remover(a: Analise) {
               label="Movimentação"
               class="sm:col-span-2"
             >
-              <USelect
+              <UInputMenu
                 v-model="form.movimentacao_id"
                 :items="movItems"
-                placeholder="Opcional — do dia"
+                value-key="value"
+                placeholder="Selecione uma ordem em operação"
                 class="w-full"
               />
             </UFormField>
@@ -475,6 +716,7 @@ async function remover(a: Analise) {
               <USelect
                 v-model="form.produto_id"
                 :items="produtoItems"
+                value-key="value"
                 class="w-full"
               />
             </UFormField>
@@ -563,6 +805,37 @@ async function remover(a: Analise) {
             </UFormField>
           </div>
 
+          <div
+            v-if="form.tipo_analise === 'destino'"
+            class="grid gap-3 rounded-lg border border-default bg-elevated/40 p-3 sm:grid-cols-2"
+          >
+            <UFormField
+              :label="labelOrigemCompartimento"
+              required
+            >
+              <UInput
+                v-model="form.origem_ambiente"
+                type="number"
+                min="0"
+                step="0.001"
+                readonly
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField
+              label="Seta (L)"
+              required
+            >
+              <UInput
+                v-model="form.valor_seta"
+                type="number"
+                step="0.001"
+                placeholder="0"
+                class="w-full"
+              />
+            </UFormField>
+          </div>
+
           <h3 class="text-sm font-semibold">
             Volumes
           </h3>
@@ -588,6 +861,7 @@ async function remover(a: Analise) {
                 <UInput
                   v-model="form.destino_ambiente"
                   type="number"
+                  readonly
                   class="w-full"
                 />
               </UFormField>
@@ -595,6 +869,7 @@ async function remover(a: Analise) {
                 <UInput
                   v-model="form.destino_20c"
                   type="number"
+                  readonly
                   class="w-full"
                 />
               </UFormField>

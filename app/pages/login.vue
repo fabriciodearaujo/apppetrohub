@@ -41,14 +41,23 @@ async function onSubmit() {
 </script>
 
 <template>
-  <UCard class="w-full max-w-md backdrop-blur-xl bg-zinc-50/95 dark:bg-zinc-800/90 shadow-2xl">
+  <UCard class="w-full max-w-md border border-white/25 bg-white/90 shadow-2xl shadow-black/35 backdrop-blur-2xl dark:border-white/10 dark:bg-zinc-950/90">
     <template #header>
-      <div class="flex flex-col gap-1">
-        <h1 class="text-xl font-semibold">
-          Entre com suas credenciais
+      <div class="flex flex-col gap-2 py-2">
+        <div class="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <UIcon
+            name="i-lucide-shield-check"
+            class="size-5"
+          />
+        </div>
+        <p class="mt-2 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+          Portal operacional
+        </p>
+        <h1 class="text-2xl font-semibold tracking-tight">
+          Bem-vindo de volta
         </h1>
         <p class="text-sm text-muted">
-          Acesse o Petrohub com seu e-mail corporativo.
+          Entre com seu e-mail corporativo para acessar o Petrohub.
         </p>
       </div>
     </template>
@@ -117,6 +126,7 @@ async function onSubmit() {
         type="submit"
         size="lg"
         block
+        icon="i-lucide-log-in"
         :loading="loading"
       >
         Entrar

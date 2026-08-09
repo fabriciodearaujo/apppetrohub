@@ -2,7 +2,7 @@
 @import "@nuxt/ui";
 
 @theme static {
-  --font-sans: 'Public Sans', sans-serif;
+  --font-sans: 'Public Sans', 'Segoe UI', ui-sans-serif, system-ui, sans-serif;
 
   /* Accent — azul escuro */
   --color-navy-50: #eef4fb;
@@ -31,4 +31,71 @@
   --ui-bg-muted: var(--color-zinc-800);
   --ui-bg-elevated: var(--color-zinc-800);
   --ui-border: var(--color-zinc-700);
+}
+
+@layer base {
+  html {
+    background: var(--ui-bg);
+    scroll-behavior: smooth;
+  }
+
+  body {
+    min-width: 320px;
+    background: var(--ui-bg);
+    color: var(--ui-text);
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--ui-primary) 24%, transparent);
+  }
+}
+
+@layer components {
+  .app-content h1 {
+    letter-spacing: -0.025em;
+    color: var(--ui-text-highlighted);
+  }
+
+  .app-content table {
+    border-collapse: separate;
+    border-spacing: 0;
+  }
+
+  .app-content thead th {
+    background: color-mix(in srgb, var(--ui-bg-muted) 68%, transparent);
+    color: var(--ui-text-muted);
+    font-size: 0.72rem;
+    font-weight: 650;
+    letter-spacing: 0.045em;
+    text-transform: uppercase;
+  }
+
+  .app-content tbody tr {
+    transition: background-color 160ms ease;
+  }
+
+  .app-content tbody tr:hover {
+    background: color-mix(in srgb, var(--ui-primary) 4%, transparent);
+  }
+
+  .app-content tbody tr:last-child td {
+    border-bottom-color: transparent;
+  }
+}
+
+.petro-scrollbar {
+  scrollbar-color: rgb(255 255 255 / 0.16) transparent;
+  scrollbar-width: thin;
+}
+
+.petro-scrollbar::-webkit-scrollbar {
+  width: 5px;
+}
+
+.petro-scrollbar::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.16);
 }

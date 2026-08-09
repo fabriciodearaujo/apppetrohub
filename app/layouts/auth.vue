@@ -7,9 +7,9 @@
       loading="eager"
       fetchpriority="high"
     >
-    <div class="absolute inset-0 bg-navy-950/55" />
-    <div class="absolute inset-0 bg-gradient-to-b from-navy-950/45 via-transparent to-navy-950/80" />
-    <div class="absolute inset-0 bg-[radial-gradient(circle_at_center,_rgba(30,77,140,0.08),_rgba(7,18,34,0.35)_75%)]" />
+    <div class="absolute inset-0 bg-navy-950/20" />
+    <div class="absolute inset-0 bg-gradient-to-b from-navy-950/20 via-transparent to-navy-950/55" />
+    <div class="absolute inset-0 bg-[radial-gradient(circle_at_center,_rgba(30,77,140,0.02),_rgba(7,18,34,0.14)_80%)]" />
 
     <header class="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-5 py-5 sm:px-8">
       <NuxtLink

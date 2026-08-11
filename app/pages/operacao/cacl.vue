@@ -111,7 +111,7 @@ const { data: tanques } = await useAsyncData('op-cacl-tanques', async () => {
   const { data, error } = await client
     .from('tanques')
     .select('id, referencia, produto_id, terminal_id, status')
-    .neq('status', 'Inativo')
+    .eq('status', 'Em operação')
     .order('referencia')
   if (error) throw error
   return data
@@ -161,7 +161,7 @@ const statusItems = [
 
 watch(() => form.tanque_id, (id) => {
   const t = tanques.value?.find(x => x.id === id)
-  if (t?.produto_id && !form.produto_id) form.produto_id = t.produto_id
+  if (t?.produto_id) form.produto_id = t.produto_id
 })
 
 const derivados = computed(() => {
@@ -214,6 +214,10 @@ function novo() {
 
 function editar(c: Cacl) {
   if (c.status === 'cancelado') return
+  if (c.status === 'emitido') {
+    toast.add({ title: 'CACL emitido não pode ser alterado. Cancele-o para refazer a apuração.', color: 'warning' })
+    return
+  }
   editId.value = c.id
   const s = (v: number | null) => (v == null ? '' : String(v))
   Object.assign(form, {
@@ -288,8 +292,8 @@ function payload(statusOverride?: string) {
     entrada_saida_ambiente: amb,
     entrada_saida_20: v20,
     diferenca_faturado: dif,
-    sobra_perda: v20,
-    estoque_final_calculado: numOrNull(form.volume_20_final),
+    sobra_perda: null,
+    estoque_final_calculado: null,
     observacoes: form.observacoes.trim() || null
   }
 }
@@ -299,14 +303,22 @@ async function salvar(emitir = false) {
     toast.add({ title: 'Informe terminal, tanque e produto.', color: 'warning' })
     return
   }
-  if (emitir && numOrNull(form.volume_ambiente_final) == null) {
-    toast.add({ title: 'Para emitir, informe a medição final.', color: 'warning' })
-    return
+  if (emitir) {
+    const volumes = [
+      numOrNull(form.volume_ambiente_inicial),
+      numOrNull(form.volume_20_inicial),
+      numOrNull(form.volume_ambiente_final),
+      numOrNull(form.volume_20_final)
+    ]
+    if (volumes.some(volume => volume == null)) {
+      toast.add({ title: 'Para emitir, informe os volumes inicial e final, ambiente e a 20 °C.', color: 'warning' })
+      return
+    }
   }
 
   salvando.value = true
   try {
-    const body = payload(emitir ? 'emitido' : (editId.value ? form.status : 'pendente'))
+    const body = payload(emitir ? 'pendente' : (editId.value ? form.status : 'pendente'))
     let caclId = editId.value
 
     if (editId.value) {
@@ -318,30 +330,18 @@ async function salvar(emitir = false) {
       caclId = created.id
     }
 
-    if (emitir && caclId && form.tanque_id) {
-      await client.from('movimentacoes_tanque').delete().eq('cacl_id', caclId)
-      const v20 = derivados.value.v20 ?? 0
-      const amb = derivados.value.amb ?? 0
-      const tipoMov = v20 >= 0 ? 'sobra' : 'perda'
-      const { error: movError } = await client.from('movimentacoes_tanque').insert({
-        tanque_id: form.tanque_id,
-        produto_id: form.produto_id || null,
-        empresa_id: form.empresa_id || null,
-        terminal_id: form.terminal_id || null,
-        cacl_id: caclId,
-        data_mov: new Date(`${form.data}T12:00:00`).toISOString(),
-        tipo_mov: tipoMov,
-        descricao: `CACL ${tipoMov}`,
-        entrada_amb: amb > 0 ? amb : 0,
-        entrada_vinte: v20 > 0 ? v20 : 0,
-        saida_amb: amb < 0 ? Math.abs(amb) : 0,
-        saida_vinte: v20 < 0 ? Math.abs(v20) : 0,
-        estoque_final_calculado: numOrNull(form.volume_20_final)
+    let mensagem = emitir ? 'CACL emitido' : 'CACL salvo'
+    if (emitir && caclId) {
+      const { data: conciliacao, error: conciliacaoError } = await client.rpc('emitir_cacl_reconciliado', {
+        p_cacl_id: caclId
       })
-      if (movError) throw movError
+      if (conciliacaoError) throw conciliacaoError
+
+      const ajuste = conciliacao?.[0]?.ajuste_vinte ?? 0
+      mensagem = `CACL emitido · ajuste ${litros(ajuste)} L a 20 °C`
     }
 
-    toast.add({ title: emitir ? 'CACL emitido' : 'CACL salvo', color: 'success' })
+    toast.add({ title: mensagem, color: 'success' })
     open.value = false
     await refresh()
   } catch (e) {
@@ -359,12 +359,11 @@ async function cancelar(c: Cacl) {
     color: 'warning'
   })
   if (!ok) return
-  const { error } = await client.from('cacl').update({ status: 'cancelado' }).eq('id', c.id)
+  const { error } = await client.rpc('cancelar_cacl_reconciliado', { p_cacl_id: c.id })
   if (error) {
     toast.add({ title: error.message, color: 'error' })
     return
   }
-  await client.from('movimentacoes_tanque').delete().eq('cacl_id', c.id)
   await refresh()
 }
 
@@ -620,16 +619,14 @@ function nomeTanque(id: string | null) {
                 />
               </UFormField>
               <UFormField label="Vol. ambiente (L)">
-                <UInput
+                <LitrosInput
                   v-model="form.volume_ambiente_inicial"
-                  type="number"
                   class="w-full"
                 />
               </UFormField>
               <UFormField label="Vol. 20°C (L)">
-                <UInput
+                <LitrosInput
                   v-model="form.volume_20_inicial"
-                  type="number"
                   class="w-full"
                 />
               </UFormField>
@@ -703,16 +700,14 @@ function nomeTanque(id: string | null) {
                 />
               </UFormField>
               <UFormField label="Vol. ambiente (L)">
-                <UInput
+                <LitrosInput
                   v-model="form.volume_ambiente_final"
-                  type="number"
                   class="w-full"
                 />
               </UFormField>
               <UFormField label="Vol. 20°C (L)">
-                <UInput
+                <LitrosInput
                   v-model="form.volume_20_final"
-                  type="number"
                   class="w-full"
                 />
               </UFormField>
@@ -764,9 +759,8 @@ function nomeTanque(id: string | null) {
                 </div>
               </UFormField>
               <UFormField label="Faturado (L)">
-                <UInput
+                <LitrosInput
                   v-model="form.faturado_final"
-                  type="number"
                   class="w-full"
                 />
               </UFormField>

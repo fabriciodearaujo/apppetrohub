@@ -24,7 +24,7 @@ const reboqueDoisId = ref<string | undefined>()
 const compartimentos = ref<Compartimento[]>([])
 
 const form = reactive({
-  sentido: 'saida' as 'entrada' | 'saida',
+  sentido: 'entrada' as 'entrada' | 'saida',
   tipo_op: 'compra',
   terminal_id: (auth.usuario?.terminalId || undefined) as string | undefined,
   empresa_id: (auth.usuario?.empresaId || undefined) as string | undefined,
@@ -41,7 +41,6 @@ const form = reactive({
 const tipoOpItems = [
   { label: 'Compra', value: 'compra' },
   { label: 'Venda', value: 'venda' },
-  { label: 'Transferência', value: 'transf' },
   { label: 'Outro', value: 'outro' }
 ]
 
@@ -49,6 +48,13 @@ const sentidoItems = [
   { label: 'Entrada', value: 'entrada' },
   { label: 'Saída', value: 'saida' }
 ]
+
+const sentidoComercialBloqueado = computed(() => ['compra', 'venda'].includes(form.tipo_op))
+
+watch(() => form.tipo_op, (tipo) => {
+  if (tipo === 'compra') form.sentido = 'entrada'
+  if (tipo === 'venda') form.sentido = 'saida'
+}, { immediate: true })
 
 const { data: veiculos } = await useAsyncData('circ-ordem-veic', async () => {
   const { data, error } = await client
@@ -190,6 +196,14 @@ const totalAmb = computed(() =>
 )
 
 async function salvar() {
+  if (form.tipo_op === 'compra' && form.sentido !== 'entrada') {
+    toast.add({ title: 'Compra deve ser uma entrada no terminal.', color: 'warning' })
+    return
+  }
+  if (form.tipo_op === 'venda' && form.sentido !== 'saida') {
+    toast.add({ title: 'Venda deve ser uma saída do terminal.', color: 'warning' })
+    return
+  }
   if (!form.terminal_id) {
     toast.add({ title: 'Selecione o terminal.', color: 'warning' })
     return
@@ -345,6 +359,7 @@ async function salvar() {
           <USelect
             v-model="form.sentido"
             :items="sentidoItems"
+            :disabled="sentidoComercialBloqueado"
             class="w-full"
           />
         </UFormField>
@@ -466,9 +481,8 @@ async function salvar() {
             label="Qtd ambiente (L)"
             required
           >
-            <UInput
+            <LitrosInput
               v-model="c.quantidade_amb"
-              type="number"
               class="w-full"
             />
           </UFormField>

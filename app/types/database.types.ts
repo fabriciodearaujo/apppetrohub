@@ -1,10 +1,10 @@
-export type Json =
-  | string
-  | number
-  | boolean
-  | null
-  | { [key: string]: Json | undefined }
-  | Json[]
+export type Json
+  = | string
+    | number
+    | boolean
+    | null
+    | { [key: string]: Json | undefined }
+    | Json[]
 
 export interface Database {
   public: {
@@ -631,25 +631,47 @@ export interface Database {
         Row: {
           id: string
           data_hora_medicao: string
-          temp_amostra: number | null
-          densid_obs: number | null
-          temp_ct: number | null
+          temp_amostra: number
+          densid_obs: number
+          temp_ct: number
           placa: string | null
-          produto_id: string | null
-          terminal_id: string | null
+          produto_id: string
+          terminal_id: string
           usuario_id: string | null
+          escopo: string
+          etapa: string
+          ordem_id: string | null
+          movimentacao_id: string | null
+          status: string
+          validade_ate: string
+          densidade_20c: number
+          fator_correcao: number
+          cancelada_em: string | null
+          cancelada_por: string | null
+          motivo_cancelamento: string | null
           created_at: string
         }
         Insert: {
           id?: string
           data_hora_medicao?: string
-          temp_amostra?: number | null
-          densid_obs?: number | null
-          temp_ct?: number | null
+          temp_amostra: number
+          densid_obs: number
+          temp_ct: number
           placa?: string | null
-          produto_id?: string | null
-          terminal_id?: string | null
+          produto_id: string
+          terminal_id: string
           usuario_id?: string | null
+          escopo?: string
+          etapa?: string
+          ordem_id?: string | null
+          movimentacao_id?: string | null
+          status?: string
+          validade_ate: string
+          densidade_20c: number
+          fator_correcao: number
+          cancelada_em?: string | null
+          cancelada_por?: string | null
+          motivo_cancelamento?: string | null
           created_at?: string
         }
         Update: {
@@ -662,6 +684,17 @@ export interface Database {
           produto_id?: string | null
           terminal_id?: string | null
           usuario_id?: string | null
+          escopo?: string
+          etapa?: string
+          ordem_id?: string | null
+          movimentacao_id?: string | null
+          status?: string
+          validade_ate?: string
+          densidade_20c?: number
+          fator_correcao?: number
+          cancelada_em?: string | null
+          cancelada_por?: string | null
+          motivo_cancelamento?: string | null
           created_at?: string
         }
         Relationships: []
@@ -992,6 +1025,7 @@ export interface Database {
           cacl_id: string | null
           bombeio_id: string | null
           estoque_final_calculado: number | null
+          analise_id: string | null
         }
         Insert: {
           id?: string
@@ -1012,6 +1046,7 @@ export interface Database {
           cacl_id?: string | null
           bombeio_id?: string | null
           estoque_final_calculado?: number | null
+          analise_id?: string | null
         }
         Update: {
           id?: string
@@ -1032,6 +1067,7 @@ export interface Database {
           cacl_id?: string | null
           bombeio_id?: string | null
           estoque_final_calculado?: number | null
+          analise_id?: string | null
         }
         Relationships: []
       }
@@ -1212,6 +1248,11 @@ export interface Database {
           data_analise: string | null
           hora_analise: string | null
           tipo_operacao: string | null
+          tanque_id: string | null
+          cancelada_em: string | null
+          cancelada_por: string | null
+          motivo_cancelamento: string | null
+          medicao_laboratorio_id: string | null
           created_at: string
         }
         Insert: {
@@ -1249,6 +1290,11 @@ export interface Database {
           data_analise?: string | null
           hora_analise?: string | null
           tipo_operacao?: string | null
+          tanque_id?: string | null
+          cancelada_em?: string | null
+          cancelada_por?: string | null
+          motivo_cancelamento?: string | null
+          medicao_laboratorio_id?: string | null
           created_at?: string
         }
         Update: {
@@ -1286,6 +1332,11 @@ export interface Database {
           data_analise?: string | null
           hora_analise?: string | null
           tipo_operacao?: string | null
+          tanque_id?: string | null
+          cancelada_em?: string | null
+          cancelada_por?: string | null
+          motivo_cancelamento?: string | null
+          medicao_laboratorio_id?: string | null
           created_at?: string
         }
         Relationships: []
@@ -1763,6 +1814,44 @@ export interface Database {
       lookup_tcv_petroleo: {
         Args: { p_temp: number, p_dens20: number }
         Returns: { fcv: number, fonte: string }[]
+      }
+      emitir_cacl_reconciliado: {
+        Args: { p_cacl_id: string }
+        Returns: {
+          ajuste_ambiente: number
+          ajuste_vinte: number
+          estoque_esperado_ambiente: number
+          estoque_esperado_vinte: number
+        }[]
+      }
+      cancelar_cacl_reconciliado: {
+        Args: { p_cacl_id: string }
+        Returns: undefined
+      }
+      cancelar_certificado: {
+        Args: { p_analise_id: string, p_motivo: string }
+        Returns: undefined
+      }
+      buscar_medicao_laboratorio: {
+        Args: {
+          p_ordem_id: string
+          p_movimentacao_id: string
+          p_tipo_analise: string
+          p_momento?: string
+        }
+        Returns: Database['public']['Tables']['temp_e_dens']['Row'][]
+      }
+      cancelar_medicao_laboratorio: {
+        Args: { p_medicao_id: string, p_motivo: string }
+        Returns: undefined
+      }
+      sincronizar_movimentacoes_bombeio: {
+        Args: { p_bombeio_id: string, p_cotas: Json, p_volume_total: number | null }
+        Returns: undefined
+      }
+      atualizar_status_ordem_circuito: {
+        Args: { p_ordem_id: string, p_novo_status: string }
+        Returns: string
       }
     }
     Enums: Record<string, never>

@@ -301,16 +301,14 @@ function ocupacao(t: Tanque) {
           </UFormField>
           <div class="grid grid-cols-2 gap-4">
             <UFormField label="Capacidade (L)">
-              <UInput
+              <LitrosInput
                 v-model="form.capacidade"
-                type="number"
                 class="w-full"
               />
             </UFormField>
             <UFormField label="Lastro (L)">
-              <UInput
+              <LitrosInput
                 v-model="form.lastro"
-                type="number"
                 class="w-full"
               />
             </UFormField>

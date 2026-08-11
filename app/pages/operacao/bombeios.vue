@@ -3,6 +3,7 @@ import type { Database } from '~/types/database.types'
 import { isAlcoolProduto, volume20FromAmb } from '~/utils/conversao'
 import { labelStatusBombeio, numOrNull } from '~/utils/operacao'
 import { litros } from '~/utils/estoque'
+import { mensagemDeErro } from '~/utils/erroApi'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -322,7 +323,7 @@ async function salvar() {
 
     const qtdFat = (numOrNull(form.qtd_total_faturada)
       ?? Object.values(faturados).reduce((s, n) => s + n, 0))
-      || null
+    || null
     const total = numOrNull(form.total_bombeio)
       ?? (totalCotas.value || null)
       ?? (delta20.value != null ? Math.abs(delta20.value) : null)
@@ -372,52 +373,26 @@ async function salvar() {
       })
       .eq('id', bombeioId!)
 
-    if (form.rateio && form.tanque_id && bombeioId) {
-      await client.from('movimentacoes_tanque').delete().eq('bombeio_id', bombeioId)
-      const rows = form.cotas
-        .map((c) => {
-          const vol = numOrNull(c.volume)
-          if (!vol || vol <= 0) return null
-          return {
-            tanque_id: form.tanque_id!,
-            produto_id: form.produto_id || null,
-            empresa_id: c.empresa_id || form.empresa_id || null,
-            terminal_id: form.terminal_id,
-            bombeio_id: bombeioId!,
-            data_mov: new Date(`${form.data}T12:00:00`).toISOString(),
-            tipo_mov: 'bombeio',
-            descricao: 'Cota Bombeio',
-            entrada_amb: vol,
-            entrada_vinte: 0
-          }
-        })
-        .filter(Boolean)
-
-      if (rows.length) {
-        const { error: movError } = await client.from('movimentacoes_tanque').insert(rows as never)
-        if (movError) throw movError
-      } else if (total && total > 0) {
-        const { error: movError } = await client.from('movimentacoes_tanque').insert({
-          tanque_id: form.tanque_id,
-          produto_id: form.produto_id || null,
-          empresa_id: form.empresa_id || null,
-          terminal_id: form.terminal_id,
-          bombeio_id: bombeioId,
-          data_mov: new Date(`${form.data}T12:00:00`).toISOString(),
-          tipo_mov: 'bombeio',
-          descricao: 'Rateio bombeio',
-          entrada_amb: total,
-          entrada_vinte: total
-        })
-        if (movError) throw movError
-      }
+    if (bombeioId) {
+      const cotasEstoque = form.cotas
+        .map(cota => ({
+          empresa_id: cota.empresa_id || null,
+          volume: numOrNull(cota.volume)
+        }))
+        .filter(cota => cota.volume != null && cota.volume > 0)
+      const { error: movError } = await client.rpc('sincronizar_movimentacoes_bombeio', {
+        p_bombeio_id: bombeioId,
+        p_cotas: cotasEstoque,
+        p_volume_total: total
+      })
+      if (movError) throw movError
     }
 
     toast.add({ title: 'Bombeio salvo', color: 'success' })
     open.value = false
     await refresh()
   } catch (e) {
-    toast.add({ title: e instanceof Error ? e.message : 'Erro ao salvar', color: 'error' })
+    toast.add({ title: mensagemDeErro(e, 'Erro ao salvar'), color: 'error' })
   } finally {
     salvando.value = false
   }
@@ -635,16 +610,14 @@ function nomeTanque(id: string | null) {
               />
             </UFormField>
             <UFormField label="Vol. amb. (L)">
-              <UInput
+              <LitrosInput
                 v-model="form.ini_vol_amb"
-                type="number"
                 class="w-full"
               />
             </UFormField>
             <UFormField label="Vol. 20°C (L)">
-              <UInput
+              <LitrosInput
                 v-model="form.ini_vol_20"
-                type="number"
                 class="w-full"
               />
             </UFormField>
@@ -702,16 +675,14 @@ function nomeTanque(id: string | null) {
               />
             </UFormField>
             <UFormField label="Vol. amb. (L)">
-              <UInput
+              <LitrosInput
                 v-model="form.fim_vol_amb"
-                type="number"
                 class="w-full"
               />
             </UFormField>
             <UFormField label="Vol. 20°C (L)">
-              <UInput
+              <LitrosInput
                 v-model="form.fim_vol_20"
-                type="number"
                 class="w-full"
               />
             </UFormField>
@@ -766,16 +737,14 @@ function nomeTanque(id: string | null) {
 
           <div class="grid gap-3 sm:grid-cols-2">
             <UFormField label="Total bombeio (L)">
-              <UInput
+              <LitrosInput
                 v-model="form.total_bombeio"
-                type="number"
                 class="w-full"
               />
             </UFormField>
             <UFormField label="Qtd faturada (L)">
-              <UInput
+              <LitrosInput
                 v-model="form.qtd_total_faturada"
-                type="number"
                 class="w-full"
               />
             </UFormField>
@@ -810,15 +779,13 @@ function nomeTanque(id: string | null) {
                     if (e) c.nome = e.nome_dois || e.nome
                   }"
                 />
-                <UInput
+                <LitrosInput
                   v-model="c.volume"
-                  type="number"
                   placeholder="Solicitado (L)"
                   class="w-full"
                 />
-                <UInput
+                <LitrosInput
                   v-model="c.faturado"
-                  type="number"
                   placeholder="Faturado (L)"
                   class="w-full"
                 />

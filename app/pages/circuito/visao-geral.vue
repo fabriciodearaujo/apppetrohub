@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
-import { STATUS_CIRCUITO, labelStatusCircuito } from '~/utils/circuito'
+import {
+  STATUS_CIRCUITO,
+  labelStatusCircuito,
+  ordemEhEntrada,
+  statusOrdemCircuito
+} from '~/utils/circuito'
 import { litros } from '~/utils/estoque'
 
 definePageMeta({ middleware: ['auth'] })
@@ -17,8 +22,13 @@ type MovJoin = {
   saida_amb: number | null
   entrada_amb: number | null
   tipo_op: string
+  produto_id: string | null
+  tipo_mov: string | null
+  tipo_mov_orig: string | null
+  tipo_mov_dest: string | null
   status_circuito_orig: string | null
-  produtos: { nome: string; nome_dois: string | null } | null
+  status_circuito_dest: string | null
+  produtos: { nome: string, nome_dois: string | null } | null
 }
 
 type OrdemRow = {
@@ -34,6 +44,13 @@ type OrdemRow = {
   terminal_id_dest: string | null
   empresa_id: string | null
   movimentacoes: MovJoin[] | null
+  ordens_analises: Array<{
+    movimentacao_id: string | null
+    produto_id: string | null
+    tipo_analise: string
+    status: string
+    tanque_id: string | null
+  }> | null
 }
 
 const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
@@ -56,12 +73,13 @@ const { data, pending, refresh } = await useAsyncData(
         id, n_controle, tipo, data_ordem, status_term_orig, status_term_dest,
         posicao_fila, terminal_id, terminal_id_orig, terminal_id_dest, empresa_id,
         movimentacoes (
-          id, placa, cliente, qtd_faturada, saida_amb, entrada_amb, tipo_op,
-          status_circuito_orig, produtos ( nome, nome_dois )
-        )
+          id, placa, cliente, qtd_faturada, saida_amb, entrada_amb, tipo_op, produto_id,
+          tipo_mov, tipo_mov_orig, tipo_mov_dest, status_circuito_orig, status_circuito_dest,
+          produtos ( nome, nome_dois )
+        ),
+        ordens_analises ( movimentacao_id, produto_id, tipo_analise, status, tanque_id )
       `)
       .eq('data_ordem', dataFiltro.value)
-      .neq('status_term_orig', '4')
       .order('posicao_fila', { ascending: true, nullsFirst: false })
       .order('created_at', { ascending: true })
 
@@ -73,37 +91,7 @@ const { data, pending, refresh } = await useAsyncData(
 
     const { data, error } = await q
     if (error) throw error
-
-    // também incluir liberados do dia (coluna 4)
-    let qLib = client
-      .from('ordens')
-      .select(`
-        id, n_controle, tipo, data_ordem, status_term_orig, status_term_dest,
-        posicao_fila, terminal_id, terminal_id_orig, terminal_id_dest, empresa_id,
-        movimentacoes (
-          id, placa, cliente, qtd_faturada, saida_amb, entrada_amb, tipo_op,
-          status_circuito_orig, produtos ( nome, nome_dois )
-        )
-      `)
-      .eq('data_ordem', dataFiltro.value)
-      .eq('status_term_orig', '4')
-      .order('created_at', { ascending: false })
-      .limit(40)
-
-    if (terminalId.value) {
-      qLib = qLib.or(
-        `terminal_id.eq.${terminalId.value},terminal_id_orig.eq.${terminalId.value},terminal_id_dest.eq.${terminalId.value}`
-      )
-    }
-
-    const lib = await qLib
-    if (lib.error) throw lib.error
-
-    const map = new Map<string, OrdemRow>()
-    for (const o of [...(data || []), ...(lib.data || [])]) {
-      map.set(o.id, o as unknown as OrdemRow)
-    }
-    return [...map.values()]
+    return (data || []) as unknown as OrdemRow[]
   },
   { watch: [terminalId, dataFiltro] }
 )
@@ -145,33 +133,44 @@ const filtradas = computed(() => {
 const colunas = computed(() =>
   STATUS_CIRCUITO.map(s => ({
     ...s,
-    ordens: filtradas.value.filter(o => String(o.status_term_orig) === s.value)
+    ordens: filtradas.value.filter(o => String(statusOrdemCircuito(o) || '1') === s.value)
   }))
 )
 
 async function avancar(o: OrdemRow) {
-  const atual = Number(o.status_term_orig || '1')
+  const atual = Number(statusOrdemCircuito(o) || '1')
   if (atual >= 4) return
   const proximo = String(atual + 1)
+  if (proximo === '4' && (o.tipo === 'venda' || o.tipo === 'compra')) {
+    const entrada = ordemEhEntrada(o)
+    const movimentos = (o.movimentacoes ?? []).filter(movimento => entrada
+      ? (movimento.tipo_mov === 'entrada' || movimento.tipo_mov_dest === 'entrada')
+      : (movimento.tipo_mov === 'saida' || movimento.tipo_mov_orig === 'saida')
+    )
+    const analises = (o.ordens_analises ?? []).filter(analise =>
+      analise.tipo_analise === (entrada ? 'destino' : 'origem')
+      && analise.status !== 'cancelada'
+      && analise.tanque_id
+    )
+    const pendentes = movimentos.filter(movimento => !analises.some(analise =>
+      analise.movimentacao_id === movimento.id
+      || (movimento.produto_id != null && analise.produto_id === movimento.produto_id)
+    ))
+    if (pendentes.length) {
+      toast.add({
+        title: `Emita o certificado e registre o tanque de ${entrada ? 'destino' : 'origem'} antes de liberar a ${entrada ? 'compra' : 'venda'}.`,
+        color: 'warning'
+      })
+      return
+    }
+  }
   avancando.value = o.id
   try {
-    const patch: Database['public']['Tables']['ordens']['Update'] = {
-      status_term_orig: proximo
-    }
-    if (proximo === '2') {
-      patch.posicao_fila = new Date().toISOString()
-    } else if (proximo === '3' || proximo === '4') {
-      patch.posicao_fila = null
-    }
-
-    const { error } = await client.from('ordens').update(patch).eq('id', o.id)
+    const { error } = await client.rpc('atualizar_status_ordem_circuito', {
+      p_ordem_id: o.id,
+      p_novo_status: proximo
+    })
     if (error) throw error
-
-    const { error: movError } = await client
-      .from('movimentacoes')
-      .update({ status_circuito_orig: proximo })
-      .eq('ordem_id', o.id)
-    if (movError) throw movError
 
     toast.add({
       title: `#${o.n_controle ?? ''} → ${labelStatusCircuito(proximo)}`,
@@ -186,18 +185,15 @@ async function avancar(o: OrdemRow) {
 }
 
 async function voltarFila(o: OrdemRow) {
-  if (o.status_term_orig !== '2' && o.status_term_orig !== '3') return
+  const status = statusOrdemCircuito(o)
+  if (status !== '2' && status !== '3') return
   avancando.value = o.id
   try {
-    const { error } = await client
-      .from('ordens')
-      .update({ status_term_orig: '1', posicao_fila: null })
-      .eq('id', o.id)
+    const { error } = await client.rpc('atualizar_status_ordem_circuito', {
+      p_ordem_id: o.id,
+      p_novo_status: '1'
+    })
     if (error) throw error
-    await client
-      .from('movimentacoes')
-      .update({ status_circuito_orig: '1' })
-      .eq('ordem_id', o.id)
     await refresh()
   } catch (e) {
     toast.add({ title: e instanceof Error ? e.message : 'Erro', color: 'error' })
@@ -334,15 +330,15 @@ async function voltarFila(o: OrdemRow) {
               Detalhe
             </UButton>
             <UButton
-              v-if="Number(o.status_term_orig) < 4"
+              v-if="Number(statusOrdemCircuito(o) || '1') < 4"
               size="xs"
               :loading="avancando === o.id"
               @click="avancar(o)"
             >
-              {{ Number(o.status_term_orig) === 3 ? 'Liberar' : 'Avançar' }}
+              {{ Number(statusOrdemCircuito(o) || '1') === 3 ? 'Liberar' : 'Avançar' }}
             </UButton>
             <UButton
-              v-if="o.status_term_orig === '2' || o.status_term_orig === '3'"
+              v-if="statusOrdemCircuito(o) === '2' || statusOrdemCircuito(o) === '3'"
               size="xs"
               variant="ghost"
               color="neutral"

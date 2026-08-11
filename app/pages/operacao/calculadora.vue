@@ -136,9 +136,8 @@ async function buscarTabela() {
           />
         </UFormField>
         <UFormField label="Capacidade (L)">
-          <UInput
+          <LitrosInput
             v-model="form.capacidade"
-            type="number"
             class="w-full"
           />
         </UFormField>
@@ -147,9 +146,8 @@ async function buscarTabela() {
         label="Ou volume de tabela (L)"
         class="mt-3"
       >
-        <UInput
+        <LitrosInput
           v-model="form.volume_tabela"
-          type="number"
           class="w-full"
         />
       </UFormField>

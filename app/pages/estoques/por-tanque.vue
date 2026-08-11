@@ -1,27 +1,32 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
-import { hojeISO, litros } from '~/utils/estoque'
+import { hojeISO } from '~/utils/estoque'
+import { mensagemDeErro } from '~/utils/erroApi'
 
 definePageMeta({ middleware: ['auth'] })
 
+type Unidade = 'm3' | 'litros'
+type Tanque = Database['public']['Tables']['tanques']['Row']
+type MovimentoTanque = Database['public']['Tables']['movimentacoes_tanque']['Row']
+type SaldoTanque = { inicial: number, final: number }
+
 const route = useRoute()
+const router = useRouter()
 const client = useSupabaseClient<Database>()
-const auth = useAuthStore()
 const toast = useToast()
 const confirmDialog = useConfirmDialog()
-
-const { data: tanques } = await useAsyncData('pt-tanques', async () => {
-  const { data, error } = await client.from('tanques').select('id, referencia, produto_id, terminal_id').order('referencia')
-  if (error) throw error
-  return data
-})
 
 const tanqueId = ref<string | undefined>(
   typeof route.query.tanque === 'string' ? route.query.tanque : undefined
 )
 const dataRef = ref(hojeISO())
+const unidade = ref<Unidade>('m3')
+const motionKey = ref(0)
 const open = ref(false)
 const salvando = ref(false)
+const tabRail = ref<HTMLElement | null>(null)
+const movimentosSection = ref<HTMLElement | null>(null)
+
 const form = reactive({
   descricao: '',
   tipo_mov: 'entrada',
@@ -29,27 +34,69 @@ const form = reactive({
   data_mov: new Date().toISOString().slice(0, 16)
 })
 
-const tanqueItems = computed(() =>
-  (tanques.value ?? []).map(t => ({ label: t.referencia, value: t.id }))
-)
+const { data: produtos } = await useAsyncData('pt-produtos', async () => {
+  const { data, error } = await client
+    .from('produtos')
+    .select('id, nome, nome_dois')
+    .order('nome')
+  if (error) throw error
+  return data
+})
 
-const tanque = computed(() => tanques.value?.find(t => t.id === tanqueId.value))
-
-const { data: saldoInicial, refresh: refreshSaldo } = await useAsyncData(
-  'pt-saldo',
+const { data: tanques, pending: pendingTanques, refresh: refreshTanques } = await useAsyncData(
+  'pt-tanques',
   async () => {
-    if (!tanqueId.value) return 0
-    const { data, error } = await client.rpc('fn_estoque_inicial_tanque', {
-      p_tanque_id: tanqueId.value,
-      p_data: dataRef.value
-    })
+    const { data, error } = await client
+      .from('tanques')
+      .select('*')
+      .order('referencia')
     if (error) throw error
-    return Number(data || 0)
-  },
-  { watch: [tanqueId, dataRef] }
+    return data as Tanque[]
+  }
 )
 
-const { data: movimentos, pending, refresh } = await useAsyncData(
+const { data: saldos, pending: pendingSaldos, refresh: refreshSaldos } = await useAsyncData(
+  'pt-saldos-geral',
+  async () => {
+    const lista = tanques.value ?? []
+    if (!lista.length) return {} as Record<string, SaldoTanque>
+
+    const iniciais = await Promise.all(lista.map(async (tanque) => {
+      const { data, error } = await client.rpc('fn_estoque_inicial_tanque', {
+        p_tanque_id: tanque.id,
+        p_data: dataRef.value
+      })
+      if (error) throw error
+      return [tanque.id, Number(data || 0)] as const
+    }))
+
+    const ids = lista.map(tanque => tanque.id)
+    const { data: movimentosDia, error } = await client
+      .from('movimentacoes_tanque')
+      .select('tanque_id, entrada_vinte, saida_vinte')
+      .in('tanque_id', ids)
+      .gte('data_mov', `${dataRef.value}T00:00:00`)
+      .lte('data_mov', `${dataRef.value}T23:59:59`)
+    if (error) throw error
+
+    const deltas = new Map<string, number>()
+    for (const movimento of movimentosDia ?? []) {
+      const atual = deltas.get(movimento.tanque_id) ?? 0
+      deltas.set(
+        movimento.tanque_id,
+        atual + Number(movimento.entrada_vinte) - Number(movimento.saida_vinte)
+      )
+    }
+
+    return Object.fromEntries(iniciais.map(([id, inicial]) => [
+      id,
+      { inicial, final: inicial + (deltas.get(id) ?? 0) }
+    ])) as Record<string, SaldoTanque>
+  },
+  { watch: [dataRef, tanques] }
+)
+
+const { data: movimentos, pending: pendingMovimentos, refresh: refreshMovimentos } = await useAsyncData(
   'pt-movs',
   async () => {
     if (!tanqueId.value) return []
@@ -66,33 +113,138 @@ const { data: movimentos, pending, refresh } = await useAsyncData(
   { watch: [tanqueId, dataRef] }
 )
 
-const saldoFinal = computed(() => {
-  const delta = (movimentos.value || []).reduce(
-    (s, m) => s + Number(m.entrada_vinte) - Number(m.saida_vinte),
-    0
-  )
-  return Number(saldoInicial.value || 0) + delta
+const tanque = computed(() => tanques.value?.find(item => item.id === tanqueId.value))
+const saldoSelecionado = computed(() => tanqueId.value ? saldoDoTanque(tanqueId.value) : null)
+const carregandoGeral = computed(() => pendingTanques.value || pendingSaldos.value)
+
+const totais = computed(() => (tanques.value ?? []).reduce((acc, item) => {
+  const saldo = saldoDoTanque(item.id).final
+  acc.estoque += saldo
+  acc.capacidade += Number(item.capacidade) || 0
+  acc.disponivel += Math.max(saldo - Number(item.lastro || 0), 0)
+  return acc
+}, { estoque: 0, capacidade: 0, disponivel: 0 }))
+
+watch(() => route.query.tanque, (value) => {
+  tanqueId.value = typeof value === 'string' ? value : undefined
 })
+
+watch(tanques, (lista) => {
+  if (tanqueId.value && lista?.length && !lista.some(item => item.id === tanqueId.value)) {
+    selecionarTanque()
+  }
+}, { immediate: true })
+
+watch(saldos, () => {
+  motionKey.value += 1
+})
+
+function nomeProduto(produtoId: string | null) {
+  if (!produtoId) return 'Produto não informado'
+  const produto = produtos.value?.find(item => item.id === produtoId)
+  return produto?.nome_dois || produto?.nome || 'Produto não informado'
+}
+
+function saldoDoTanque(id: string): SaldoTanque {
+  return saldos.value?.[id] ?? { inicial: 0, final: 0 }
+}
+
+function percentualOcupado(item: Tanque) {
+  const capacidade = Number(item.capacidade) || 0
+  if (!capacidade) return 0
+  return Math.min(Math.max((saldoDoTanque(item.id).final / capacidade) * 100, 0), 100)
+}
+
+function estoqueDisponivel(item: Tanque) {
+  return Math.max(saldoDoTanque(item.id).final - Number(item.lastro || 0), 0)
+}
+
+function espacoLivre(item: Tanque) {
+  return Math.max(Number(item.capacidade || 0) - Math.max(saldoDoTanque(item.id).final, 0), 0)
+}
+
+function formatarVolume(valor: number | null | undefined, comUnidade = true) {
+  const numero = Number(valor || 0)
+  if (unidade.value === 'm3') {
+    const formatado = new Intl.NumberFormat('pt-BR', {
+      minimumFractionDigits: 1,
+      maximumFractionDigits: 1
+    }).format(numero / 1000)
+    return comUnidade ? `${formatado} m³` : formatado
+  }
+
+  const formatado = new Intl.NumberFormat('pt-BR', {
+    maximumFractionDigits: 0
+  }).format(numero)
+  return comUnidade ? `${formatado} L` : formatado
+}
+
+function selecionarTanque(id?: string) {
+  tanqueId.value = id
+  const query = { ...route.query }
+  if (id) query.tanque = id
+  else delete query.tanque
+  void router.replace({ query })
+}
+
+function rolarTanques(direcao: -1 | 1) {
+  tabRail.value?.scrollBy({ left: direcao * 420, behavior: 'smooth' })
+}
+
+function verMovimentacoes() {
+  movimentosSection.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+}
+
+function alertaDoTanque(item: Tanque) {
+  const saldo = saldoDoTanque(item.id).final
+  const capacidade = Number(item.capacidade) || 0
+  const lastro = Number(item.lastro) || 0
+  if (saldo < 0) return { texto: 'Saldo negativo', color: 'error' as const }
+  if (capacidade > 0 && saldo > capacidade) return { texto: 'Acima da capacidade', color: 'error' as const }
+  if (lastro > 0 && saldo < lastro) return { texto: 'Abaixo do lastro', color: 'warning' as const }
+  return null
+}
+
+function origemMovimentacao(movimento: MovimentoTanque) {
+  if (movimento.analise_id) return 'Certificado'
+  if (movimento.cacl_id) return 'CACL'
+  if (movimento.bombeio_id) return 'Bombeio'
+  return 'Avulsa'
+}
+
+function movimentacaoAvulsa(movimento: MovimentoTanque) {
+  return !movimento.analise_id && !movimento.cacl_id && !movimento.bombeio_id
+}
+
+async function atualizarTudo() {
+  await Promise.all([refreshTanques(), refreshSaldos(), refreshMovimentos()])
+  toast.add({ title: 'Estoque atualizado', color: 'success' })
+}
+
+function abrirLancamento() {
+  form.data_mov = `${dataRef.value}T${new Date().toTimeString().slice(0, 5)}`
+  open.value = true
+}
 
 async function salvarMov() {
   if (!tanqueId.value) {
     toast.add({ title: 'Selecione um tanque.', color: 'warning' })
     return
   }
-  const vol = Number(form.volume)
-  if (!vol || vol <= 0) {
+  const volume = Number(form.volume)
+  if (!volume || volume <= 0) {
     toast.add({ title: 'Informe o volume em litros.', color: 'warning' })
     return
   }
+
   salvando.value = true
   try {
-    const t = tanque.value
-    const entrada = form.tipo_mov === 'entrada' ? vol : 0
-    const saida = form.tipo_mov === 'saida' ? vol : 0
+    const entrada = form.tipo_mov === 'entrada' ? volume : 0
+    const saida = form.tipo_mov === 'saida' ? volume : 0
     const { error } = await client.from('movimentacoes_tanque').insert({
       tanque_id: tanqueId.value,
-      produto_id: t?.produto_id || null,
-      terminal_id: t?.terminal_id || null,
+      produto_id: tanque.value?.produto_id || null,
+      terminal_id: tanque.value?.terminal_id || null,
       descricao: form.descricao.trim() || 'Movimentação avulsa',
       tipo_mov: form.tipo_mov,
       data_mov: new Date(form.data_mov).toISOString(),
@@ -102,182 +254,536 @@ async function salvarMov() {
       saida_vinte: saida
     })
     if (error) throw error
+
     toast.add({ title: 'Movimentação lançada', color: 'success' })
     open.value = false
     form.volume = ''
     form.descricao = ''
-    await Promise.all([refresh(), refreshSaldo()])
-  } catch (e) {
-    toast.add({ title: e instanceof Error ? e.message : 'Erro ao salvar', color: 'error' })
+    await Promise.all([refreshMovimentos(), refreshSaldos()])
+  } catch (error) {
+    toast.add({ title: mensagemDeErro(error, 'Erro ao salvar'), color: 'error' })
   } finally {
     salvando.value = false
   }
 }
 
 async function remover(id: string) {
-  const ok = await confirmDialog({
-    title: "Excluir",
-    description: "Excluir movimentação?",
-    confirmLabel: "Excluir"
+  const confirmado = await confirmDialog({
+    title: 'Excluir',
+    description: 'Excluir movimentação?',
+    confirmLabel: 'Excluir'
   })
-  if (!ok) return
+  if (!confirmado) return
+
   const { error } = await client.from('movimentacoes_tanque').delete().eq('id', id)
   if (error) {
-    toast.add({ title: error.message, color: 'error' })
+    toast.add({ title: mensagemDeErro(error, 'Erro ao excluir movimentação'), color: 'error' })
     return
   }
-  await Promise.all([refresh(), refreshSaldo()])
+  await Promise.all([refreshMovimentos(), refreshSaldos()])
 }
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 class="text-2xl font-semibold">
-          Estoque por tanque
-        </h1>
-        <p class="text-sm text-muted mt-1">
-          Ledger do dia + lançamento avulso.
-        </p>
-      </div>
-      <div class="flex gap-2">
+  <div class="flex flex-col gap-5">
+    <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="flex items-start gap-3">
         <UButton
-          to="/estoques/tanques"
+          to="/sessoes/operacao"
           variant="ghost"
           color="neutral"
           icon="i-lucide-arrow-left"
+          aria-label="Voltar"
+        />
+        <div>
+          <h1 class="text-2xl font-semibold">
+            Estoque por tanque
+          </h1>
+          <p class="mt-1 text-sm text-muted">
+            Posição física calculada a 20 °C.
+          </p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap gap-2">
+        <UButton
+          to="/estoques/tanques"
+          variant="soft"
+          color="neutral"
+          icon="i-lucide-settings-2"
         >
-          Tanques
+          Gerenciar tanques
         </UButton>
         <UButton
-          icon="i-lucide-plus"
-          :disabled="!tanqueId"
-          @click="open = true"
+          icon="i-lucide-refresh-cw"
+          variant="ghost"
+          color="neutral"
+          :loading="carregandoGeral"
+          @click="atualizarTudo"
         >
-          Lançar
+          Atualizar
         </UButton>
       </div>
     </div>
 
-    <UCard>
-      <div class="flex flex-wrap gap-3 items-end">
-        <UFormField
-          label="Tanque"
-          class="min-w-52"
+    <UCard :ui="{ body: 'p-0 sm:p-0' }">
+      <div class="flex items-stretch border-b border-default">
+        <button
+          type="button"
+          class="hidden w-12 shrink-0 items-center justify-center text-primary transition hover:bg-elevated sm:flex"
+          aria-label="Tanques anteriores"
+          @click="rolarTanques(-1)"
         >
-          <USelect
-            v-model="tanqueId"
-            :items="tanqueItems"
-            value-key="value"
-            label-key="label"
-            class="w-full"
+          <UIcon
+            name="i-lucide-chevron-left"
+            class="size-5"
           />
-        </UFormField>
-        <UFormField label="Data">
+        </button>
+
+        <div
+          ref="tabRail"
+          class="flex min-w-0 flex-1 snap-x gap-2 overflow-x-auto px-3 py-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          <button
+            type="button"
+            class="min-w-40 snap-start rounded-xl border px-5 py-4 text-left transition"
+            :class="!tanqueId
+              ? 'border-primary bg-primary text-white shadow-md shadow-primary/15'
+              : 'border-default bg-elevated hover:border-primary/40 hover:bg-muted'"
+            @click="selecionarTanque()"
+          >
+            <span class="block text-sm font-semibold">Visão geral</span>
+            <span
+              class="mt-1 block text-xs"
+              :class="!tanqueId ? 'text-white/75' : 'text-muted'"
+            >
+              {{ tanques?.length || 0 }} tanques
+            </span>
+          </button>
+
+          <button
+            v-for="item in tanques || []"
+            :key="item.id"
+            type="button"
+            class="min-w-40 snap-start rounded-xl border px-5 py-4 text-left transition"
+            :class="tanqueId === item.id
+              ? 'border-primary bg-primary text-white shadow-md shadow-primary/15'
+              : 'border-default bg-elevated hover:border-primary/40 hover:bg-muted'"
+            @click="selecionarTanque(item.id)"
+          >
+            <span class="block truncate text-sm font-semibold">{{ item.referencia }}</span>
+            <span
+              class="mt-1 block truncate text-xs"
+              :class="tanqueId === item.id ? 'text-white/75' : 'text-muted'"
+            >
+              {{ nomeProduto(item.produto_id) }}
+            </span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          class="hidden w-12 shrink-0 items-center justify-center text-primary transition hover:bg-elevated sm:flex"
+          aria-label="Próximos tanques"
+          @click="rolarTanques(1)"
+        >
+          <UIcon
+            name="i-lucide-chevron-right"
+            class="size-5"
+          />
+        </button>
+      </div>
+
+      <div class="flex flex-wrap items-end justify-between gap-4 p-4 sm:px-5">
+        <UFormField label="Data de referência">
           <UInput
             v-model="dataRef"
             type="date"
           />
         </UFormField>
+
+        <div class="flex flex-wrap items-center gap-3">
+          <UBadge
+            color="success"
+            variant="subtle"
+            size="lg"
+          >
+            Saldo atual a 20 °C
+          </UBadge>
+          <div
+            class="flex rounded-xl bg-muted p-1"
+            aria-label="Unidade de volume"
+          >
+            <button
+              type="button"
+              class="min-w-20 rounded-lg px-4 py-2 text-sm font-medium transition"
+              :class="unidade === 'm3' ? 'bg-primary text-white shadow-sm' : 'text-muted hover:text-highlighted'"
+              @click="unidade = 'm3'"
+            >
+              m³
+            </button>
+            <button
+              type="button"
+              class="min-w-20 rounded-lg px-4 py-2 text-sm font-medium transition"
+              :class="unidade === 'litros' ? 'bg-primary text-white shadow-sm' : 'text-muted hover:text-highlighted'"
+              @click="unidade = 'litros'"
+            >
+              Litros
+            </button>
+          </div>
+        </div>
       </div>
     </UCard>
 
     <div
-      v-if="tanqueId"
-      class="grid grid-cols-2 gap-3 max-w-md"
+      v-if="carregandoGeral"
+      class="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
     >
-      <UCard>
-        <p class="text-xs text-muted">
-          Saldo inicial
-        </p>
-        <p class="text-lg font-semibold">
-          {{ litros(saldoInicial) }}
-        </p>
-      </UCard>
-      <UCard>
-        <p class="text-xs text-muted">
-          Saldo final
-        </p>
-        <p class="text-lg font-semibold">
-          {{ litros(saldoFinal) }}
-        </p>
-      </UCard>
+      <USkeleton
+        v-for="index in 3"
+        :key="index"
+        class="h-96 rounded-xl"
+      />
     </div>
 
-    <UCard>
-      <div
-        v-if="pending"
-        class="text-sm text-muted"
-      >
-        Carregando…
+    <template v-else-if="!tanqueId">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <UCard>
+          <p class="text-xs font-medium uppercase tracking-wide text-muted">
+            Estoque total
+          </p>
+          <p class="mt-2 text-2xl font-semibold tabular-nums text-success">
+            {{ formatarVolume(totais.estoque) }}
+          </p>
+        </UCard>
+        <UCard>
+          <p class="text-xs font-medium uppercase tracking-wide text-muted">
+            Estoque disponível
+          </p>
+          <p class="mt-2 text-2xl font-semibold tabular-nums text-primary">
+            {{ formatarVolume(totais.disponivel) }}
+          </p>
+        </UCard>
+        <UCard>
+          <p class="text-xs font-medium uppercase tracking-wide text-muted">
+            Capacidade total
+          </p>
+          <p class="mt-2 text-2xl font-semibold tabular-nums">
+            {{ formatarVolume(totais.capacidade) }}
+          </p>
+        </UCard>
       </div>
-      <div
-        v-else
-        class="overflow-x-auto"
-      >
-        <table class="w-full text-sm">
-          <thead>
-            <tr class="border-b border-default text-left text-muted">
-              <th class="py-2 pr-3 font-medium">
-                Hora
-              </th>
-              <th class="py-2 pr-3 font-medium">
-                Descrição
-              </th>
-              <th class="py-2 pr-3 font-medium text-right">
-                Entrada
-              </th>
-              <th class="py-2 pr-3 font-medium text-right">
-                Saída
-              </th>
-              <th class="py-2 font-medium" />
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="m in movimentos || []"
-              :key="m.id"
-              class="border-b border-default/60"
-            >
-              <td class="py-3 pr-3 text-muted whitespace-nowrap">
-                {{ new Date(m.data_mov).toLocaleTimeString('pt-BR') }}
-              </td>
-              <td class="py-3 pr-3">
-                {{ m.descricao || m.tipo_mov || '—' }}
-              </td>
-              <td class="py-3 pr-3 text-right tabular-nums text-success">
-                {{ m.entrada_vinte ? litros(m.entrada_vinte) : '—' }}
-              </td>
-              <td class="py-3 pr-3 text-right tabular-nums text-error">
-                {{ m.saida_vinte ? litros(m.saida_vinte) : '—' }}
-              </td>
-              <td class="py-3 text-right">
+
+      <UCard>
+        <div
+          v-if="tanques?.length"
+          class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
+        >
+          <button
+            v-for="item in tanques"
+            :key="item.id"
+            type="button"
+            class="group relative flex min-h-[390px] flex-col items-center rounded-2xl border border-default bg-elevated px-4 py-5 text-center transition hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-lg hover:shadow-black/5"
+            @click="selecionarTanque(item.id)"
+          >
+            <div class="flex w-full items-start justify-between gap-2 text-left">
+              <div class="min-w-0">
+                <p class="truncate font-semibold">
+                  {{ item.referencia }}
+                </p>
+                <p class="truncate text-sm text-muted">
+                  {{ nomeProduto(item.produto_id) }}
+                </p>
+              </div>
+              <UBadge
+                v-if="alertaDoTanque(item)"
+                :color="alertaDoTanque(item)?.color"
+                variant="subtle"
+              >
+                {{ alertaDoTanque(item)?.texto }}
+              </UBadge>
+            </div>
+
+            <p class="mt-5 text-lg font-semibold tabular-nums text-success">
+              {{ formatarVolume(saldoDoTanque(item.id).final) }}
+            </p>
+            <EstoqueTankGauge
+              :referencia="item.referencia"
+              :capacidade="item.capacidade"
+              :volume="saldoDoTanque(item.id).final"
+              :lastro="item.lastro"
+              :motion-key="motionKey"
+            />
+            <div class="mt-auto flex w-full items-center justify-between border-t border-default pt-3 text-sm">
+              <span class="text-muted">Ocupação</span>
+              <span class="font-semibold tabular-nums">{{ percentualOcupado(item).toFixed(0) }}%</span>
+            </div>
+          </button>
+        </div>
+        <div
+          v-else
+          class="py-12 text-center"
+        >
+          <UIcon
+            name="i-lucide-cylinder"
+            class="mx-auto size-10 text-dimmed"
+          />
+          <p class="mt-3 font-medium">
+            Nenhum tanque cadastrado
+          </p>
+          <p class="mt-1 text-sm text-muted">
+            Cadastre os tanques para visualizar o estoque.
+          </p>
+        </div>
+
+        <div class="mt-5 flex flex-wrap justify-center gap-x-6 gap-y-2 border-t border-default pt-4 text-sm text-muted">
+          <span class="flex items-center gap-2"><span class="size-3 rounded-sm bg-zinc-300 dark:bg-zinc-600" />Espaço livre</span>
+          <span class="flex items-center gap-2"><span class="size-3 rounded-sm bg-emerald-500" />Estoque</span>
+          <span class="flex items-center gap-2"><span class="size-3 rounded-sm bg-rose-500" />Lastro</span>
+        </div>
+      </UCard>
+    </template>
+
+    <template v-else-if="tanque && saldoSelecionado">
+      <UCard>
+        <div class="grid items-center gap-8 lg:grid-cols-[220px_minmax(260px,1fr)_minmax(280px,1fr)]">
+          <div class="flex flex-col gap-3 text-sm text-muted lg:pl-5">
+            <span class="flex items-center gap-2"><span class="size-3 rounded-sm bg-zinc-300 dark:bg-zinc-600" />Espaço livre</span>
+            <span class="flex items-center gap-2"><span class="size-3 rounded-sm bg-emerald-500" />Estoque</span>
+            <span class="flex items-center gap-2"><span class="size-3 rounded-sm bg-rose-500" />Lastro</span>
+            <div class="mt-3 flex flex-wrap gap-2">
+              <UBadge
+                color="neutral"
+                variant="subtle"
+              >
+                {{ tanque.status }}
+              </UBadge>
+              <UBadge
+                v-if="alertaDoTanque(tanque)"
+                :color="alertaDoTanque(tanque)?.color"
+                variant="subtle"
+              >
+                {{ alertaDoTanque(tanque)?.texto }}
+              </UBadge>
+            </div>
+          </div>
+
+          <div class="flex flex-col items-center text-center">
+            <p class="text-2xl font-semibold tabular-nums text-success">
+              {{ formatarVolume(saldoSelecionado.final) }}
+            </p>
+            <p class="mt-1 text-sm text-muted">
+              {{ nomeProduto(tanque.produto_id) }}
+            </p>
+            <EstoqueTankGauge
+              :referencia="tanque.referencia"
+              :capacidade="tanque.capacidade"
+              :volume="saldoSelecionado.final"
+              :lastro="tanque.lastro"
+              :motion-key="motionKey"
+              size="large"
+            />
+            <p class="-mt-2 text-lg font-semibold tabular-nums">
+              {{ percentualOcupado(tanque).toFixed(0) }}% ocupado
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+            <div class="rounded-xl border border-default bg-elevated p-4">
+              <p class="text-sm text-muted">
+                Estoque disponível
+              </p>
+              <p class="mt-1 text-xl font-semibold tabular-nums text-primary">
+                {{ formatarVolume(estoqueDisponivel(tanque)) }}
+              </p>
+            </div>
+            <div class="rounded-xl border border-default bg-elevated p-4">
+              <p class="text-sm text-muted">
+                Espaço livre
+              </p>
+              <p class="mt-1 text-xl font-semibold tabular-nums">
+                {{ formatarVolume(espacoLivre(tanque)) }}
+              </p>
+            </div>
+            <div class="rounded-xl border border-default bg-elevated p-4">
+              <p class="text-sm text-muted">
+                Capacidade
+              </p>
+              <p class="mt-1 text-xl font-semibold tabular-nums">
+                {{ formatarVolume(tanque.capacidade) }}
+              </p>
+            </div>
+            <div class="rounded-xl border border-default bg-elevated p-4">
+              <p class="text-sm text-muted">
+                Lastro
+              </p>
+              <p class="mt-1 text-xl font-semibold tabular-nums text-rose-500">
+                {{ formatarVolume(tanque.lastro) }}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-6 flex flex-wrap justify-center gap-2 border-t border-default pt-5">
+          <UButton
+            icon="i-lucide-history"
+            @click="verMovimentacoes"
+          >
+            Ver movimentações do tanque
+          </UButton>
+          <UButton
+            icon="i-lucide-plus"
+            variant="soft"
+            @click="abrirLancamento"
+          >
+            Lançar movimentação
+          </UButton>
+        </div>
+      </UCard>
+
+      <div ref="movimentosSection">
+        <UCard>
+          <template #header>
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 class="font-semibold">
+                  Movimentações — {{ tanque.referencia }}
+                </h2>
+                <p class="mt-1 text-sm text-muted">
+                  Entradas e saídas na data selecionada.
+                </p>
+              </div>
+              <div class="flex items-center gap-2">
+                <UBadge
+                  color="neutral"
+                  variant="subtle"
+                >
+                  Saldo inicial: {{ formatarVolume(saldoSelecionado.inicial) }}
+                </UBadge>
                 <UButton
                   size="sm"
-                  variant="ghost"
-                  color="error"
-                  icon="i-lucide-trash-2"
-                  @click="remover(m.id)"
-                />
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        <p
-          v-if="tanqueId && !(movimentos || []).length"
-          class="text-sm text-muted py-4"
-        >
-          Sem movimentos neste dia.
-        </p>
-        <p
-          v-if="!tanqueId"
-          class="text-sm text-muted py-4"
-        >
-          Selecione um tanque.
-        </p>
+                  icon="i-lucide-plus"
+                  @click="abrirLancamento"
+                >
+                  Lançar
+                </UButton>
+              </div>
+            </div>
+          </template>
+
+          <div
+            v-if="pendingMovimentos"
+            class="py-8 text-center text-sm text-muted"
+          >
+            Carregando…
+          </div>
+          <div
+            v-else
+            class="overflow-x-auto"
+          >
+            <table class="w-full min-w-[920px] text-sm">
+              <thead>
+                <tr class="text-left">
+                  <th class="px-3 py-3 font-medium">
+                    Hora
+                  </th>
+                  <th class="px-3 py-3 font-medium">
+                    Descrição
+                  </th>
+                  <th class="px-3 py-3 text-right font-medium">
+                    Entrada amb.
+                  </th>
+                  <th class="px-3 py-3 text-right font-medium">
+                    Entrada 20 °C
+                  </th>
+                  <th class="px-3 py-3 text-right font-medium">
+                    Saída amb.
+                  </th>
+                  <th class="px-3 py-3 text-right font-medium">
+                    Saída 20 °C
+                  </th>
+                  <th class="px-3 py-3 font-medium" />
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="movimento in movimentos || []"
+                  :key="movimento.id"
+                  class="border-b border-default/60"
+                >
+                  <td class="whitespace-nowrap px-3 py-3 text-muted">
+                    {{ new Date(movimento.data_mov).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) }}
+                  </td>
+                  <td class="px-3 py-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span>{{ movimento.descricao || movimento.tipo_mov || '—' }}</span>
+                      <UBadge
+                        size="xs"
+                        variant="subtle"
+                        :color="movimentacaoAvulsa(movimento) ? 'neutral' : 'info'"
+                      >
+                        {{ origemMovimentacao(movimento) }}
+                      </UBadge>
+                    </div>
+                  </td>
+                  <td class="px-3 py-3 text-right tabular-nums text-success">
+                    {{ movimento.entrada_amb ? formatarVolume(movimento.entrada_amb) : '—' }}
+                  </td>
+                  <td class="px-3 py-3 text-right tabular-nums text-success">
+                    {{ movimento.entrada_vinte ? formatarVolume(movimento.entrada_vinte) : '—' }}
+                  </td>
+                  <td class="px-3 py-3 text-right tabular-nums text-error">
+                    {{ movimento.saida_amb ? formatarVolume(movimento.saida_amb) : '—' }}
+                  </td>
+                  <td class="px-3 py-3 text-right tabular-nums text-error">
+                    {{ movimento.saida_vinte ? formatarVolume(movimento.saida_vinte) : '—' }}
+                  </td>
+                  <td class="px-3 py-3 text-right">
+                    <UButton
+                      v-if="movimentacaoAvulsa(movimento)"
+                      size="sm"
+                      variant="ghost"
+                      color="error"
+                      icon="i-lucide-trash-2"
+                      aria-label="Excluir movimentação"
+                      @click="remover(movimento.id)"
+                    />
+                    <UIcon
+                      v-else
+                      name="i-lucide-lock-keyhole"
+                      class="size-4 text-muted"
+                      :title="`Controlada por ${origemMovimentacao(movimento)}`"
+                    />
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+            <div
+              v-if="!(movimentos || []).length"
+              class="py-10 text-center"
+            >
+              <UIcon
+                name="i-lucide-inbox"
+                class="mx-auto size-9 text-dimmed"
+              />
+              <p class="mt-3 font-medium">
+                Sem movimentações nesta data
+              </p>
+              <p class="mt-1 text-sm text-muted">
+                O saldo inicial permanece como saldo final.
+              </p>
+            </div>
+          </div>
+
+          <template #footer>
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-sm text-muted">Saldo final a 20 °C</span>
+              <strong class="text-lg tabular-nums text-primary">{{ formatarVolume(saldoSelecionado.final) }}</strong>
+            </div>
+          </template>
+        </UCard>
       </div>
-    </UCard>
+    </template>
 
     <UModal
       v-model:open="open"
@@ -285,6 +791,10 @@ async function remover(id: string) {
     >
       <template #body>
         <div class="flex flex-col gap-4">
+          <div class="rounded-xl border border-default bg-elevated p-3 text-sm">
+            <span class="text-muted">Tanque:</span>
+            <strong class="ml-1">{{ tanque?.referencia }}</strong>
+          </div>
           <UFormField label="Tipo">
             <USelect
               v-model="form.tipo_mov"
@@ -298,12 +808,12 @@ async function remover(id: string) {
             />
           </UFormField>
           <UFormField
-            label="Volume (L a 20°C)"
+            label="Volume (L a 20 °C)"
             required
           >
-            <UInput
+            <LitrosInput
               v-model="form.volume"
-              type="number"
+              min="0"
               class="w-full"
             />
           </UFormField>

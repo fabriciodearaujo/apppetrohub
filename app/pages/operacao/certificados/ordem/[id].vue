@@ -1,12 +1,14 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
-import { isAlcoolProduto, volume20FromAmb } from '~/utils/conversao'
+import { volume20FromAmb } from '~/utils/conversao'
 import { litros } from '~/utils/estoque'
 import { numOrNull } from '~/utils/operacao'
+import { mensagemDeErro } from '~/utils/erroApi'
 
 definePageMeta({ middleware: ['auth'] })
 
 type Analise = Database['public']['Tables']['ordens_analises']['Row']
+type MedicaoLaboratorial = Database['public']['Tables']['temp_e_dens']['Row']
 type Movimento = Database['public']['Tables']['movimentacoes']['Row'] & {
   produtos?: {
     nome: string
@@ -24,8 +26,13 @@ type Apuracao = {
   temperatura_ct: string
   densidade_20c: string
   fator_correcao: string
+  medicao_laboratorio_id: string | null
+  medicao_data_hora: string | null
+  medicao_validade_ate: string | null
+  medicao_carregando: boolean
+  medicao_erro: string | null
   valor_seta: string
-  buscandoFcv: boolean
+  tanque_id: string | undefined
   salvando: boolean
 }
 
@@ -42,7 +49,6 @@ const route = useRoute()
 const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
-const { lookupAlcool, lookupPetroleo } = useConversao()
 
 const ordemId = computed(() => String(route.params.id))
 const movimentacaoId = computed(() => {
@@ -52,6 +58,8 @@ const movimentacaoId = computed(() => {
   return typeof valor === 'string' ? valor : null
 })
 const apuracoes = ref<Apuracao[]>([])
+const cancelamentoOpen = ref(false)
+const certificadoCancelamento = ref<Analise | null>(null)
 
 const { data, pending, refresh } = await useAsyncData(
   () => `certificados-ordem-${ordemId.value}`,
@@ -78,6 +86,14 @@ const { data, pending, refresh } = await useAsyncData(
       .neq('status', 'cancelada')
       .order('data_criacao', { ascending: false })
     if (analisesError) throw analisesError
+
+    const tanquesQuery = client
+      .from('tanques')
+      .select('id, referencia, produto_id, terminal_id, capacidade, status')
+      .eq('status', 'Em operação')
+      .order('referencia')
+    const { data: tanques, error: tanquesError } = await tanquesQuery
+    if (tanquesError) throw tanquesError
 
     const placas = [...new Set(
       (movimentos ?? []).flatMap(movimento => normalizarPlacas(movimento.placa))
@@ -129,6 +145,7 @@ const { data, pending, refresh } = await useAsyncData(
       ordem,
       movimentos: (movimentos ?? []) as unknown as Movimento[],
       analises: (analises ?? []) as Analise[],
+      tanques: tanques ?? [],
       veiculos: veiculos ?? [],
       conjuntos: conjuntos ?? [],
       motoristas: motoristas ?? [],
@@ -168,15 +185,30 @@ function criarApuracoes() {
       temperatura_ct: analise?.temperatura_ct != null ? String(analise.temperatura_ct) : '',
       densidade_20c: densidadeExibicao(analise?.densidade_20c),
       fator_correcao: analise?.fator_correcao != null ? String(analise.fator_correcao) : '',
+      medicao_laboratorio_id: analise?.medicao_laboratorio_id || null,
+      medicao_data_hora: analise?.data_criacao || null,
+      medicao_validade_ate: null,
+      medicao_carregando: false,
+      medicao_erro: null,
       valor_seta: analise?.valor_seta != null ? String(analise.valor_seta) : '',
-      buscandoFcv: false,
+      tanque_id: analise?.tanque_id || undefined,
       salvando: false
     }
+  }).map((apuracao) => {
+    if (!apuracao.tanque_id) {
+      const opcoes = tanqueItems(apuracao)
+      if (opcoes.length === 1) apuracao.tanque_id = opcoes[0]?.value
+    }
+    return apuracao
   }).sort((a, b) => {
     const aSelecionada = a.movimentos.some(item => item.id === movimentacaoId.value)
     const bSelecionada = b.movimentos.some(item => item.id === movimentacaoId.value)
     return Number(bSelecionada) - Number(aSelecionada)
   })
+
+  for (const apuracao of apuracoes.value) {
+    if (!apuracao.analise) void carregarMedicao(apuracao)
+  }
 }
 
 watch(data, criarApuracoes, { immediate: true })
@@ -191,6 +223,29 @@ function produtoNome(apuracao: Apuracao) {
   return apuracao.movimento.produtos?.nome_dois
     || apuracao.movimento.produtos?.nome
     || 'Produto'
+}
+
+function tanqueItems(apuracao: Apuracao) {
+  let terminalId = apuracao.movimento.terminal_orig_id
+    || data.value?.ordem.terminal_id_orig
+    || data.value?.ordem.terminal_id
+  if (destino(apuracao)) {
+    terminalId = apuracao.movimento.terminal_dest_id
+      || data.value?.ordem.terminal_id_dest
+      || data.value?.ordem.terminal_id
+  }
+  return (data.value?.tanques ?? [])
+    .filter(tanque => (!terminalId || tanque.terminal_id === terminalId)
+      && (!apuracao.movimento.produto_id || !tanque.produto_id
+        || tanque.produto_id === apuracao.movimento.produto_id))
+    .map(tanque => ({
+      label: `${tanque.referencia} · capacidade ${litros(tanque.capacidade)} L`,
+      value: tanque.id
+    }))
+}
+
+function tanqueNome(tanqueId: string | null | undefined) {
+  return data.value?.tanques.find(tanque => tanque.id === tanqueId)?.referencia || '—'
 }
 
 function compartimentos(apuracao: Apuracao) {
@@ -264,36 +319,6 @@ function volumeApurado20(apuracao: Apuracao) {
   return Math.round(volume20FromAmb(ambiente, fcv))
 }
 
-function volumesPorMovimento(apuracao: Apuracao) {
-  const totalOrigem = volumeOrigem(apuracao)
-  const totalAmbiente = destino(apuracao)
-    ? (volumeDestinoAmbiente(apuracao) ?? totalOrigem)
-    : totalOrigem
-  const total20 = volumeApurado20(apuracao) ?? 0
-  let ambienteDistribuido = 0
-  let volume20Distribuido = 0
-
-  return apuracao.movimentos.map((movimento, indice) => {
-    const origem = Number(
-      movimento.qtd_faturada
-      ?? movimento.saida_amb
-      ?? movimento.entrada_amb
-      ?? 0
-    )
-    const ultimo = indice === apuracao.movimentos.length - 1
-    const proporcao = totalOrigem > 0 ? origem / totalOrigem : 0
-    const ambiente = ultimo
-      ? Number((totalAmbiente - ambienteDistribuido).toFixed(3))
-      : Number((totalAmbiente * proporcao).toFixed(3))
-    const vinte = ultimo
-      ? total20 - volume20Distribuido
-      : Math.round(total20 * proporcao)
-    ambienteDistribuido += ambiente
-    volume20Distribuido += vinte
-    return { movimento, origem, ambiente, vinte }
-  })
-}
-
 function acaoSeta(apuracao: Apuracao): 'retirar' | 'completar' | 'na_seta' | null {
   const seta = numOrNull(apuracao.valor_seta)
   if (seta == null) return null
@@ -302,32 +327,60 @@ function acaoSeta(apuracao: Apuracao): 'retirar' | 'completar' | 'na_seta' | nul
   return 'na_seta'
 }
 
-async function buscarFcv(apuracao: Apuracao) {
-  const temperaturaAmostra = numOrNull(apuracao.temperatura_amostra)
-    ?? numOrNull(apuracao.temperatura_ct)
-  const densidade = numOrNull(apuracao.densidade_observada)
-  if (temperaturaAmostra == null || densidade == null) {
-    toast.add({ title: 'Informe temperatura da amostra e densidade observada.', color: 'warning' })
-    return
-  }
-  const temperaturaFcv = numOrNull(apuracao.temperatura_ct) ?? temperaturaAmostra
-  apuracao.buscandoFcv = true
+async function carregarMedicao(apuracao: Apuracao, avisar = false) {
+  if (apuracao.analise) return
+
+  apuracao.medicao_carregando = true
+  apuracao.medicao_erro = null
   try {
-    const resultado = isAlcoolProduto(apuracao.movimento.produtos)
-      ? await lookupAlcool(temperaturaAmostra, densidade, temperaturaFcv)
-      : await lookupPetroleo(temperaturaAmostra, densidade, temperaturaFcv)
-    apuracao.densidade_20c = densidadeExibicao(resultado.dens20)
-    apuracao.fator_correcao = String(resultado.fcv)
+    const { data: medicoes, error } = await client.rpc('buscar_medicao_laboratorio', {
+      p_ordem_id: ordemId.value,
+      p_movimentacao_id: apuracao.movimento.id,
+      p_tipo_analise: destino(apuracao) ? 'destino' : 'origem',
+      p_momento: new Date().toISOString()
+    })
+    if (error) throw error
+
+    const medicao = (medicoes?.[0] ?? null) as MedicaoLaboratorial | null
+    if (!medicao) {
+      apuracao.medicao_laboratorio_id = null
+      apuracao.medicao_data_hora = null
+      apuracao.medicao_validade_ate = null
+      apuracao.temperatura_amostra = ''
+      apuracao.densidade_observada = ''
+      apuracao.temperatura_ct = ''
+      apuracao.densidade_20c = ''
+      apuracao.fator_correcao = ''
+      apuracao.medicao_erro = destino(apuracao)
+        ? 'Nenhuma medição por caminhão válida foi encontrada para esta descarga.'
+        : 'Nenhuma medição horária válida foi encontrada para esta venda.'
+      if (avisar) toast.add({ title: apuracao.medicao_erro, color: 'warning' })
+      return
+    }
+
+    apuracao.medicao_laboratorio_id = medicao.id
+    apuracao.medicao_data_hora = medicao.data_hora_medicao
+    apuracao.medicao_validade_ate = medicao.validade_ate
+    apuracao.temperatura_amostra = String(medicao.temp_amostra)
+    apuracao.densidade_observada = String(medicao.densid_obs)
+    apuracao.temperatura_ct = String(medicao.temp_ct)
+    apuracao.densidade_20c = densidadeExibicao(medicao.densidade_20c)
+    apuracao.fator_correcao = String(medicao.fator_correcao)
   } catch (error) {
-    toast.add({ title: error instanceof Error ? error.message : 'Erro ao buscar FCV', color: 'error' })
+    apuracao.medicao_erro = mensagemDeErro(error, 'Não foi possível buscar a medição do laboratório.')
+    if (avisar) toast.add({ title: apuracao.medicao_erro, color: 'error' })
   } finally {
-    apuracao.buscandoFcv = false
+    apuracao.medicao_carregando = false
   }
 }
 
 async function emitir(apuracao: Apuracao) {
   if (apuracao.analise) return
   const movimento = apuracao.movimento
+  if (!apuracao.medicao_laboratorio_id) {
+    toast.add({ title: 'Aguarde uma medição oficial do laboratório antes de emitir.', color: 'warning' })
+    return
+  }
   const fcv = numOrNull(apuracao.fator_correcao)
   const densidade20 = numOrNull(apuracao.densidade_20c)
   const volume20 = volumeApurado20(apuracao)
@@ -337,6 +390,10 @@ async function emitir(apuracao: Apuracao) {
   }
   if (destino(apuracao) && numOrNull(apuracao.valor_seta) == null) {
     toast.add({ title: 'Informe a seta. Use zero quando estiver na seta.', color: 'warning' })
+    return
+  }
+  if (!apuracao.tanque_id) {
+    toast.add({ title: `Selecione o tanque de ${destino(apuracao) ? 'destino' : 'origem'}.`, color: 'warning' })
     return
   }
 
@@ -383,6 +440,7 @@ async function emitir(apuracao: Apuracao) {
         placa_cavalo: placasCertificado[0] || null,
         carreta1: placasCertificado[1] || null,
         carreta2: placasCertificado[2] || null,
+        medicao_laboratorio_id: apuracao.medicao_laboratorio_id,
         temperatura_amostra: numOrNull(apuracao.temperatura_amostra),
         densidade_observada: numOrNull(apuracao.densidade_observada),
         temperatura_ct: numOrNull(apuracao.temperatura_ct),
@@ -398,41 +456,53 @@ async function emitir(apuracao: Apuracao) {
         analise_concluida: true,
         data_analise: agora.toISOString().slice(0, 10),
         hora_analise: agora.toTimeString().slice(0, 8),
-        tipo_operacao: movimento.tipo_op
+        tipo_operacao: movimento.tipo_op,
+        tanque_id: apuracao.tanque_id
       })
       .select('*')
       .single()
     if (error) throw error
 
-    for (const volume of volumesPorMovimento(apuracao)) {
-      const patch: Database['public']['Tables']['movimentacoes']['Update'] = destino(apuracao)
-        ? {
-            status_circuito_dest: '5',
-            entrada_amb: volume.ambiente,
-            entrada_vinte: volume.vinte,
-            data_descarga: agora.toISOString()
-          }
-        : {
-            status_circuito_orig: '5',
-            saida_amb: volume.origem,
-            saida_vinte: volume.vinte,
-            qtd_faturada: volume.origem,
-            data_carga: agora.toISOString()
-          }
-      const { error: movimentoError } = await client
-        .from('movimentacoes')
-        .update(patch)
-        .eq('id', volume.movimento.id)
-      if (movimentoError) throw movimentoError
-    }
-
     apuracao.analise = certificado as Analise
     toast.add({ title: `Certificado #${certificado.numero_controle ?? ''} emitido`, color: 'success' })
   } catch (error) {
-    toast.add({ title: error instanceof Error ? error.message : 'Erro ao emitir certificado', color: 'error' })
+    toast.add({ title: mensagemDeErro(error, 'Erro ao emitir certificado'), color: 'error' })
   } finally {
     apuracao.salvando = false
   }
+}
+
+async function regularizarEstoque(apuracao: Apuracao) {
+  if (!apuracao.analise || apuracao.analise.tanque_id) return
+  if (!apuracao.tanque_id) {
+    toast.add({ title: `Selecione o tanque de ${destino(apuracao) ? 'destino' : 'origem'}.`, color: 'warning' })
+    return
+  }
+
+  apuracao.salvando = true
+  try {
+    const { error } = await client
+      .from('ordens_analises')
+      .update({ tanque_id: apuracao.tanque_id })
+      .eq('id', apuracao.analise.id)
+    if (error) throw error
+    toast.add({ title: 'Movimentação do estoque registrada.', color: 'success' })
+    await refresh()
+  } catch (error) {
+    toast.add({ title: mensagemDeErro(error, 'Erro ao regularizar estoque'), color: 'error' })
+  } finally {
+    apuracao.salvando = false
+  }
+}
+
+function solicitarCancelamento(analise: Analise) {
+  certificadoCancelamento.value = analise
+  cancelamentoOpen.value = true
+}
+
+async function aoCancelarCertificado() {
+  certificadoCancelamento.value = null
+  await refresh()
 }
 </script>
 
@@ -546,66 +616,145 @@ async function emitir(apuracao: Apuracao) {
         </div>
       </div>
 
-      <div class="mt-5 grid gap-4 md:grid-cols-3">
-        <UFormField label="Temp. amostra">
-          <UInput
-            v-model="apuracao.temperatura_amostra"
-            type="number"
-            step="0.1"
-            :readonly="Boolean(apuracao.analise)"
+      <div
+        class="mt-5 rounded-lg border border-default bg-elevated/40 p-3"
+      >
+        <UFormField
+          :label="`Tanque de ${destino(apuracao) ? 'destino' : 'origem'}`"
+          required
+          :hint="apuracao.analise?.tanque_id ? `Estoque vinculado ao tanque ${tanqueNome(apuracao.analise.tanque_id)}` : destino(apuracao) ? 'Selecione o tanque que recebeu o produto' : 'Selecione o tanque que forneceu o produto'"
+        >
+          <USelect
+            v-model="apuracao.tanque_id"
+            :items="tanqueItems(apuracao)"
+            value-key="value"
+            placeholder="Selecione pela referência"
+            :disabled="Boolean(apuracao.analise?.tanque_id)"
             class="w-full"
           />
         </UFormField>
-        <UFormField label="Temp. CT">
-          <UInput
-            v-model="apuracao.temperatura_ct"
-            type="number"
-            step="0.1"
-            :readonly="Boolean(apuracao.analise)"
-            class="w-full"
-          />
-        </UFormField>
-        <UFormField label="Dens. observada">
-          <UInput
-            v-model="apuracao.densidade_observada"
-            type="number"
-            step="0.0001"
-            :readonly="Boolean(apuracao.analise)"
-            class="w-full"
-          />
-        </UFormField>
-        <UFormField label="Dens. 20 °C">
-          <UInput
-            v-model="apuracao.densidade_20c"
-            readonly
-            class="w-full"
-          />
-        </UFormField>
-        <UFormField label="FCV">
-          <div class="flex gap-2">
-            <UInput
-              v-model="apuracao.fator_correcao"
-              readonly
-              class="w-full"
-            />
-            <UButton
-              v-if="!apuracao.analise"
-              :loading="apuracao.buscandoFcv"
-              variant="soft"
-              @click="buscarFcv(apuracao)"
-            >
-              Buscar
-            </UButton>
+        <p
+          v-if="!tanqueItems(apuracao).length"
+          class="mt-2 text-xs text-error"
+        >
+          Nenhum tanque em operação deste produto foi encontrado no terminal de
+          {{ destino(apuracao) ? 'destino' : 'origem' }}.
+        </p>
+      </div>
+
+      <div class="mt-5 rounded-lg border border-default bg-elevated/40 p-4">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div class="flex items-center gap-2">
+              <p class="font-medium">
+                Análise oficial do laboratório
+              </p>
+              <UBadge
+                v-if="apuracao.medicao_laboratorio_id"
+                color="success"
+                variant="subtle"
+              >
+                Vinculada
+              </UBadge>
+            </div>
+            <p class="mt-1 text-xs text-muted">
+              Os valores laboratoriais são preenchidos automaticamente e não podem ser alterados pelo operador.
+            </p>
           </div>
-        </UFormField>
+          <UButton
+            v-if="!apuracao.analise"
+            icon="i-lucide-refresh-cw"
+            color="neutral"
+            variant="soft"
+            size="sm"
+            :loading="apuracao.medicao_carregando"
+            @click="carregarMedicao(apuracao, true)"
+          >
+            Atualizar medição
+          </UButton>
+        </div>
+
+        <div
+          v-if="apuracao.medicao_carregando"
+          class="mt-4 flex items-center gap-2 text-sm text-muted"
+        >
+          <UIcon
+            name="i-lucide-loader-circle"
+            class="size-4 animate-spin"
+          />
+          Buscando a medição aplicável…
+        </div>
+        <UAlert
+          v-else-if="apuracao.medicao_erro"
+          class="mt-4"
+          color="warning"
+          variant="subtle"
+          icon="i-lucide-flask-conical-off"
+          title="Medição não encontrada"
+          :description="apuracao.medicao_erro"
+        />
+        <div
+          v-else
+          class="mt-4"
+        >
+          <p
+            v-if="apuracao.medicao_data_hora"
+            class="mb-3 text-xs text-muted"
+          >
+            Coletada em {{ new Date(apuracao.medicao_data_hora).toLocaleString('pt-BR') }}
+            <template v-if="apuracao.medicao_validade_ate">
+              · válida até {{ new Date(apuracao.medicao_validade_ate).toLocaleString('pt-BR') }}
+            </template>
+          </p>
+          <div class="grid gap-4 md:grid-cols-5">
+            <UFormField label="Temp. amostra">
+              <UInput
+                v-model="apuracao.temperatura_amostra"
+                readonly
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField label="Temp. CT">
+              <UInput
+                v-model="apuracao.temperatura_ct"
+                readonly
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField label="Dens. observada">
+              <UInput
+                v-model="apuracao.densidade_observada"
+                readonly
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField label="Dens. 20 °C">
+              <UInput
+                v-model="apuracao.densidade_20c"
+                readonly
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField label="FCV">
+              <UInput
+                v-model="apuracao.fator_correcao"
+                readonly
+                class="w-full"
+              />
+            </UFormField>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-5 grid gap-4 md:grid-cols-3">
         <UFormField
           v-if="destino(apuracao)"
           label="Seta (L)"
           required
         >
-          <UInput
+          <LitrosInput
             v-model="apuracao.valor_seta"
-            type="number"
+            signed
             step="0.001"
             :readonly="Boolean(apuracao.analise)"
             class="w-full"
@@ -652,6 +801,35 @@ async function emitir(apuracao: Apuracao) {
           Emitir certificado
         </UButton>
       </div>
+      <div
+        v-else-if="!apuracao.analise.tanque_id"
+        class="mt-5 flex items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/5 p-3"
+      >
+        <p class="text-sm text-warning">
+          Certificado antigo sem movimentação vinculada ao estoque físico.
+        </p>
+        <UButton
+          :loading="apuracao.salvando"
+          color="warning"
+          icon="i-lucide-package-minus"
+          @click="regularizarEstoque(apuracao)"
+        >
+          Registrar baixa
+        </UButton>
+      </div>
+      <div
+        v-if="apuracao.analise"
+        class="mt-3 flex justify-end"
+      >
+        <UButton
+          color="error"
+          variant="ghost"
+          icon="i-lucide-ban"
+          @click="solicitarCancelamento(apuracao.analise)"
+        >
+          Cancelar certificado
+        </UButton>
+      </div>
     </UCard>
 
     <UCard v-if="!pending && !apuracoes.length">
@@ -659,5 +837,11 @@ async function emitir(apuracao: Apuracao) {
         Esta ordem não possui compartimentos para apuração.
       </p>
     </UCard>
+
+    <CancelarCertificadoModal
+      v-model:open="cancelamentoOpen"
+      :certificado="certificadoCancelamento"
+      @cancelado="aoCancelarCertificado"
+    />
   </div>
 </template>

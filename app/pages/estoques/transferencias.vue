@@ -325,9 +325,8 @@ async function remover(m: Mov) {
             label="Quantidade (L)"
             required
           >
-            <UInput
+            <LitrosInput
               v-model="form.qtd"
-              type="number"
               class="w-full"
             />
           </UFormField>

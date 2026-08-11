@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
-import { STATUS_CIRCUITO } from '~/utils/circuito'
+import { STATUS_CIRCUITO, statusOrdemCircuito } from '~/utils/circuito'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -21,7 +21,7 @@ const { data, pending } = await useAsyncData(
   async () => {
     let q = client
       .from('ordens')
-      .select('id, status_term_orig')
+      .select('id, tipo, terminal_id_orig, terminal_id_dest, status_term_orig, status_term_dest')
       .eq('data_ordem', dataFiltro.value)
 
     if (terminalId.value) {
@@ -32,9 +32,9 @@ const { data, pending } = await useAsyncData(
 
     const { data, error } = await q
     if (error) throw error
-    const counts: Record<string, number> = { '1': 0, '2': 0, '3': 0, '4': 0 }
+    const counts: Record<string, number> = { 1: 0, 2: 0, 3: 0, 4: 0 }
     for (const o of data || []) {
-      const s = String(o.status_term_orig || '1')
+      const s = String(statusOrdemCircuito(o) || '1')
       counts[s] = (counts[s] || 0) + 1
     }
     return counts

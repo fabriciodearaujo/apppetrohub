@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
-import { colorStatusCircuito, labelStatusCircuito, STATUS_CIRCUITO } from '~/utils/circuito'
+import {
+  colorStatusCircuito,
+  labelStatusCircuito,
+  statusOrdemCircuito,
+  STATUS_CIRCUITO
+} from '~/utils/circuito'
 import { litros } from '~/utils/estoque'
 
 definePageMeta({ middleware: ['auth'] })
@@ -23,6 +28,9 @@ type OrdemRow = {
   tipo: string
   data_ordem: string
   status_term_orig: string
+  status_term_dest: string
+  terminal_id_orig: string | null
+  terminal_id_dest: string | null
   posicao_fila: string | null
   movimentacoes: {
     placa: string[] | null
@@ -46,14 +54,14 @@ const { data, pending, refresh } = await useAsyncData(
     let q = client
       .from('ordens')
       .select(`
-        id, n_controle, tipo, data_ordem, status_term_orig, posicao_fila,
+        id, n_controle, tipo, data_ordem, status_term_orig, status_term_dest,
+        terminal_id_orig, terminal_id_dest, posicao_fila,
         movimentacoes (
           placa, cliente, qtd_faturada, saida_amb, entrada_amb,
           produtos ( nome, nome_dois )
         )
       `)
       .eq('data_ordem', dataFiltro.value)
-      .eq('status_term_orig', status.value)
       .order('posicao_fila', { ascending: true, nullsFirst: false })
       .order('created_at', { ascending: true })
 
@@ -65,7 +73,8 @@ const { data, pending, refresh } = await useAsyncData(
 
     const { data, error } = await q
     if (error) throw error
-    return (data || []) as unknown as OrdemRow[]
+    return ((data || []) as unknown as OrdemRow[])
+      .filter(ordem => String(statusOrdemCircuito(ordem) || '1') === status.value)
   },
   { watch: [status, dataFiltro, terminalId] }
 )
@@ -228,10 +237,10 @@ function volume(o: OrdemRow) {
               </td>
               <td class="py-2.5 pr-3">
                 <UBadge
-                  :color="colorStatusCircuito(o.status_term_orig)"
+                  :color="colorStatusCircuito(statusOrdemCircuito(o))"
                   variant="subtle"
                 >
-                  {{ labelStatusCircuito(o.status_term_orig) }}
+                  {{ labelStatusCircuito(statusOrdemCircuito(o)) }}
                 </UBadge>
               </td>
               <td class="py-2.5 text-right">

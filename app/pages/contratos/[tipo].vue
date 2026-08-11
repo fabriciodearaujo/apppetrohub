@@ -370,9 +370,8 @@ function money(n: number | null | undefined) {
             />
           </UFormField>
           <UFormField label="Volume (L)">
-            <UInput
+            <LitrosInput
               v-model="form.volume"
-              type="number"
               class="w-full"
             />
           </UFormField>

@@ -22,6 +22,38 @@ export function proximoStatus(status: string | null | undefined): StatusCircuito
   return String(n + 1) as StatusCircuito
 }
 
+type OrdemComLado = {
+  tipo?: string | null
+  terminal_id_orig?: string | null
+  terminal_id_dest?: string | null
+  status_term_orig?: string | null
+  status_term_dest?: string | null
+}
+
+type MovimentacaoComLado = {
+  status_circuito_orig?: string | null
+  status_circuito_dest?: string | null
+}
+
+/** Compra/entrada percorre o destino; venda/saída e demais ordens percorrem a origem. */
+export function ordemEhEntrada(ordem: OrdemComLado) {
+  return ordem.tipo === 'compra'
+    || (!ordem.terminal_id_orig && Boolean(ordem.terminal_id_dest))
+}
+
+export function statusOrdemCircuito(ordem: OrdemComLado) {
+  return ordemEhEntrada(ordem) ? ordem.status_term_dest : ordem.status_term_orig
+}
+
+export function statusMovimentacaoCircuito(
+  movimento: MovimentacaoComLado,
+  ordem: OrdemComLado
+) {
+  return ordemEhEntrada(ordem)
+    ? movimento.status_circuito_dest
+    : movimento.status_circuito_orig
+}
+
 export const FORMAS_PAGAMENTO = [
   { label: 'À vista', value: 'avista' },
   { label: 'Prazo', value: 'prazo' },

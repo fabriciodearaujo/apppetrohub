@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
-import { isAlcoolProduto, volume20FromAmb } from '~/utils/conversao'
+import { volume20FromAmb } from '~/utils/conversao'
 import { numOrNull } from '~/utils/operacao'
 import { litros } from '~/utils/estoque'
+import { mensagemDeErro } from '~/utils/erroApi'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -10,20 +11,22 @@ const client = useSupabaseClient<Database>()
 const route = useRoute()
 const auth = useAuthStore()
 const toast = useToast()
-const confirmDialog = useConfirmDialog()
-const { lookupAlcool, lookupPetroleo } = useConversao()
-const buscandoFcv = ref(false)
+const buscandoMedicao = ref(false)
 
 type Analise = Database['public']['Tables']['ordens_analises']['Row']
+type MedicaoLaboratorial = Database['public']['Tables']['temp_e_dens']['Row']
 
 const dataFiltro = ref(new Date().toISOString().slice(0, 10))
 const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
 const open = ref(false)
 const salvando = ref(false)
+const cancelamentoOpen = ref(false)
+const certificadoCancelamento = ref<Analise | null>(null)
 
 const form = reactive({
   tipo_analise: 'origem',
   terminal_id: (auth.usuario?.terminalId || undefined) as string | undefined,
+  tanque_id: undefined as string | undefined,
   movimentacao_id: undefined as string | undefined,
   produto_id: undefined as string | undefined,
   produto_nome: '',
@@ -38,6 +41,10 @@ const form = reactive({
   temperatura_ct: '',
   densidade_20c: '',
   fator_correcao: '',
+  medicao_laboratorio_id: null as string | null,
+  medicao_data_hora: null as string | null,
+  medicao_validade_ate: null as string | null,
+  medicao_erro: null as string | null,
   origem_ambiente: '',
   origem_20c: '',
   destino_ambiente: '',
@@ -85,36 +92,15 @@ const { data: produtos } = await useAsyncData('op-cert-prod', async () => {
   return data
 })
 
-async function buscarFcv() {
-  const temp = numOrNull(form.temperatura_amostra) ?? numOrNull(form.temperatura_ct)
-  const dens = numOrNull(form.densidade_observada)
-  if (temp == null || dens == null) {
-    toast.add({ title: 'Informe temperatura (amostra ou CT) e densidade observada.', color: 'warning' })
-    return
-  }
-  const tempFcv = numOrNull(form.temperatura_ct) ?? temp
-  buscandoFcv.value = true
-  try {
-    const prod = produtos.value?.find(x => x.id === form.produto_id)
-    const r = isAlcoolProduto(prod)
-      ? await lookupAlcool(temp, dens, tempFcv)
-      : await lookupPetroleo(temp, dens, tempFcv)
-    const densidade20Exibicao = r.dens20 >= 10 ? r.dens20 / 1000 : r.dens20
-    form.densidade_20c = String(Number(densidade20Exibicao.toFixed(4)))
-    form.fator_correcao = String(r.fcv)
-    if (form.tipo_analise === 'destino') {
-      recalcularVolumeDescarga()
-    } else {
-      const origAmb = numOrNull(form.origem_ambiente)
-      if (origAmb != null) form.origem_20c = String(Math.round(volume20FromAmb(origAmb, r.fcv)))
-    }
-    toast.add({ title: `FCV ${r.fcv} · dens20 ${form.densidade_20c} (${r.fonte})`, color: 'success' })
-  } catch (e) {
-    toast.add({ title: e instanceof Error ? e.message : 'Erro no lookup', color: 'error' })
-  } finally {
-    buscandoFcv.value = false
-  }
-}
+const { data: tanques } = await useAsyncData('op-cert-tanques', async () => {
+  const { data, error } = await client
+    .from('tanques')
+    .select('id, referencia, produto_id, terminal_id, capacidade, status')
+    .eq('status', 'Em operação')
+    .order('referencia')
+  if (error) throw error
+  return data
+})
 
 const { data: movsPendentes, refresh: refreshMovs } = await useAsyncData(
   'op-cert-movs',
@@ -147,7 +133,6 @@ const { data, pending, refresh } = await useAsyncData(
       .select('*')
       .gte('data_criacao', ini)
       .lte('data_criacao', fim)
-      .neq('status', 'cancelada')
       .order('data_criacao', { ascending: false })
 
     if (terminalId.value) q = q.eq('terminal_id', terminalId.value)
@@ -161,6 +146,13 @@ const { data, pending, refresh } = await useAsyncData(
 
 const terminalItems = computed(() => (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id })))
 const produtoItems = computed(() => (produtos.value ?? []).filter(p => p.ativo).map(p => ({ label: p.nome_dois || p.nome, value: p.id })))
+const tanqueItems = computed(() => (tanques.value ?? [])
+  .filter(tanque => (!form.terminal_id || tanque.terminal_id === form.terminal_id)
+    && (!form.produto_id || !tanque.produto_id || tanque.produto_id === form.produto_id))
+  .map(tanque => ({
+    label: `${tanque.referencia} · capacidade ${litros(tanque.capacidade)} L`,
+    value: tanque.id
+  })))
 function movimentoDestino(m: NonNullable<typeof movsPendentes.value>[number]) {
   return m.tipo_mov === 'entrada'
     || (m.tipo_mov_dest === 'entrada' && m.tipo_mov_orig !== 'saida')
@@ -197,6 +189,70 @@ const movItems = computed(() =>
   })
 )
 
+async function carregarMedicaoFormulario(
+  movimento: NonNullable<typeof movsPendentes.value>[number],
+  avisar = false
+) {
+  if (!movimento.ordem_id) {
+    form.medicao_erro = 'A movimentação não está vinculada a uma ordem.'
+    return
+  }
+
+  buscandoMedicao.value = true
+  form.medicao_erro = null
+  try {
+    const { data: medicoes, error } = await client.rpc('buscar_medicao_laboratorio', {
+      p_ordem_id: movimento.ordem_id,
+      p_movimentacao_id: movimento.id,
+      p_tipo_analise: form.tipo_analise,
+      p_momento: new Date().toISOString()
+    })
+    if (error) throw error
+
+    const medicao = (medicoes?.[0] ?? null) as MedicaoLaboratorial | null
+    if (!medicao) {
+      form.medicao_laboratorio_id = null
+      form.medicao_data_hora = null
+      form.medicao_validade_ate = null
+      form.temperatura_amostra = ''
+      form.densidade_observada = ''
+      form.temperatura_ct = ''
+      form.densidade_20c = ''
+      form.fator_correcao = ''
+      form.medicao_erro = form.tipo_analise === 'destino'
+        ? 'Nenhuma medição por caminhão válida foi encontrada para esta descarga.'
+        : 'Nenhuma medição horária válida foi encontrada para esta venda.'
+      if (avisar) toast.add({ title: form.medicao_erro, color: 'warning' })
+      return
+    }
+
+    form.medicao_laboratorio_id = medicao.id
+    form.medicao_data_hora = medicao.data_hora_medicao
+    form.medicao_validade_ate = medicao.validade_ate
+    form.temperatura_amostra = String(medicao.temp_amostra)
+    form.densidade_observada = String(medicao.densid_obs)
+    form.temperatura_ct = String(medicao.temp_ct)
+    const densidade20 = medicao.densidade_20c >= 10
+      ? medicao.densidade_20c / 1000
+      : medicao.densidade_20c
+    form.densidade_20c = String(Number(densidade20.toFixed(4)))
+    form.fator_correcao = String(medicao.fator_correcao)
+    if (form.tipo_analise === 'destino') {
+      recalcularVolumeDescarga()
+    } else {
+      const volumeOrigem = numOrNull(form.origem_ambiente)
+      form.origem_20c = volumeOrigem == null
+        ? ''
+        : String(Math.round(volume20FromAmb(volumeOrigem, medicao.fator_correcao)))
+    }
+  } catch (error) {
+    form.medicao_erro = mensagemDeErro(error, 'Não foi possível buscar a medição do laboratório.')
+    if (avisar) toast.add({ title: form.medicao_erro, color: 'error' })
+  } finally {
+    buscandoMedicao.value = false
+  }
+}
+
 watch(() => form.movimentacao_id, async (id) => {
   const m = movsDisponiveis.value.find(x => x.id === id)
   if (!m) {
@@ -207,6 +263,11 @@ watch(() => form.movimentacao_id, async (id) => {
     form.carreta2 = ''
     form.transportadora = ''
     form.motorista = ''
+    form.tanque_id = undefined
+    form.medicao_laboratorio_id = null
+    form.medicao_data_hora = null
+    form.medicao_validade_ate = null
+    form.medicao_erro = null
     return
   }
   const destino = movimentoDestino(m)
@@ -235,6 +296,8 @@ watch(() => form.movimentacao_id, async (id) => {
   } else {
     recalcularVolumeDescarga()
   }
+  const opcoesTanque = tanqueItems.value
+  form.tanque_id = opcoesTanque.length === 1 ? opcoesTanque[0]?.value : undefined
 
   const placaCavalo = m.placa?.[0]
   const { data: cavalo } = placaCavalo
@@ -266,6 +329,7 @@ watch(() => form.movimentacao_id, async (id) => {
   if (form.movimentacao_id !== id) return
   form.motorista = motoristaResult.data?.nome_dois || motoristaResult.data?.nome || ''
   form.transportadora = transportadoraResult.data?.nome_dois || transportadoraResult.data?.nome || ''
+  await carregarMedicaoFormulario(m)
 })
 
 watch(
@@ -276,6 +340,17 @@ watch(
 watch(() => form.produto_id, (id) => {
   const p = produtos.value?.find(x => x.id === id)
   if (p) form.produto_nome = p.nome_dois || p.nome
+  const opcoes = tanqueItems.value
+  if (!opcoes.some(item => item.value === form.tanque_id)) {
+    form.tanque_id = opcoes.length === 1 ? opcoes[0]?.value : undefined
+  }
+})
+
+watch([() => form.terminal_id, () => form.tipo_analise], () => {
+  const opcoes = tanqueItems.value
+  if (!opcoes.some(item => item.value === form.tanque_id)) {
+    form.tanque_id = opcoes.length === 1 ? opcoes[0]?.value : undefined
+  }
 })
 
 const movimentacaoSelecionada = computed(() =>
@@ -320,6 +395,7 @@ function novo() {
   Object.assign(form, {
     tipo_analise: 'origem',
     terminal_id: auth.usuario?.terminalId || terminalId.value || undefined,
+    tanque_id: undefined,
     movimentacao_id: undefined,
     produto_id: undefined,
     produto_nome: '',
@@ -334,6 +410,10 @@ function novo() {
     temperatura_ct: '',
     densidade_20c: '',
     fator_correcao: '',
+    medicao_laboratorio_id: null,
+    medicao_data_hora: null,
+    medicao_validade_ate: null,
+    medicao_erro: null,
     origem_ambiente: '',
     origem_20c: '',
     destino_ambiente: '',
@@ -344,6 +424,14 @@ function novo() {
 }
 
 async function emitir() {
+  if (!form.movimentacao_id) {
+    toast.add({ title: 'Selecione uma movimentação da ordem.', color: 'warning' })
+    return
+  }
+  if (!form.medicao_laboratorio_id) {
+    toast.add({ title: 'Aguarde uma medição oficial do laboratório antes de emitir.', color: 'warning' })
+    return
+  }
   if (!form.terminal_id || !form.produto_id) {
     toast.add({ title: 'Informe terminal e produto.', color: 'warning' })
     return
@@ -365,6 +453,10 @@ async function emitir() {
       toast.add({ title: 'Busque ou informe um FCV válido para calcular o volume a 20 °C.', color: 'warning' })
       return
     }
+  }
+  if (!form.tanque_id) {
+    toast.add({ title: `Selecione o tanque de ${form.tipo_analise === 'destino' ? 'destino' : 'origem'}.`, color: 'warning' })
+    return
   }
   salvando.value = true
   try {
@@ -406,6 +498,7 @@ async function emitir() {
         placa_cavalo: form.placa_cavalo.trim() || null,
         carreta1: form.carreta1.trim() || null,
         carreta2: form.carreta2.trim() || null,
+        medicao_laboratorio_id: form.medicao_laboratorio_id,
         temperatura_amostra: numOrNull(form.temperatura_amostra),
         densidade_observada: numOrNull(form.densidade_observada),
         temperatura_ct: numOrNull(form.temperatura_ct),
@@ -421,87 +514,32 @@ async function emitir() {
         analise_concluida: true,
         data_analise: agora.toISOString().slice(0, 10),
         hora_analise: agora.toTimeString().slice(0, 8),
-        tipo_operacao: mov?.tipo_op || null
+        tipo_operacao: mov?.tipo_op || null,
+        tanque_id: form.tanque_id
       })
       .select('id, numero_controle')
       .single()
 
     if (error) throw error
 
-    if (movimentos.length) {
-      const origens = movimentos.map(movimento => Number(
-        movimento.qtd_faturada ?? movimento.saida_amb ?? movimento.entrada_amb ?? 0
-      ))
-      const totalOrigem = origens.reduce((total, volume) => total + volume, 0)
-      const totalAmbiente = numOrNull(
-        form.tipo_analise === 'destino' ? form.destino_ambiente : form.origem_ambiente
-      ) ?? totalOrigem
-      const totalVinte = numOrNull(
-        form.tipo_analise === 'destino' ? form.destino_20c : form.origem_20c
-      ) ?? 0
-      let ambienteDistribuido = 0
-      let vinteDistribuido = 0
-
-      for (const [indice, movimento] of movimentos.entries()) {
-        const origem = origens[indice] ?? 0
-        const ultimo = indice === movimentos.length - 1
-        const proporcao = totalOrigem > 0 ? origem / totalOrigem : 0
-        const ambiente = form.tipo_analise === 'origem'
-          ? origem
-          : ultimo
-            ? Number((totalAmbiente - ambienteDistribuido).toFixed(3))
-            : Number((totalAmbiente * proporcao).toFixed(3))
-        const vinte = ultimo
-          ? totalVinte - vinteDistribuido
-          : Math.round(totalVinte * proporcao)
-        ambienteDistribuido += ambiente
-        vinteDistribuido += vinte
-
-        const patch: Database['public']['Tables']['movimentacoes']['Update'] = form.tipo_analise === 'origem'
-          ? {
-              status_circuito_orig: '5',
-              saida_amb: ambiente,
-              saida_vinte: vinte,
-              qtd_faturada: origem,
-              data_carga: agora.toISOString()
-            }
-          : {
-              status_circuito_dest: '5',
-              entrada_amb: ambiente,
-              entrada_vinte: vinte,
-              data_descarga: agora.toISOString()
-            }
-        const { error: movError } = await client
-          .from('movimentacoes')
-          .update(patch)
-          .eq('id', movimento.id)
-        if (movError) throw movError
-      }
-    }
-
     toast.add({ title: `Certificado #${row.numero_controle ?? ''} emitido`, color: 'success' })
     open.value = false
     await Promise.all([refresh(), refreshMovs()])
   } catch (e) {
-    toast.add({ title: e instanceof Error ? e.message : 'Erro ao emitir', color: 'error' })
+    toast.add({ title: mensagemDeErro(e, 'Erro ao emitir'), color: 'error' })
   } finally {
     salvando.value = false
   }
 }
 
-async function remover(a: Analise) {
-  const ok = await confirmDialog({
-    title: 'Excluir',
-    description: `Excluir certificado #${a.numero_controle}?`,
-    confirmLabel: 'Excluir'
-  })
-  if (!ok) return
-  const { error } = await client.from('ordens_analises').delete().eq('id', a.id)
-  if (error) {
-    toast.add({ title: error.message, color: 'error' })
-    return
-  }
-  await refresh()
+function solicitarCancelamento(a: Analise) {
+  certificadoCancelamento.value = a
+  cancelamentoOpen.value = true
+}
+
+async function aoCancelarCertificado() {
+  certificadoCancelamento.value = null
+  await Promise.all([refresh(), refreshMovs()])
 }
 </script>
 
@@ -582,6 +620,9 @@ async function remover(a: Analise) {
                 Tipo
               </th>
               <th class="py-2 pr-3 font-medium">
+                Status
+              </th>
+              <th class="py-2 pr-3 font-medium">
                 Comp.
               </th>
               <th class="py-2 pr-3 font-medium">
@@ -607,6 +648,7 @@ async function remover(a: Analise) {
               v-for="a in data"
               :key="a.id"
               class="border-b border-default/60"
+              :class="a.status === 'cancelada' ? 'opacity-65' : ''"
             >
               <td class="py-2.5 pr-3 font-medium">
                 {{ a.numero_controle ?? '—' }}
@@ -618,6 +660,20 @@ async function remover(a: Analise) {
                 >
                   {{ a.tipo_analise }}
                 </UBadge>
+              </td>
+              <td class="py-2.5 pr-3">
+                <UBadge
+                  variant="subtle"
+                  :color="a.status === 'cancelada' ? 'error' : 'success'"
+                >
+                  {{ a.status === 'cancelada' ? 'Cancelado' : 'Emitido' }}
+                </UBadge>
+                <p
+                  v-if="a.status === 'cancelada' && a.motivo_cancelamento"
+                  class="mt-1 max-w-52 text-xs text-muted"
+                >
+                  {{ a.motivo_cancelamento }}
+                </p>
               </td>
               <td class="py-2.5 pr-3 tabular-nums">
                 {{ a.n_compartimento ?? '—' }}
@@ -654,12 +710,14 @@ async function remover(a: Analise) {
               </td>
               <td class="py-2.5 text-right">
                 <UButton
+                  v-if="a.status !== 'cancelada'"
                   size="xs"
                   variant="ghost"
                   color="error"
-                  @click="remover(a)"
+                  icon="i-lucide-ban"
+                  @click="solicitarCancelamento(a)"
                 >
-                  Excluir
+                  Cancelar
                 </UButton>
               </td>
             </tr>
@@ -668,14 +726,24 @@ async function remover(a: Analise) {
       </div>
     </UCard>
 
-    <USlideover
+    <UModal
       v-model:open="open"
+      fullscreen
       title="Emitir certificado"
-      description="Vincula a uma movimentação do circuito e avança o status."
+      description="Confira a movimentação, a análise oficial e os volumes antes da emissão."
     >
       <template #body>
-        <div class="flex flex-col gap-4 p-1">
-          <div class="grid gap-3 sm:grid-cols-2">
+        <div class="mx-auto flex w-full max-w-7xl flex-col gap-5 px-1 pb-2">
+          <div class="flex items-center gap-2 border-b border-default pb-2">
+            <UIcon
+              name="i-lucide-truck"
+              class="size-5 text-primary"
+            />
+            <h3 class="font-semibold">
+              Dados da operação
+            </h3>
+          </div>
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <UFormField label="Tipo">
               <USelect
                 v-model="form.tipo_analise"
@@ -720,6 +788,19 @@ async function remover(a: Analise) {
                 class="w-full"
               />
             </UFormField>
+            <UFormField
+              :label="`Tanque de ${form.tipo_analise === 'destino' ? 'destino' : 'origem'}`"
+              required
+              :hint="form.tipo_analise === 'destino' ? 'Tanque que recebeu o produto' : 'Tanque que forneceu o produto'"
+            >
+              <USelect
+                v-model="form.tanque_id"
+                :items="tanqueItems"
+                value-key="value"
+                placeholder="Selecione pela referência"
+                class="w-full"
+              />
+            </UFormField>
             <UFormField label="NF">
               <UInput
                 v-model="form.notas_fiscais"
@@ -752,57 +833,109 @@ async function remover(a: Analise) {
             </UFormField>
           </div>
 
-          <h3 class="text-sm font-semibold">
-            Laboratório
-          </h3>
-          <div class="grid gap-3 sm:grid-cols-2">
-            <UFormField label="Temp. amostra">
-              <UInput
-                v-model="form.temperatura_amostra"
-                type="number"
-                class="w-full"
-              />
-            </UFormField>
-            <UFormField label="Dens. observada">
-              <UInput
-                v-model="form.densidade_observada"
-                type="number"
-                step="0.0001"
-                class="w-full"
-              />
-            </UFormField>
-            <UFormField label="Temp. CT">
-              <UInput
-                v-model="form.temperatura_ct"
-                type="number"
-                class="w-full"
-              />
-            </UFormField>
-            <UFormField label="Dens. 20°C">
-              <UInput
-                v-model="form.densidade_20c"
-                type="number"
-                step="0.0001"
-                class="w-full"
-              />
-            </UFormField>
-            <UFormField label="FCV">
-              <div class="flex gap-2">
-                <UInput
-                  v-model="form.fator_correcao"
-                  type="number"
-                  step="0.0001"
-                  class="w-full"
-                />
-                <UButton
-                  :loading="buscandoFcv"
-                  variant="soft"
-                  @click="buscarFcv"
-                >
-                  Buscar FCV
-                </UButton>
+          <div class="rounded-lg border border-default bg-elevated/40 p-4">
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <div class="flex items-center gap-2">
+                  <h3 class="text-sm font-semibold">
+                    Análise oficial do laboratório
+                  </h3>
+                  <UBadge
+                    v-if="form.medicao_laboratorio_id"
+                    color="success"
+                    variant="subtle"
+                  >
+                    Vinculada
+                  </UBadge>
+                </div>
+                <p class="mt-1 text-xs text-muted">
+                  Preenchida automaticamente pela movimentação selecionada.
+                </p>
               </div>
-            </UFormField>
+              <UButton
+                v-if="movimentacaoSelecionada"
+                icon="i-lucide-refresh-cw"
+                color="neutral"
+                variant="soft"
+                size="sm"
+                :loading="buscandoMedicao"
+                @click="carregarMedicaoFormulario(movimentacaoSelecionada, true)"
+              >
+                Atualizar
+              </UButton>
+            </div>
+
+            <div
+              v-if="buscandoMedicao"
+              class="mt-4 flex items-center gap-2 text-sm text-muted"
+            >
+              <UIcon
+                name="i-lucide-loader-circle"
+                class="size-4 animate-spin"
+              />
+              Buscando a medição aplicável…
+            </div>
+            <UAlert
+              v-else-if="form.medicao_erro"
+              class="mt-4"
+              color="warning"
+              variant="subtle"
+              icon="i-lucide-flask-conical-off"
+              title="Medição não encontrada"
+              :description="form.medicao_erro"
+            />
+            <div
+              v-else-if="form.medicao_laboratorio_id"
+              class="mt-4"
+            >
+              <p class="mb-3 text-xs text-muted">
+                Coletada em {{ new Date(form.medicao_data_hora!).toLocaleString('pt-BR') }}
+                · válida até {{ new Date(form.medicao_validade_ate!).toLocaleString('pt-BR') }}
+              </p>
+              <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                <UFormField label="Temp. amostra">
+                  <UInput
+                    v-model="form.temperatura_amostra"
+                    readonly
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField label="Dens. observada">
+                  <UInput
+                    v-model="form.densidade_observada"
+                    readonly
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField label="Temp. CT">
+                  <UInput
+                    v-model="form.temperatura_ct"
+                    readonly
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField label="Dens. 20°C">
+                  <UInput
+                    v-model="form.densidade_20c"
+                    readonly
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField label="FCV">
+                  <UInput
+                    v-model="form.fator_correcao"
+                    readonly
+                    class="w-full"
+                  />
+                </UFormField>
+              </div>
+            </div>
+            <p
+              v-else
+              class="mt-4 text-sm text-muted"
+            >
+              Selecione uma movimentação para buscar a medição oficial.
+            </p>
           </div>
 
           <div
@@ -813,9 +946,8 @@ async function remover(a: Analise) {
               :label="labelOrigemCompartimento"
               required
             >
-              <UInput
+              <LitrosInput
                 v-model="form.origem_ambiente"
-                type="number"
                 min="0"
                 step="0.001"
                 readonly
@@ -826,9 +958,9 @@ async function remover(a: Analise) {
               label="Seta (L)"
               required
             >
-              <UInput
+              <LitrosInput
                 v-model="form.valor_seta"
-                type="number"
+                signed
                 step="0.001"
                 placeholder="0"
                 class="w-full"
@@ -836,39 +968,41 @@ async function remover(a: Analise) {
             </UFormField>
           </div>
 
-          <h3 class="text-sm font-semibold">
-            Volumes
-          </h3>
-          <div class="grid gap-3 sm:grid-cols-2">
+          <div class="flex items-center gap-2 border-b border-default pb-2">
+            <UIcon
+              name="i-lucide-gauge"
+              class="size-5 text-primary"
+            />
+            <h3 class="font-semibold">
+              Volumes apurados
+            </h3>
+          </div>
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <template v-if="form.tipo_analise === 'origem'">
               <UFormField label="Origem amb. (L)">
-                <UInput
+                <LitrosInput
                   v-model="form.origem_ambiente"
-                  type="number"
                   class="w-full"
                 />
               </UFormField>
               <UFormField label="Origem 20°C (L)">
-                <UInput
+                <LitrosInput
                   v-model="form.origem_20c"
-                  type="number"
                   class="w-full"
                 />
               </UFormField>
             </template>
             <template v-else>
               <UFormField label="Destino amb. (L)">
-                <UInput
+                <LitrosInput
                   v-model="form.destino_ambiente"
-                  type="number"
                   readonly
                   class="w-full"
                 />
               </UFormField>
               <UFormField label="Destino 20°C (L)">
-                <UInput
+                <LitrosInput
                   v-model="form.destino_20c"
-                  type="number"
                   readonly
                   class="w-full"
                 />
@@ -878,23 +1012,35 @@ async function remover(a: Analise) {
         </div>
       </template>
       <template #footer>
-        <div class="flex justify-end gap-2">
-          <UButton
-            variant="ghost"
-            color="neutral"
-            @click="open = false"
-          >
-            Cancelar
-          </UButton>
-          <UButton
-            :loading="salvando"
-            icon="i-lucide-check"
-            @click="emitir"
-          >
-            Emitir
-          </UButton>
+        <div class="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3">
+          <p class="text-xs text-muted">
+            O certificado utilizará obrigatoriamente a medição oficial vinculada acima.
+          </p>
+          <div class="flex gap-2">
+            <UButton
+              variant="ghost"
+              color="neutral"
+              @click="open = false"
+            >
+              Cancelar
+            </UButton>
+            <UButton
+              :loading="salvando"
+              icon="i-lucide-check"
+              size="lg"
+              @click="emitir"
+            >
+              Emitir certificado
+            </UButton>
+          </div>
         </div>
       </template>
-    </USlideover>
+    </UModal>
+
+    <CancelarCertificadoModal
+      v-model:open="cancelamentoOpen"
+      :certificado="certificadoCancelamento"
+      @cancelado="aoCancelarCertificado"
+    />
   </div>
 </template>

@@ -438,9 +438,8 @@ function exportar() {
             />
           </UFormField>
           <UFormField label="Qtd (L)">
-            <UInput
+            <LitrosInput
               v-model="form.qtd"
-              type="number"
               class="w-full"
             />
           </UFormField>

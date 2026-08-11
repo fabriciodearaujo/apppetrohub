@@ -4,7 +4,10 @@ import {
   STATUS_CIRCUITO,
   colorStatusCircuito,
   labelStatusCircuito,
-  proximoStatus
+  ordemEhEntrada,
+  proximoStatus,
+  statusMovimentacaoCircuito,
+  statusOrdemCircuito
 } from '~/utils/circuito'
 import { litros } from '~/utils/estoque'
 
@@ -80,26 +83,65 @@ const movimentacaoParaCertificado = computed(() => {
   )
 })
 
+const movimentacaoParaRegularizacao = computed(() => {
+  const analise = (data.value?.analises ?? []).find(item =>
+    item.status !== 'cancelada'
+    && !item.tanque_id
+  )
+  if (!analise) return undefined
+  return (data.value?.movs ?? []).find(movimento =>
+    movimento.id === analise.movimentacao_id
+    || (analise.produto_id != null && movimento.produto_id === analise.produto_id)
+  )
+})
+
 const linkEmitirCertificado = computed(() => {
-  const movimentacaoId = movimentacaoParaCertificado.value?.id
+  const movimentacaoId = movimentacaoParaRegularizacao.value?.id
+    || movimentacaoParaCertificado.value?.id
   const query = movimentacaoId ? `?movimentacao=${movimentacaoId}` : ''
   return `/operacao/certificados/ordem/${id.value}${query}`
 })
 
+const statusAtual = computed(() => data.value?.ordem
+  ? statusOrdemCircuito(data.value.ordem)
+  : '1'
+)
+
 async function avancar() {
   const o = data.value?.ordem
   if (!o) return
-  const prox = proximoStatus(o.status_term_orig)
+  const prox = proximoStatus(statusOrdemCircuito(o))
   if (!prox) return
+  if (prox === '4' && (o.tipo === 'venda' || o.tipo === 'compra')) {
+    const entrada = ordemEhEntrada(o)
+    const movimentos = (data.value?.movs ?? []).filter(movimento => entrada
+      ? (movimento.tipo_mov === 'entrada' || movimento.tipo_mov_dest === 'entrada')
+      : (movimento.tipo_mov === 'saida' || movimento.tipo_mov_orig === 'saida')
+    )
+    const analises = (data.value?.analises ?? []).filter(analise =>
+      analise.tipo_analise === (entrada ? 'destino' : 'origem')
+      && analise.status !== 'cancelada'
+      && analise.tanque_id
+    )
+    const pendentes = movimentos.filter(movimento => !analises.some(analise =>
+      analise.movimentacao_id === movimento.id
+      || (movimento.produto_id != null && analise.produto_id === movimento.produto_id)
+    ))
+    if (pendentes.length) {
+      toast.add({
+        title: `Emita o certificado e registre o tanque de ${entrada ? 'destino' : 'origem'} antes de liberar a ${entrada ? 'compra' : 'venda'}.`,
+        color: 'warning'
+      })
+      return
+    }
+  }
   avancando.value = true
   try {
-    const patch: Database['public']['Tables']['ordens']['Update'] = {
-      status_term_orig: prox,
-      posicao_fila: prox === '2' ? new Date().toISOString() : null
-    }
-    const { error } = await client.from('ordens').update(patch).eq('id', o.id)
+    const { error } = await client.rpc('atualizar_status_ordem_circuito', {
+      p_ordem_id: o.id,
+      p_novo_status: prox
+    })
     if (error) throw error
-    await client.from('movimentacoes').update({ status_circuito_orig: prox }).eq('ordem_id', o.id)
     toast.add({ title: `Status → ${labelStatusCircuito(prox)}`, color: 'success' })
     await refresh()
   } catch (e) {
@@ -131,7 +173,7 @@ async function avancar() {
           Visão geral
         </UButton>
         <UButton
-          v-if="data?.ordem && proximoStatus(data.ordem.status_term_orig)"
+          v-if="data?.ordem && proximoStatus(statusAtual)"
           :loading="avancando"
           icon="i-lucide-arrow-right"
           @click="avancar"
@@ -153,8 +195,8 @@ async function avancar() {
         <UBadge
           v-for="s in STATUS_CIRCUITO"
           :key="s.value"
-          :color="String(data.ordem.status_term_orig) === s.value ? s.color : 'neutral'"
-          :variant="String(data.ordem.status_term_orig) === s.value ? 'solid' : 'subtle'"
+          :color="String(statusAtual) === s.value ? s.color : 'neutral'"
+          :variant="String(statusAtual) === s.value ? 'solid' : 'subtle'"
         >
           {{ s.label }}
         </UBadge>
@@ -191,10 +233,10 @@ async function avancar() {
               Status terminal
             </p>
             <UBadge
-              :color="colorStatusCircuito(data.ordem.status_term_orig)"
+              :color="colorStatusCircuito(statusAtual)"
               variant="subtle"
             >
-              {{ labelStatusCircuito(data.ordem.status_term_orig) }}
+              {{ labelStatusCircuito(statusAtual) }}
             </UBadge>
           </div>
           <div>
@@ -202,7 +244,7 @@ async function avancar() {
               Origem
             </p>
             <p class="font-medium">
-              {{ nomeTerminal(data.ordem.terminal_id_orig || data.ordem.terminal_id) }}
+              {{ nomeTerminal(data.ordem.terminal_id_orig) }}
             </p>
           </div>
           <div>
@@ -298,9 +340,9 @@ async function avancar() {
                 <td class="py-2.5">
                   <UBadge
                     variant="subtle"
-                    :color="colorStatusCircuito(m.status_circuito_orig)"
+                    :color="colorStatusCircuito(statusMovimentacaoCircuito(m, data.ordem))"
                   >
-                    {{ labelStatusCircuito(m.status_circuito_orig) }}
+                    {{ labelStatusCircuito(statusMovimentacaoCircuito(m, data.ordem)) }}
                   </UBadge>
                 </td>
               </tr>
@@ -340,12 +382,12 @@ async function avancar() {
             Certificados / análises
           </h2>
           <UButton
-            v-if="movimentacaoParaCertificado"
+            v-if="movimentacaoParaCertificado || movimentacaoParaRegularizacao"
             :to="linkEmitirCertificado"
             size="xs"
             icon="i-lucide-file-check"
           >
-            Emitir certificado
+            {{ movimentacaoParaRegularizacao ? 'Regularizar estoque' : 'Emitir certificado' }}
           </UButton>
         </div>
         <div

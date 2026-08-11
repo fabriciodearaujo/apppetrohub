@@ -9,5 +9,6 @@ export function mensagemDeErro(e: unknown, fallback: string) {
   return erro?.data?.message
     || erro?.data?.statusMessage
     || erro?.statusMessage
+    || erro?.message
     || fallback
 }

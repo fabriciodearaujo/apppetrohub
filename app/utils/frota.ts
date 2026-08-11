@@ -12,13 +12,15 @@ export function parseTanquesLitros(texto: string): number[] {
     .split(/[,;\s]+/)
     .map(s => s.trim())
     .filter(Boolean)
-    .map(s => Number(s.replace(',', '.')))
+    .map(s => Number(s.replace(/\./g, '').replace(',', '.')))
     .filter(n => !Number.isNaN(n) && n > 0)
 }
 
 export function formatTanquesLitros(m3: number[] | null | undefined) {
   if (!m3?.length) return '—'
-  return m3ParaLitros(m3).join(', ')
+  return m3ParaLitros(m3)
+    .map(litros => litros.toLocaleString('pt-BR'))
+    .join(', ')
 }
 
 export function normalizarPlaca(placa: string) {

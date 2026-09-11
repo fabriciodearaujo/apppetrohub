@@ -22,6 +22,10 @@ const veiculoId = ref<string | undefined>()
 const placaCavaloAvulsa = ref('')
 const reboqueUmId = ref<string | undefined>()
 const reboqueDoisId = ref<string | undefined>()
+const placaReboqueUmAvulsa = ref('')
+const placaReboqueDoisAvulsa = ref('')
+const capacidadesReboqueUmAvulso = ref<string[]>([])
+const capacidadesReboqueDoisAvulso = ref<string[]>([])
 const compartimentos = ref<Compartimento[]>([])
 
 const form = reactive({
@@ -105,26 +109,37 @@ const idsReboquesVinculados = computed(() => new Set(
 ))
 const ehReboque = (veiculo: NonNullable<typeof veiculos.value>[number]) =>
   idsReboquesVinculados.value.has(veiculo.id) || cadastroEhReboque(veiculo)
-const PREFIXO_CAVALO_AVULSO = 'avulso:'
+const PREFIXO_PLACA_AVULSA = 'avulso:'
 const veiculoItems = computed(() => {
   const cadastrados = (veiculos.value ?? [])
     .filter(veiculo => !ehReboque(veiculo))
     .map(v => ({ label: v.placa, value: v.id }))
   if (!placaCavaloAvulsa.value) return cadastrados
   return [
-    { label: `${placaCavaloAvulsa.value} · não cadastrado`, value: `${PREFIXO_CAVALO_AVULSO}${placaCavaloAvulsa.value}` },
+    { label: `${placaCavaloAvulsa.value} · não cadastrado`, value: `${PREFIXO_PLACA_AVULSA}${placaCavaloAvulsa.value}` },
     ...cadastrados
   ]
 })
-const reboqueUmItems = computed(() =>
-  (veiculos.value ?? [])
-    .filter(v => ehReboque(v) && v.id !== reboqueDoisId.value)
+function idCadastrado(valor: string | undefined) {
+  return valor?.startsWith(PREFIXO_PLACA_AVULSA) ? undefined : valor
+}
+
+function itensReboque(idOutro: string | undefined, placaAvulsa: string) {
+  const cadastrados = (veiculos.value ?? [])
+    .filter(v => ehReboque(v) && v.id !== idCadastrado(idOutro))
     .map(v => ({ label: v.placa, value: v.id }))
+  if (!placaAvulsa) return cadastrados
+  return [
+    { label: `${placaAvulsa} · não cadastrado`, value: `${PREFIXO_PLACA_AVULSA}${placaAvulsa}` },
+    ...cadastrados
+  ]
+}
+
+const reboqueUmItems = computed(() =>
+  itensReboque(reboqueDoisId.value, placaReboqueUmAvulsa.value)
 )
 const reboqueDoisItems = computed(() =>
-  (veiculos.value ?? [])
-    .filter(v => ehReboque(v) && v.id !== reboqueUmId.value)
-    .map(v => ({ label: v.placa, value: v.id }))
+  itensReboque(reboqueUmId.value, placaReboqueDoisAvulsa.value)
 )
 const terminalItems = computed(() =>
   (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id }))
@@ -137,7 +152,7 @@ const produtoItems = computed(() =>
 )
 
 const veiculoCadastradoId = computed(() =>
-  veiculoId.value?.startsWith(PREFIXO_CAVALO_AVULSO) ? undefined : veiculoId.value
+  idCadastrado(veiculoId.value)
 )
 const veiculo = computed(() => veiculos.value?.find(v => v.id === veiculoCadastradoId.value))
 const placaCavalo = computed(() => veiculo.value?.placa || placaCavaloAvulsa.value)
@@ -146,7 +161,7 @@ const conjuntoSelecionado = computed(() =>
 )
 
 const reboquesSelecionados = computed(() => {
-  const ids = [reboqueUmId.value, reboqueDoisId.value].filter(
+  const ids = [idCadastrado(reboqueUmId.value), idCadastrado(reboqueDoisId.value)].filter(
     (id): id is string => Boolean(id)
   )
   return ids
@@ -154,9 +169,21 @@ const reboquesSelecionados = computed(() => {
     .filter((item): item is NonNullable<typeof item> => Boolean(item))
 })
 
+const reboqueUm = computed(() =>
+  veiculos.value?.find(item => item.id === idCadastrado(reboqueUmId.value))
+)
+const reboqueDois = computed(() =>
+  veiculos.value?.find(item => item.id === idCadastrado(reboqueDoisId.value))
+)
+const placaReboqueUm = computed(() => reboqueUm.value?.placa || placaReboqueUmAvulsa.value)
+const placaReboqueDois = computed(() => reboqueDois.value?.placa || placaReboqueDoisAvulsa.value)
+const placasReboques = computed(() =>
+  [placaReboqueUm.value, placaReboqueDois.value].filter((placa): placa is string => Boolean(placa))
+)
+
 const placasSelecionadas = computed(() => [
   ...(placaCavalo.value ? [placaCavalo.value] : []),
-  ...reboquesSelecionados.value.map(item => item.placa)
+  ...placasReboques.value
 ])
 
 function usarPlacaNaoCadastrada(valor: string) {
@@ -176,12 +203,105 @@ function usarPlacaNaoCadastrada(valor: string) {
   }
 
   placaCavaloAvulsa.value = placa
-  veiculoId.value = `${PREFIXO_CAVALO_AVULSO}${placa}`
+  veiculoId.value = `${PREFIXO_PLACA_AVULSA}${placa}`
 }
 
 function selecionarVeiculo(valor: string | undefined) {
   veiculoId.value = valor
-  if (!valor?.startsWith(PREFIXO_CAVALO_AVULSO)) placaCavaloAvulsa.value = ''
+  if (!valor?.startsWith(PREFIXO_PLACA_AVULSA)) placaCavaloAvulsa.value = ''
+}
+
+function usarPlacaReboqueNaoCadastrada(valor: string, posicao: 1 | 2) {
+  const placa = normalizarPlaca(valor)
+  if (placa.length < 6) {
+    toast.add({ title: 'Informe uma placa de reboque válida.', color: 'warning' })
+    return
+  }
+
+  if (placaCavalo.value && normalizarPlaca(placaCavalo.value) === placa) {
+    toast.add({ title: 'A placa do reboque não pode ser igual à placa do cavalo.', color: 'warning' })
+    return
+  }
+
+  const outraPlaca = posicao === 1 ? placaReboqueDois.value : placaReboqueUm.value
+  if (outraPlaca && normalizarPlaca(outraPlaca) === placa) {
+    toast.add({ title: 'Este reboque já foi selecionado.', color: 'warning' })
+    return
+  }
+
+  const cadastrado = (veiculos.value ?? []).find(item =>
+    ehReboque(item) && normalizarPlaca(item.placa) === placa
+  )
+  if (cadastrado) {
+    selecionarReboque(cadastrado.id, posicao)
+    return
+  }
+
+  const cadastradoComoCavalo = (veiculos.value ?? []).some(item =>
+    !ehReboque(item) && normalizarPlaca(item.placa) === placa
+  )
+  if (cadastradoComoCavalo) {
+    toast.add({ title: 'Esta placa está cadastrada como veículo/cavalo.', color: 'warning' })
+    return
+  }
+
+  const idAvulso = `${PREFIXO_PLACA_AVULSA}${placa}`
+  if (posicao === 1) {
+    placaReboqueUmAvulsa.value = placa
+    reboqueUmId.value = idAvulso
+    capacidadesReboqueUmAvulso.value = ['']
+  } else {
+    placaReboqueDoisAvulsa.value = placa
+    reboqueDoisId.value = idAvulso
+    capacidadesReboqueDoisAvulso.value = ['']
+  }
+}
+
+function selecionarReboque(valor: string | null | undefined, posicao: 1 | 2) {
+  const id = valor || undefined
+  if (posicao === 1) {
+    reboqueUmId.value = id
+    if (!id?.startsWith(PREFIXO_PLACA_AVULSA)) {
+      placaReboqueUmAvulsa.value = ''
+      capacidadesReboqueUmAvulso.value = []
+    }
+  } else {
+    reboqueDoisId.value = id
+    if (!id?.startsWith(PREFIXO_PLACA_AVULSA)) {
+      placaReboqueDoisAvulsa.value = ''
+      capacidadesReboqueDoisAvulso.value = []
+    }
+  }
+}
+
+function usarPlacaReboqueUm(valor: string) {
+  usarPlacaReboqueNaoCadastrada(valor, 1)
+}
+
+function usarPlacaReboqueDois(valor: string) {
+  usarPlacaReboqueNaoCadastrada(valor, 2)
+}
+
+function selecionarReboqueUm(valor: string | null) {
+  selecionarReboque(valor, 1)
+}
+
+function selecionarReboqueDois(valor: string | null) {
+  selecionarReboque(valor, 2)
+}
+
+function adicionarCompartimentoAvulso(posicao: 1 | 2) {
+  const capacidades = posicao === 1
+    ? capacidadesReboqueUmAvulso
+    : capacidadesReboqueDoisAvulso
+  capacidades.value.push('')
+}
+
+function removerCompartimentoAvulso(posicao: 1 | 2, indice: number) {
+  const capacidades = posicao === 1
+    ? capacidadesReboqueUmAvulso
+    : capacidadesReboqueDoisAvulso
+  if (capacidades.value.length > 1) capacidades.value.splice(indice, 1)
 }
 
 function novoCompartimento(capacidadeL: number): Compartimento {
@@ -197,25 +317,39 @@ watch(veiculoId, () => {
   const conjunto = conjuntos.value?.find(item => item.cavalo_id === veiculoCadastradoId.value)
   reboqueUmId.value = conjunto?.reboque_um_id || undefined
   reboqueDoisId.value = conjunto?.reboque_dois_id || undefined
+  placaReboqueUmAvulsa.value = ''
+  placaReboqueDoisAvulsa.value = ''
+  capacidadesReboqueUmAvulso.value = []
+  capacidadesReboqueDoisAvulso.value = []
 })
 
-watch([veiculoId, reboqueUmId, reboqueDoisId], () => {
+watch([
+  veiculoId,
+  reboqueUmId,
+  reboqueDoisId,
+  () => capacidadesReboqueUmAvulso.value.join('|'),
+  () => capacidadesReboqueDoisAvulso.value.join('|')
+], () => {
   if (!placaCavalo.value) {
     compartimentos.value = []
     return
   }
-  if (!reboquesSelecionados.value.length) {
+  if (!placasReboques.value.length) {
     compartimentos.value = []
     return
   }
-  const tanquesReboques = reboquesSelecionados.value.flatMap(reboque => reboque.tanques || [])
-  const litrosArr = m3ParaLitros(tanquesReboques)
+  const capacidadesValidas = (capacidades: string[]) => capacidades
+    .map(Number)
+    .filter(capacidade => Number.isFinite(capacidade) && capacidade > 0)
+  const litrosReboqueUm = reboqueUm.value
+    ? m3ParaLitros(reboqueUm.value.tanques || [])
+    : capacidadesValidas(capacidadesReboqueUmAvulso.value)
+  const litrosReboqueDois = reboqueDois.value
+    ? m3ParaLitros(reboqueDois.value.tanques || [])
+    : capacidadesValidas(capacidadesReboqueDoisAvulso.value)
+  const litrosArr = [...litrosReboqueUm, ...litrosReboqueDois]
   if (!litrosArr.length) {
     compartimentos.value = []
-    toast.add({
-      title: 'Os reboques selecionados não possuem tanques cadastrados. Revise em Frota.',
-      color: 'warning'
-    })
     return
   }
   compartimentos.value = litrosArr.map(novoCompartimento)
@@ -248,8 +382,36 @@ async function salvar() {
     toast.add({ title: 'Selecione ou informe a placa do veículo.', color: 'warning' })
     return
   }
-  if (!reboquesSelecionados.value.length) {
-    toast.add({ title: 'Selecione ao menos um reboque.', color: 'warning' })
+  if (!placasReboques.value.length) {
+    toast.add({ title: 'Selecione ou informe ao menos um reboque.', color: 'warning' })
+    return
+  }
+  if (new Set(placasReboques.value.map(normalizarPlaca)).size !== placasReboques.value.length) {
+    toast.add({ title: 'Selecione reboques com placas diferentes.', color: 'warning' })
+    return
+  }
+  const avulsosSemCapacidade = [
+    { placa: placaReboqueUmAvulsa.value, capacidades: capacidadesReboqueUmAvulso.value },
+    { placa: placaReboqueDoisAvulsa.value, capacidades: capacidadesReboqueDoisAvulso.value }
+  ].find(item => item.placa && (
+    !item.capacidades.length
+    || item.capacidades.some(capacidade => !Number.isFinite(Number(capacidade)) || Number(capacidade) <= 0)
+  ))
+  if (avulsosSemCapacidade) {
+    toast.add({
+      title: `Informe a capacidade de todos os compartimentos do reboque ${avulsosSemCapacidade.placa}.`,
+      color: 'warning'
+    })
+    return
+  }
+  const reboqueSemTanque = reboquesSelecionados.value.find(reboque =>
+    !m3ParaLitros(reboque.tanques || []).length
+  )
+  if (reboqueSemTanque) {
+    toast.add({
+      title: `O reboque ${reboqueSemTanque.placa} não possui compartimentos cadastrados.`,
+      color: 'warning'
+    })
     return
   }
   if (!preenchidos.value.length) {
@@ -439,25 +601,45 @@ async function salvar() {
             </template>
           </UInputMenu>
         </UFormField>
-        <UFormField label="Reboque 1">
+        <UFormField
+          label="Reboque 1"
+          help="Você também pode digitar uma placa não cadastrada."
+        >
           <UInputMenu
-            v-model="reboqueUmId"
+            :model-value="reboqueUmId"
             :items="reboqueUmItems"
             value-key="value"
             clear
+            create-item
             placeholder="Digite a placa"
             class="w-full"
-          />
+            @update:model-value="selecionarReboqueUm"
+            @create="usarPlacaReboqueUm"
+          >
+            <template #create-item-label="{ item }">
+              Usar placa {{ normalizarPlaca(item) }}
+            </template>
+          </UInputMenu>
         </UFormField>
-        <UFormField label="Reboque 2">
+        <UFormField
+          label="Reboque 2"
+          help="Opcional; aceita placa não cadastrada."
+        >
           <UInputMenu
-            v-model="reboqueDoisId"
+            :model-value="reboqueDoisId"
             :items="reboqueDoisItems"
             value-key="value"
             clear
+            create-item
             placeholder="Digite a placa"
             class="w-full"
-          />
+            @update:model-value="selecionarReboqueDois"
+            @create="usarPlacaReboqueDois"
+          >
+            <template #create-item-label="{ item }">
+              Usar placa {{ normalizarPlaca(item) }}
+            </template>
+          </UInputMenu>
         </UFormField>
         <UFormField
           label="Terminal"
@@ -501,6 +683,101 @@ async function salvar() {
           v-model="form.veic_parcial"
           label="Veículo parcial (nem todos os tanques)"
         />
+      </div>
+    </UCard>
+
+    <UCard v-if="placaReboqueUmAvulsa || placaReboqueDoisAvulsa">
+      <div class="flex flex-col gap-5">
+        <div>
+          <h2 class="font-medium">
+            Compartimentos dos reboques não cadastrados
+          </h2>
+          <p class="mt-1 text-sm text-muted">
+            Informe a capacidade de cada compartimento para montar a ordem corretamente.
+          </p>
+        </div>
+
+        <div
+          v-if="placaReboqueUmAvulsa"
+          class="flex flex-col gap-3 rounded-lg border border-default p-4"
+        >
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-sm font-medium">Reboque {{ placaReboqueUmAvulsa }}</span>
+            <UButton
+              size="xs"
+              variant="soft"
+              icon="i-lucide-plus"
+              @click="adicionarCompartimentoAvulso(1)"
+            >
+              Compartimento
+            </UButton>
+          </div>
+          <div
+            v-for="(_, indice) in capacidadesReboqueUmAvulso"
+            :key="indice"
+            class="flex items-end gap-2"
+          >
+            <UFormField
+              :label="`Capacidade do compartimento ${indice + 1} (L)`"
+              required
+              class="flex-1"
+            >
+              <LitrosInput
+                v-model="capacidadesReboqueUmAvulso[indice]"
+                class="w-full"
+              />
+            </UFormField>
+            <UButton
+              v-if="capacidadesReboqueUmAvulso.length > 1"
+              color="error"
+              variant="ghost"
+              icon="i-lucide-trash-2"
+              aria-label="Remover compartimento"
+              @click="removerCompartimentoAvulso(1, indice)"
+            />
+          </div>
+        </div>
+
+        <div
+          v-if="placaReboqueDoisAvulsa"
+          class="flex flex-col gap-3 rounded-lg border border-default p-4"
+        >
+          <div class="flex items-center justify-between gap-3">
+            <span class="text-sm font-medium">Reboque {{ placaReboqueDoisAvulsa }}</span>
+            <UButton
+              size="xs"
+              variant="soft"
+              icon="i-lucide-plus"
+              @click="adicionarCompartimentoAvulso(2)"
+            >
+              Compartimento
+            </UButton>
+          </div>
+          <div
+            v-for="(_, indice) in capacidadesReboqueDoisAvulso"
+            :key="indice"
+            class="flex items-end gap-2"
+          >
+            <UFormField
+              :label="`Capacidade do compartimento ${indice + 1} (L)`"
+              required
+              class="flex-1"
+            >
+              <LitrosInput
+                v-model="capacidadesReboqueDoisAvulso[indice]"
+                class="w-full"
+              />
+            </UFormField>
+            <UButton
+              v-if="capacidadesReboqueDoisAvulso.length > 1"
+              color="error"
+              variant="ghost"
+              icon="i-lucide-trash-2"
+              aria-label="Remover compartimento"
+              @click="removerCompartimentoAvulso(2, indice)"
+            />
+          </div>
+        </div>
       </div>
     </UCard>
 

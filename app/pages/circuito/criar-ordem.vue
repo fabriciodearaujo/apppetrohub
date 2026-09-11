@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
-import { m3ParaLitros } from '~/utils/frota'
+import { m3ParaLitros, normalizarPlaca } from '~/utils/frota'
 import { cadastroEhReboque } from '~/utils/frotaClassificacao'
 
 definePageMeta({ middleware: ['auth'] })
@@ -19,6 +19,7 @@ type Compartimento = {
 
 const salvando = ref(false)
 const veiculoId = ref<string | undefined>()
+const placaCavaloAvulsa = ref('')
 const reboqueUmId = ref<string | undefined>()
 const reboqueDoisId = ref<string | undefined>()
 const compartimentos = ref<Compartimento[]>([])
@@ -104,11 +105,17 @@ const idsReboquesVinculados = computed(() => new Set(
 ))
 const ehReboque = (veiculo: NonNullable<typeof veiculos.value>[number]) =>
   idsReboquesVinculados.value.has(veiculo.id) || cadastroEhReboque(veiculo)
-const veiculoItems = computed(() =>
-  (veiculos.value ?? [])
+const PREFIXO_CAVALO_AVULSO = 'avulso:'
+const veiculoItems = computed(() => {
+  const cadastrados = (veiculos.value ?? [])
     .filter(veiculo => !ehReboque(veiculo))
     .map(v => ({ label: v.placa, value: v.id }))
-)
+  if (!placaCavaloAvulsa.value) return cadastrados
+  return [
+    { label: `${placaCavaloAvulsa.value} · não cadastrado`, value: `${PREFIXO_CAVALO_AVULSO}${placaCavaloAvulsa.value}` },
+    ...cadastrados
+  ]
+})
 const reboqueUmItems = computed(() =>
   (veiculos.value ?? [])
     .filter(v => ehReboque(v) && v.id !== reboqueDoisId.value)
@@ -129,9 +136,13 @@ const produtoItems = computed(() =>
   (produtos.value ?? []).filter(p => p.ativo).map(p => ({ label: p.nome_dois || p.nome, value: p.id }))
 )
 
-const veiculo = computed(() => veiculos.value?.find(v => v.id === veiculoId.value))
+const veiculoCadastradoId = computed(() =>
+  veiculoId.value?.startsWith(PREFIXO_CAVALO_AVULSO) ? undefined : veiculoId.value
+)
+const veiculo = computed(() => veiculos.value?.find(v => v.id === veiculoCadastradoId.value))
+const placaCavalo = computed(() => veiculo.value?.placa || placaCavaloAvulsa.value)
 const conjuntoSelecionado = computed(() =>
-  conjuntos.value?.find(conjunto => conjunto.cavalo_id === veiculoId.value)
+  conjuntos.value?.find(conjunto => conjunto.cavalo_id === veiculoCadastradoId.value)
 )
 
 const reboquesSelecionados = computed(() => {
@@ -144,9 +155,34 @@ const reboquesSelecionados = computed(() => {
 })
 
 const placasSelecionadas = computed(() => [
-  ...(veiculo.value ? [veiculo.value.placa] : []),
+  ...(placaCavalo.value ? [placaCavalo.value] : []),
   ...reboquesSelecionados.value.map(item => item.placa)
 ])
+
+function usarPlacaNaoCadastrada(valor: string) {
+  const placa = normalizarPlaca(valor)
+  if (placa.length < 6) {
+    toast.add({ title: 'Informe uma placa válida.', color: 'warning' })
+    return
+  }
+
+  const cadastrado = (veiculos.value ?? []).find(item =>
+    !ehReboque(item) && normalizarPlaca(item.placa) === placa
+  )
+  if (cadastrado) {
+    placaCavaloAvulsa.value = ''
+    veiculoId.value = cadastrado.id
+    return
+  }
+
+  placaCavaloAvulsa.value = placa
+  veiculoId.value = `${PREFIXO_CAVALO_AVULSO}${placa}`
+}
+
+function selecionarVeiculo(valor: string | undefined) {
+  veiculoId.value = valor
+  if (!valor?.startsWith(PREFIXO_CAVALO_AVULSO)) placaCavaloAvulsa.value = ''
+}
 
 function novoCompartimento(capacidadeL: number): Compartimento {
   return {
@@ -157,14 +193,14 @@ function novoCompartimento(capacidadeL: number): Compartimento {
   }
 }
 
-watch(veiculoId, (id) => {
-  const conjunto = conjuntos.value?.find(item => item.cavalo_id === id)
+watch(veiculoId, () => {
+  const conjunto = conjuntos.value?.find(item => item.cavalo_id === veiculoCadastradoId.value)
   reboqueUmId.value = conjunto?.reboque_um_id || undefined
   reboqueDoisId.value = conjunto?.reboque_dois_id || undefined
 })
 
 watch([veiculoId, reboqueUmId, reboqueDoisId], () => {
-  if (!veiculo.value) {
+  if (!placaCavalo.value) {
     compartimentos.value = []
     return
   }
@@ -208,8 +244,8 @@ async function salvar() {
     toast.add({ title: 'Selecione o terminal.', color: 'warning' })
     return
   }
-  if (!veiculo.value) {
-    toast.add({ title: 'Selecione o veículo.', color: 'warning' })
+  if (!placaCavalo.value) {
+    toast.add({ title: 'Selecione ou informe a placa do veículo.', color: 'warning' })
     return
   }
   if (!reboquesSelecionados.value.length) {
@@ -385,15 +421,23 @@ async function salvar() {
         </UFormField>
         <UFormField
           label="Veículo / cavalo"
+          help="Se a placa não estiver cadastrada, digite-a e escolha “Usar placa”."
           required
         >
           <UInputMenu
-            v-model="veiculoId"
+            :model-value="veiculoId"
             :items="veiculoItems"
             value-key="value"
+            create-item
             placeholder="Digite a placa"
             class="w-full"
-          />
+            @update:model-value="selecionarVeiculo"
+            @create="usarPlacaNaoCadastrada"
+          >
+            <template #create-item-label="{ item }">
+              Usar placa {{ normalizarPlaca(item) }}
+            </template>
+          </UInputMenu>
         </UFormField>
         <UFormField label="Reboque 1">
           <UInputMenu

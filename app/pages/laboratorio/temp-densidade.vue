@@ -56,13 +56,11 @@ const { data: terminais } = await useAsyncData('lab-terminais', async () => {
   return data
 })
 
-const { data: movimentacoes } = await useAsyncData('lab-movimentacoes', async () => {
-  const desde = new Date(Date.now() - 7 * 86400000).toISOString()
+const { data: movimentacoes, refresh: refreshMovimentacoes } = await useAsyncData('lab-movimentacoes', async () => {
   const { data, error } = await client
     .from('movimentacoes')
     .select('id, ordem_id, placa, produto_id, tipo_op, tipo_mov_orig, tipo_mov_dest, terminal_orig_id, terminal_dest_id, n_compartimento, ordens(n_controle,tipo)')
-    .gte('data_mov', desde)
-    .order('data_mov', { ascending: false })
+    .order('created_at', { ascending: false })
     .limit(300)
   if (error) throw error
   return data as unknown as MovimentoLab[]
@@ -152,7 +150,8 @@ function nomeTerminal(id: string | null) {
   return terminais.value?.find(t => t.id === id)?.nome || '—'
 }
 
-function novo() {
+async function novo() {
+  await refreshMovimentacoes()
   Object.assign(form, {
     escopo: 'horaria',
     etapa: 'origem',

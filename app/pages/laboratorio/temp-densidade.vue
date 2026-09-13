@@ -1,14 +1,30 @@
 <script setup lang="ts">
-import type { Database } from '~/types/database.types'
+import type { Database, Json } from '~/types/database.types'
 import { mensagemDeErro } from '~/utils/erroApi'
+import {
+  calcularMedicaoCompartimentos,
+  lerDadosLaboratoriais,
+  numeroLaboratorial,
+  type MedicaoCompartimento
+} from '~/utils/medicaoCompartimentos'
 
 definePageMeta({ middleware: ['auth'] })
 
-type Medicao = Database['public']['Tables']['temp_e_dens']['Row']
+type Medicao = Database['public']['Tables']['temp_e_dens']['Row'] & {
+  movimentacoes?: { compartimentos: Json } | null
+}
+type CompartimentoLab = { numero: number, capacidade_l: number, quantidade_amb: number }
+type CamposCompartimento = { numero: number, temp_amostra: string, densid_obs: string, temp_ct: string }
 type MovimentoLab = Pick<Database['public']['Tables']['movimentacoes']['Row'],
   'id' | 'ordem_id' | 'placa' | 'produto_id' | 'tipo_op' | 'tipo_mov_orig' | 'tipo_mov_dest'
-  | 'terminal_orig_id' | 'terminal_dest_id' | 'n_compartimento'> & {
-    ordens?: { n_controle: number | null, tipo: string } | null
+  | 'terminal_orig_id' | 'terminal_dest_id' | 'n_compartimento' | 'compartimentos'> & {
+    ordens?: {
+      n_controle: number | null
+      tipo: string
+      terminal_id: string | null
+      terminal_id_orig: string | null
+      terminal_id_dest: string | null
+    } | null
   }
 
 const client = useSupabaseClient<Database>()
@@ -23,6 +39,8 @@ const cancelamentoOpen = ref(false)
 const cancelando = ref(false)
 const medicaoCancelamento = ref<Medicao | null>(null)
 const motivoCancelamento = ref('')
+const detalhesMedicaoId = ref<string | null>(null)
+const medicoesCompartimentos = ref<CamposCompartimento[]>([])
 
 function agoraLocalInput() {
   const agora = new Date()
@@ -59,7 +77,7 @@ const { data: terminais } = await useAsyncData('lab-terminais', async () => {
 const { data: movimentacoes, refresh: refreshMovimentacoes } = await useAsyncData('lab-movimentacoes', async () => {
   const { data, error } = await client
     .from('movimentacoes')
-    .select('id, ordem_id, placa, produto_id, tipo_op, tipo_mov_orig, tipo_mov_dest, terminal_orig_id, terminal_dest_id, n_compartimento, ordens(n_controle,tipo)')
+    .select('id, ordem_id, placa, produto_id, tipo_op, tipo_mov_orig, tipo_mov_dest, terminal_orig_id, terminal_dest_id, n_compartimento, compartimentos, ordens(n_controle,tipo,terminal_id,terminal_id_orig,terminal_id_dest)')
     .order('created_at', { ascending: false })
     .limit(300)
   if (error) throw error
@@ -71,7 +89,16 @@ const { data, pending, refresh } = await useAsyncData('lab-temp-dens', async () 
   if (!auth.isAdmin && auth.usuario?.terminalId) q = q.eq('terminal_id', auth.usuario.terminalId)
   const { data, error } = await q
   if (error) throw error
-  return data as Medicao[]
+  const ids = [...new Set((data ?? []).map(medicao => medicao.movimentacao_id).filter((id): id is string => Boolean(id)))]
+  const { data: movimentos, error: erroMovimentos } = ids.length
+    ? await client.from('movimentacoes').select('id, compartimentos').in('id', ids)
+    : { data: [], error: null }
+  if (erroMovimentos) throw erroMovimentos
+  const porId = new Map((movimentos ?? []).map(movimento => [movimento.id, movimento]))
+  return (data ?? []).map(medicao => ({
+    ...medicao,
+    movimentacoes: medicao.movimentacao_id ? porId.get(medicao.movimentacao_id) || null : null
+  })) as Medicao[]
 })
 
 const filtradas = computed(() => {
@@ -92,35 +119,56 @@ const medias = computed(() => {
   }
   return {
     temp_amostra: avg(m => m.temp_amostra),
-    densid_obs: avg(m => m.densid_obs),
+    densid_obs: avg(m => m.densid_obs < 10 ? m.densid_obs * 1000 : m.densid_obs),
     temp_ct: avg(m => m.temp_ct),
     n: list.length
   }
 })
 
 const produtoItems = computed(() =>
-  (produtos.value ?? []).filter(p => p.ativo).map(p => ({ label: p.nome, value: p.id }))
+  (produtos.value ?? []).filter(p => p.ativo || p.id === form.produto_id).map(p => ({ label: p.nome, value: p.id }))
 )
 const terminalItems = computed(() =>
-  (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id }))
+  (terminais.value ?? []).filter(t => t.ativo || t.id === form.terminal_id).map(t => ({ label: t.nome, value: t.id }))
 )
 const movimentacaoItems = computed(() => (movimentacoes.value ?? [])
-  .filter(m => !form.produto_id || m.produto_id === form.produto_id)
+  .filter(m => !!form.movimentacao_id || !form.produto_id || m.produto_id === form.produto_id)
   .filter((m) => {
-    if (!form.terminal_id) return true
-    const terminal = form.etapa === 'destino' ? m.terminal_dest_id : m.terminal_orig_id
+    if (form.movimentacao_id || !form.terminal_id) return true
+    const terminal = terminalMovimento(m)
     return terminal === form.terminal_id
   })
   .map((m) => {
     const placa = m.placa?.filter(Boolean).join(' / ') || 'sem placa'
+    const compartimentos = lerCompartimentos(m.compartimentos)
+    const resumoCompartimentos = compartimentos.length
+      ? ` · comp. ${compartimentos.map(item => item.numero).join(' + ')}`
+      : (m.n_compartimento ? ` · comp. ${m.n_compartimento}` : '')
     return {
-      label: `#${m.ordens?.n_controle ?? '—'} · ${placa} · ${m.tipo_op}${m.n_compartimento ? ` · comp. ${m.n_compartimento}` : ''}`,
+      label: `#${m.ordens?.n_controle ?? '—'} · ${placa} · ${nomeProduto(m.produto_id)} · ${m.tipo_op}${resumoCompartimentos}`,
       value: m.id
     }
   }))
 
+const movimentoSelecionado = computed(() => form.escopo === 'veiculo'
+  ? movimentacoes.value?.find(item => item.id === form.movimentacao_id)
+  : undefined)
+const etapaUnicaMovimento = computed(() => {
+  const movimento = movimentoSelecionado.value
+  return movimento
+    ? Boolean(movimento.tipo_mov_orig === 'saida') !== Boolean(movimento.tipo_mov_dest === 'entrada')
+    : false
+})
+const compartimentosSelecionados = computed(() => lerCompartimentos(movimentoSelecionado.value?.compartimentos))
+const usarMediasCompartimentos = computed(() => compartimentosSelecionados.value.length > 1)
+const apuracaoCompartimentos = computed(() => calcularMedicaoCompartimentos(medicoesCompartimentos.value))
+
 watch(() => form.escopo, (escopo) => {
   form.etapa = escopo === 'horaria' ? 'origem' : 'destino'
+  medicoesCompartimentos.value = []
+  form.temp_amostra = ''
+  form.densid_obs = ''
+  form.temp_ct = ''
   if (escopo === 'horaria') {
     form.placa = ''
     form.ordem_id = undefined
@@ -128,17 +176,70 @@ watch(() => form.escopo, (escopo) => {
   }
 })
 
+watch(() => form.movimentacao_id, (id) => {
+  const movimento = movimentacoes.value?.find(item => item.id === id)
+  if (!movimento) return
+  form.etapa = movimento.tipo_mov_dest === 'entrada' ? 'destino' : 'origem'
+})
+
 watch([() => form.movimentacao_id, () => form.etapa], ([id]) => {
-  if (!id) return
+  if (!id) {
+    form.ordem_id = undefined
+    medicoesCompartimentos.value = []
+    return
+  }
   const movimento = movimentacoes.value?.find(item => item.id === id)
   if (!movimento) return
   form.ordem_id = movimento.ordem_id || undefined
   form.produto_id = movimento.produto_id || undefined
-  form.terminal_id = form.etapa === 'destino'
-    ? (movimento.terminal_dest_id || undefined)
-    : (movimento.terminal_orig_id || undefined)
+  form.terminal_id = terminalMovimento(movimento) || undefined
   form.placa = movimento.placa?.[0] || ''
+  form.temp_amostra = ''
+  form.densid_obs = ''
+  form.temp_ct = ''
+  medicoesCompartimentos.value = lerCompartimentos(movimento.compartimentos).map(item => ({
+    numero: item.numero,
+    temp_amostra: '',
+    densid_obs: '',
+    temp_ct: ''
+  }))
 })
+
+function terminalMovimento(movimento: MovimentoLab) {
+  return form.etapa === 'destino'
+    ? (movimento.terminal_dest_id || movimento.ordens?.terminal_id_dest || movimento.ordens?.terminal_id)
+    : (movimento.terminal_orig_id || movimento.ordens?.terminal_id_orig || movimento.ordens?.terminal_id)
+}
+
+function lerCompartimentos(valor: Json | undefined): CompartimentoLab[] {
+  if (!Array.isArray(valor)) return []
+  return valor.flatMap((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return []
+    const numero = numeroLaboratorial(item.numero)
+    const capacidade = numeroLaboratorial(item.capacidade_l)
+    const quantidade = numeroLaboratorial(item.quantidade_amb)
+    if (numero === null || !Number.isInteger(numero) || numero < 1 || capacidade === null || quantidade === null) return []
+    return [{ numero, capacidade_l: capacidade, quantidade_amb: quantidade }]
+  })
+}
+
+function detalhesCompartimentos(medicao: Medicao): MedicaoCompartimento[] {
+  if (!Array.isArray(medicao.medicoes_compartimentos)) return []
+  return medicao.medicoes_compartimentos.flatMap((item) => {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) return []
+    const numero = numeroLaboratorial(item.numero)
+    const dados = lerDadosLaboratoriais({
+      temp_amostra: item.temp_amostra,
+      densid_obs: item.densid_obs,
+      temp_ct: item.temp_ct
+    })
+    return numero !== null && dados ? [{ numero, ...dados }] : []
+  })
+}
+
+function volumeCompartimento(medicao: Medicao, numero: number) {
+  return lerCompartimentos(medicao.movimentacoes?.compartimentos).find(item => item.numero === numero)?.quantidade_amb
+}
 
 function nomeProduto(id: string | null) {
   if (!id) return '—'
@@ -152,6 +253,7 @@ function nomeTerminal(id: string | null) {
 
 async function novo() {
   await refreshMovimentacoes()
+  medicoesCompartimentos.value = []
   Object.assign(form, {
     escopo: 'horaria',
     etapa: 'origem',
@@ -169,19 +271,28 @@ async function novo() {
 }
 
 async function salvar() {
-  const tempAmostra = Number(form.temp_amostra)
-  const densidade = Number(form.densid_obs)
-  const tempCt = Number(form.temp_ct)
+  const apuracao = usarMediasCompartimentos.value ? apuracaoCompartimentos.value : null
+  const valores = usarMediasCompartimentos.value ? apuracao?.medias : lerDadosLaboratoriais(form)
   if (!form.produto_id || !form.terminal_id || !form.data_hora_medicao
-    || !Number.isFinite(tempAmostra) || !Number.isFinite(densidade) || !Number.isFinite(tempCt)) {
-    toast.add({ title: 'Preencha produto, terminal, horário e todos os valores laboratoriais.', color: 'warning' })
+    || !valores) {
+    toast.add({
+      title: usarMediasCompartimentos.value
+        ? 'Preencha produto, terminal, horário e as três medições de cada compartimento.'
+        : 'Preencha produto, terminal, horário e todos os valores laboratoriais.',
+      color: 'warning'
+    })
     return
   }
+  const { temp_amostra: tempAmostra, densid_obs: densidade, temp_ct: tempCt } = valores
   if (form.escopo === 'veiculo' && !form.movimentacao_id && !form.placa.trim()) {
     toast.add({ title: 'Selecione a ordem/movimentação ou informe a placa do caminhão.', color: 'warning' })
     return
   }
   const dataHora = new Date(form.data_hora_medicao)
+  if (!Number.isFinite(dataHora.getTime())) {
+    toast.add({ title: 'Informe uma data e hora válidas.', color: 'warning' })
+    return
+  }
   if (dataHora.getTime() > Date.now() + 5 * 60000) {
     toast.add({ title: 'O horário da medição não pode estar no futuro.', color: 'warning' })
     return
@@ -201,6 +312,7 @@ async function salvar() {
       temp_amostra: tempAmostra,
       densid_obs: densidade,
       temp_ct: tempCt,
+      medicoes_compartimentos: apuracao?.medicoes || [],
       produto_id: form.produto_id,
       terminal_id: form.terminal_id,
       ordem_id: form.ordem_id || null,
@@ -249,7 +361,16 @@ async function cancelarMedicao() {
 
 function fmt(n: number | null | undefined) {
   if (n == null) return '—'
-  return Number(n).toFixed(2)
+  return Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+}
+
+function fmtDensidade(n: number | null | undefined) {
+  if (n == null) return '—'
+  return (n < 10 ? n : n / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })
+}
+
+function fmtLitros(n: number | null | undefined) {
+  return n == null ? '—' : n.toLocaleString('pt-BR', { maximumFractionDigits: 3 })
 }
 </script>
 
@@ -303,7 +424,7 @@ function fmt(n: number | null | undefined) {
           Temp. amostra média: {{ fmt(medias.temp_amostra) }}
         </UBadge>
         <UBadge variant="subtle">
-          Dens. obs média: {{ fmt(medias.densid_obs) }}
+          Dens. obs média: {{ fmtDensidade(medias.densid_obs) }} g/mL
         </UBadge>
         <UBadge variant="subtle">
           Temp. CT média: {{ fmt(medias.temp_ct) }}
@@ -341,7 +462,7 @@ function fmt(n: number | null | undefined) {
                 T. amostra
               </th>
               <th class="py-2 pr-3 font-medium">
-                Dens. obs
+                Dens. obs (g/mL)
               </th>
               <th class="py-2 pr-3 font-medium">
                 T. CT
@@ -353,72 +474,129 @@ function fmt(n: number | null | undefined) {
             </tr>
           </thead>
           <tbody>
-            <tr
+            <template
               v-for="m in filtradas"
               :key="m.id"
-              class="border-b border-default/60"
-              :class="m.status === 'cancelada' ? 'opacity-55' : ''"
             >
-              <td class="py-3 pr-3 whitespace-nowrap">
-                <div>{{ new Date(m.data_hora_medicao).toLocaleString('pt-BR') }}</div>
-                <div class="text-xs text-muted mt-0.5">
-                  Válida até {{ new Date(m.validade_ate).toLocaleString('pt-BR') }}
-                </div>
-              </td>
-              <td class="py-3 pr-3">
-                <UBadge
-                  :color="m.escopo === 'horaria' ? 'primary' : 'neutral'"
-                  variant="subtle"
-                >
-                  {{ m.escopo === 'horaria' ? 'Horária · venda' : 'Por caminhão' }}
-                </UBadge>
-              </td>
-              <td class="py-3 pr-3">
-                <div class="font-mono">
-                  {{ m.placa || '—' }}
-                </div>
-                <div
-                  v-if="m.ordem_id"
-                  class="text-xs text-muted mt-0.5"
-                >
-                  Vinculada à operação
-                </div>
-              </td>
-              <td class="py-3 pr-3">
-                {{ nomeProduto(m.produto_id) }}
-              </td>
-              <td class="py-3 pr-3">
-                {{ fmt(m.temp_amostra) }}
-              </td>
-              <td class="py-3 pr-3">
-                {{ fmt(m.densid_obs) }}
-              </td>
-              <td class="py-3 pr-3">
-                {{ fmt(m.temp_ct) }}
-              </td>
-              <td class="py-3 pr-3">
-                {{ nomeTerminal(m.terminal_id) }}
-              </td>
-              <td class="py-3 text-right">
-                <div class="flex items-center justify-end gap-1">
+              <tr
+                class="border-b border-default/60"
+                :class="m.status === 'cancelada' ? 'opacity-55' : ''"
+              >
+                <td class="py-3 pr-3 whitespace-nowrap">
+                  <div>{{ new Date(m.data_hora_medicao).toLocaleString('pt-BR') }}</div>
+                  <div class="text-xs text-muted mt-0.5">
+                    Válida até {{ new Date(m.validade_ate).toLocaleString('pt-BR') }}
+                  </div>
+                </td>
+                <td class="py-3 pr-3">
                   <UBadge
-                    :color="m.status === 'aprovada' ? 'success' : 'error'"
+                    :color="m.escopo === 'horaria' ? 'primary' : 'neutral'"
                     variant="subtle"
                   >
-                    {{ m.status === 'aprovada' ? 'Aprovada' : 'Cancelada' }}
+                    {{ m.escopo === 'horaria' ? 'Horária · venda' : 'Por caminhão' }}
                   </UBadge>
-                  <UButton
-                    v-if="m.status === 'aprovada'"
-                    size="sm"
-                    variant="ghost"
-                    color="error"
-                    icon="i-lucide-ban"
-                    title="Cancelar medição"
-                    @click="solicitarCancelamento(m)"
-                  />
-                </div>
-              </td>
-            </tr>
+                  <div
+                    v-if="detalhesCompartimentos(m).length > 1"
+                    class="text-xs text-muted mt-1"
+                  >
+                    Média de {{ detalhesCompartimentos(m).length }} compartimentos
+                  </div>
+                </td>
+                <td class="py-3 pr-3">
+                  <div class="font-mono">
+                    {{ m.placa || '—' }}
+                  </div>
+                  <div
+                    v-if="m.ordem_id"
+                    class="text-xs text-muted mt-0.5"
+                  >
+                    Vinculada à operação
+                  </div>
+                </td>
+                <td class="py-3 pr-3">
+                  {{ nomeProduto(m.produto_id) }}
+                </td>
+                <td class="py-3 pr-3">
+                  {{ fmt(m.temp_amostra) }}
+                </td>
+                <td class="py-3 pr-3">
+                  {{ fmtDensidade(m.densid_obs) }}
+                </td>
+                <td class="py-3 pr-3">
+                  {{ fmt(m.temp_ct) }}
+                </td>
+                <td class="py-3 pr-3">
+                  {{ nomeTerminal(m.terminal_id) }}
+                </td>
+                <td class="py-3 text-right">
+                  <div class="flex items-center justify-end gap-1">
+                    <UButton
+                      v-if="detalhesCompartimentos(m).length"
+                      size="sm"
+                      variant="ghost"
+                      color="neutral"
+                      :icon="detalhesMedicaoId === m.id ? 'i-lucide-chevron-up' : 'i-lucide-chevron-down'"
+                      :aria-expanded="detalhesMedicaoId === m.id"
+                      title="Ver medições por compartimento"
+                      @click="detalhesMedicaoId = detalhesMedicaoId === m.id ? null : m.id"
+                    >
+                      Amostras
+                    </UButton>
+                    <UBadge
+                      :color="m.status === 'aprovada' ? 'success' : 'error'"
+                      variant="subtle"
+                    >
+                      {{ m.status === 'aprovada' ? 'Aprovada' : 'Cancelada' }}
+                    </UBadge>
+                    <UButton
+                      v-if="m.status === 'aprovada'"
+                      size="sm"
+                      variant="ghost"
+                      color="error"
+                      icon="i-lucide-ban"
+                      title="Cancelar medição"
+                      @click="solicitarCancelamento(m)"
+                    />
+                  </div>
+                </td>
+              </tr>
+              <tr v-if="detalhesMedicaoId === m.id">
+                <td
+                  colspan="9"
+                  class="bg-elevated/40 p-4"
+                >
+                  <p class="text-sm font-medium mb-3">
+                    Medições individuais utilizadas na média aritmética
+                  </p>
+                  <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                    <div
+                      v-for="amostra in detalhesCompartimentos(m)"
+                      :key="amostra.numero"
+                      class="rounded-lg border border-default p-3"
+                    >
+                      <p class="font-medium">
+                        Compartimento {{ amostra.numero }}
+                        <span class="text-muted font-normal">· {{ fmtLitros(volumeCompartimento(m, amostra.numero)) }} L</span>
+                      </p>
+                      <dl class="grid grid-cols-2 gap-x-3 gap-y-1 mt-2 text-sm">
+                        <dt class="text-muted">
+                          Temp. amostra
+                        </dt>
+                        <dd>{{ fmt(amostra.temp_amostra) }} °C</dd>
+                        <dt class="text-muted">
+                          Densidade observada
+                        </dt>
+                        <dd>{{ fmtDensidade(amostra.densid_obs) }} g/mL</dd>
+                        <dt class="text-muted">
+                          Temp. CT
+                        </dt>
+                        <dd>{{ fmt(amostra.temp_ct) }} °C</dd>
+                      </dl>
+                    </div>
+                  </div>
+                </td>
+              </tr>
+            </template>
           </tbody>
         </table>
         <p
@@ -433,6 +611,7 @@ function fmt(n: number | null | undefined) {
     <UModal
       v-model:open="open"
       title="Nova medição"
+      :ui="{ content: 'sm:max-w-3xl' }"
     >
       <template #body>
         <div class="flex flex-col gap-4">
@@ -449,7 +628,7 @@ function fmt(n: number | null | undefined) {
               v-model="form.escopo"
               :items="[
                 { label: 'Horária — venda/devolução de armazenagem', value: 'horaria' },
-                { label: 'Por caminhão — descarga ou transferência', value: 'veiculo' }
+                { label: 'Por caminhão — compartimentos, carga ou descarga', value: 'veiculo' }
               ]"
               value-key="value"
               label-key="label"
@@ -485,6 +664,7 @@ function fmt(n: number | null | undefined) {
               ]"
               value-key="value"
               label-key="label"
+              :disabled="etapaUnicaMovimento"
               class="w-full"
             />
           </UFormField>
@@ -503,39 +683,138 @@ function fmt(n: number | null | undefined) {
           >
             <UInput
               v-model="form.placa"
+              :readonly="!!movimentoSelecionado"
               class="w-full uppercase"
             />
           </UFormField>
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <UFormField label="Temp. amostra">
+          <template v-if="usarMediasCompartimentos">
+            <div class="rounded-xl border border-default divide-y divide-default">
+              <div
+                v-for="(amostra, indice) in medicoesCompartimentos"
+                :key="amostra.numero"
+                class="p-4"
+              >
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                  <h2 class="font-medium">
+                    Compartimento {{ amostra.numero }}
+                  </h2>
+                  <span class="text-sm text-muted">
+                    {{ fmtLitros(compartimentosSelecionados[indice]?.quantidade_amb) }} L · {{ nomeProduto(form.produto_id || null) }}
+                  </span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <UFormField
+                    label="Temp. amostra (°C)"
+                    required
+                  >
+                    <UInput
+                      v-model="amostra.temp_amostra"
+                      inputmode="decimal"
+                      placeholder="Ex.: 25,5"
+                      class="w-full"
+                    />
+                  </UFormField>
+                  <UFormField
+                    label="Dens. observada"
+                    required
+                  >
+                    <UInput
+                      v-model="amostra.densid_obs"
+                      inputmode="decimal"
+                      placeholder="Ex.: 0,8320 ou 832"
+                      class="w-full"
+                    />
+                  </UFormField>
+                  <UFormField
+                    label="Temp. CT (°C)"
+                    required
+                  >
+                    <UInput
+                      v-model="amostra.temp_ct"
+                      inputmode="decimal"
+                      placeholder="Ex.: 26,0"
+                      class="w-full"
+                    />
+                  </UFormField>
+                </div>
+              </div>
+            </div>
+            <div class="rounded-xl border border-primary/20 bg-primary/5 p-4">
+              <h2 class="font-medium mb-1">
+                Média dos {{ medicoesCompartimentos.length }} compartimentos · uma análise
+              </h2>
+              <p class="text-sm text-muted mb-3">
+                Soma das medições dividida por {{ medicoesCompartimentos.length }}. Estas médias serão usadas para calcular a densidade a 20 °C e o fator de conversão.
+              </p>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <UFormField label="Temp. amostra (°C)">
+                  <UInput
+                    :model-value="fmt(apuracaoCompartimentos?.medias.temp_amostra)"
+                    readonly
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField label="Dens. observada (g/mL)">
+                  <UInput
+                    :model-value="fmtDensidade(apuracaoCompartimentos?.medias.densid_obs)"
+                    readonly
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField label="Temp. CT (°C)">
+                  <UInput
+                    :model-value="fmt(apuracaoCompartimentos?.medias.temp_ct)"
+                    readonly
+                    class="w-full"
+                  />
+                </UFormField>
+              </div>
+            </div>
+          </template>
+          <div
+            v-else
+            class="grid grid-cols-1 sm:grid-cols-3 gap-4"
+          >
+            <UFormField
+              label="Temp. amostra (°C)"
+              required
+            >
               <UInput
                 v-model="form.temp_amostra"
-                type="number"
-                step="0.01"
+                inputmode="decimal"
                 class="w-full"
               />
             </UFormField>
-            <UFormField label="Dens. observada">
+            <UFormField
+              label="Dens. observada"
+              required
+            >
               <UInput
                 v-model="form.densid_obs"
-                type="number"
-                step="0.0001"
+                inputmode="decimal"
+                placeholder="Ex.: 0,8320 ou 832"
                 class="w-full"
               />
             </UFormField>
-            <UFormField label="Temp. CT">
+            <UFormField
+              label="Temp. CT (°C)"
+              required
+            >
               <UInput
                 v-model="form.temp_ct"
-                type="number"
-                step="0.01"
+                inputmode="decimal"
                 class="w-full"
               />
             </UFormField>
           </div>
+          <p class="text-xs text-muted">
+            Densidade aceita em g/mL (0,8320) ou kg/m³ (832). A unidade é normalizada antes do cálculo.
+          </p>
           <UFormField label="Produto">
             <USelect
               v-model="form.produto_id"
               :items="produtoItems"
+              :disabled="!!movimentoSelecionado"
               value-key="value"
               label-key="label"
               class="w-full"
@@ -545,6 +824,7 @@ function fmt(n: number | null | undefined) {
             <USelect
               v-model="form.terminal_id"
               :items="terminalItems"
+              :disabled="!!movimentoSelecionado"
               value-key="value"
               label-key="label"
               class="w-full"

@@ -365,6 +365,23 @@ const totalAmb = computed(() =>
   preenchidos.value.reduce((acc, { c }) => acc + Number(c.quantidade_amb), 0)
 )
 
+const gruposPorProduto = computed(() => {
+  const grupos = new Map<string, { produtoId: string, nome: string, numeros: number[], quantidade: number }>()
+  for (const { c, i } of preenchidos.value) {
+    const produtoId = c.produto_id!
+    const grupo = grupos.get(produtoId) ?? {
+      produtoId,
+      nome: produtoItems.value.find(item => item.value === produtoId)?.label || 'Produto',
+      numeros: [],
+      quantidade: 0
+    }
+    grupo.numeros.push(i + 1)
+    grupo.quantidade += Number(c.quantidade_amb)
+    grupos.set(produtoId, grupo)
+  }
+  return [...grupos.values()]
+})
+
 async function salvar() {
   if (form.tipo_op === 'compra' && form.sentido !== 'entrada') {
     toast.add({ title: 'Compra deve ser uma entrada no terminal.', color: 'warning' })
@@ -421,6 +438,17 @@ async function salvar() {
     })
     return
   }
+  const incompleto = compartimentos.value.findIndex(c =>
+    c.ativo && (!c.produto_id || !Number.isFinite(Number(c.quantidade_amb)) || Number(c.quantidade_amb) <= 0)
+  )
+  if (incompleto >= 0) {
+    toast.add({ title: `Preencha o produto e a quantidade do compartimento ${incompleto + 1}, ou desative-o.`, color: 'warning' })
+    return
+  }
+  if (gruposPorProduto.value.length > 1 && (form.valor_unit.trim() || form.valor_nf.trim())) {
+    toast.add({ title: 'Para produtos diferentes, informe os valores financeiros separadamente em cada ordem.', color: 'warning' })
+    return
+  }
   for (const { c, i } of preenchidos.value) {
     const qAmb = Number(c.quantidade_amb)
     if (qAmb > c.capacidadeL) {
@@ -434,88 +462,38 @@ async function salvar() {
 
   salvando.value = true
   try {
-    const isEntrada = form.sentido === 'entrada'
-    const veicParcial = form.veic_parcial
-      || preenchidos.value.length < compartimentos.value.length
-
-    const { data: ordem, error: ordemError } = await client
-      .from('ordens')
-      .insert({
-        empresa_id: form.empresa_id || null,
-        usuario_id: auth.usuario?.id || null,
-        tipo: form.tipo_op,
-        data_ordem: form.data_ordem,
-        terminal_id: form.terminal_id,
-        terminal_id_orig: isEntrada ? null : form.terminal_id,
-        terminal_id_dest: isEntrada ? form.terminal_id : null,
-        veic_parcial: veicParcial,
-        status_term_orig: '1',
-        status_term_dest: '1'
-      })
-      .select('id, n_controle')
-      .single()
-
-    if (ordemError) throw ordemError
-
-    const cliente = (isEntrada ? form.origem : form.destino).trim() || null
-    const dataMov = new Date(`${form.data_ordem}T12:00:00`).toISOString()
-    const placa = placasSelecionadas.value
-
-    if (form.nota_fiscal.trim()) {
-      const { error: nfError } = await client.from('notas_fiscais').insert({
-        ordem_id: ordem.id,
-        origem: form.origem.trim() || null,
-        nota_fiscal: form.nota_fiscal.trim(),
-        data_emissao: form.data_emissao || null,
-        quantidade_amb: totalAmb.value,
-        quantidade_20: null,
-        produto_id: preenchidos.value[0]?.c.produto_id || null,
-        valor_unit: form.valor_unit ? Number(form.valor_unit) : null,
-        valor_nf: form.valor_nf ? Number(form.valor_nf) : null
-      })
-      if (nfError) throw nfError
-    }
-
-    const rows = preenchidos.value.map(({ c, i }) => {
-      const qAmb = Number(c.quantidade_amb)
-      return {
-        ordem_id: ordem.id,
+    const { data: ordens, error } = await client.rpc('criar_ordens_por_produto', {
+      p_ordem: {
+        sentido: form.sentido,
         tipo_op: form.tipo_op,
-        tipo_mov: form.sentido,
-        tipo_mov_orig: isEntrada ? null : 'saida',
-        tipo_mov_dest: isEntrada ? 'entrada' : null,
-        produto_id: c.produto_id!,
-        qtd_faturada: qAmb,
-        saida_amb: isEntrada ? 0 : qAmb,
-        saida_vinte: null,
-        entrada_amb: isEntrada ? qAmb : 0,
-        entrada_vinte: null,
-        cliente,
+        terminal_id: form.terminal_id,
+        empresa_id: form.empresa_id || null,
+        data_ordem: form.data_ordem,
+        origem: form.origem.trim() || null,
+        destino: form.destino.trim() || null,
         nota_fiscal: form.nota_fiscal.trim() || null,
-        placa,
-        motorista_id: conjuntoSelecionado.value?.motorista_id || null,
-        transportadora_id: veiculo.value?.transportadora_id || null,
-        seta_carregada: isEntrada,
-        status_circuito_orig: '1',
-        status_circuito_dest: '1',
+        data_emissao: form.data_emissao || null,
         valor_unit: form.valor_unit ? Number(form.valor_unit) : null,
         valor_nf: form.valor_nf ? Number(form.valor_nf) : null,
-        usuario_id: auth.usuario?.id || null,
-        empresa_id: form.empresa_id || null,
-        data_mov: dataMov,
-        data_descarga: isEntrada ? dataMov : null,
-        terminal_orig_id: isEntrada ? null : form.terminal_id!,
-        terminal_dest_id: isEntrada ? form.terminal_id! : null,
-        descricao: `ordem circuito (${form.tipo_op})`,
-        n_compartimento: i + 1
-      }
+        veic_parcial: form.veic_parcial || preenchidos.value.length < compartimentos.value.length,
+        placa: placasSelecionadas.value,
+        motorista_id: conjuntoSelecionado.value?.motorista_id || null,
+        transportadora_id: veiculo.value?.transportadora_id || null,
+        descricao: `ordem circuito (${form.tipo_op})`
+      },
+      p_compartimentos: preenchidos.value.map(({ c, i }) => ({
+        numero: i + 1,
+        capacidade_l: c.capacidadeL,
+        quantidade_amb: Number(c.quantidade_amb),
+        produto_id: c.produto_id!
+      }))
     })
-
-    const { error } = await client.from('movimentacoes').insert(rows)
     if (error) throw error
 
     toast.add({
-      title: `Ordem #${ordem.n_controle ?? ''} criada`,
+      title: ordens?.length === 1
+        ? `Ordem #${ordens[0]?.n_controle ?? ''} criada`
+        : `${ordens?.length ?? 0} ordens criadas, uma por produto`,
       color: 'success'
     })
     await router.push('/circuito/visao-geral')
@@ -535,7 +513,7 @@ async function salvar() {
           Criar ordem
         </h1>
         <p class="text-sm text-muted mt-1">
-          Entrada ou saída por compartimento do veículo, com NF opcional.
+          Entrada ou saída por produto. Compartimentos com o mesmo produto ficam na mesma ordem.
         </p>
       </div>
       <UButton
@@ -811,6 +789,26 @@ async function salvar() {
       </template>
     </CircuitoCompartimentosVeiculo>
 
+    <UCard v-if="gruposPorProduto.length">
+      <h2 class="font-medium mb-2">
+        Ordens que serão criadas
+      </h2>
+      <p
+        v-for="grupo in gruposPorProduto"
+        :key="grupo.produtoId"
+        class="text-sm text-muted"
+      >
+        {{ grupo.nome }} · compartimento{{ grupo.numeros.length > 1 ? 's' : '' }}
+        {{ grupo.numeros.join(' e ') }} · {{ grupo.quantidade.toLocaleString('pt-BR') }} L
+      </p>
+      <p
+        v-if="gruposPorProduto.length > 1"
+        class="mt-2 text-xs text-muted"
+      >
+        Produtos diferentes geram ordens e análises separadas.
+      </p>
+    </UCard>
+
     <UCard>
       <h2 class="font-medium mb-4">
         Nota fiscal
@@ -852,6 +850,12 @@ async function salvar() {
       >
         Total dos compartimentos: {{ totalAmb.toLocaleString('pt-BR') }} L ambiente
       </p>
+      <p
+        v-if="gruposPorProduto.length > 1"
+        class="mt-2 text-xs text-muted"
+      >
+        Com produtos diferentes, o número da NF é vinculado a cada ordem com sua quantidade. Deixe os valores financeiros em branco nesta criação.
+      </p>
     </UCard>
 
     <div class="flex justify-end gap-2">
@@ -867,7 +871,7 @@ async function salvar() {
         icon="i-lucide-check"
         @click="salvar"
       >
-        Criar ordem
+        Criar {{ gruposPorProduto.length === 1 ? 'ordem' : 'ordens' }}
       </UButton>
     </div>
   </div>

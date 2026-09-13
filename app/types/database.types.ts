@@ -646,6 +646,7 @@ export interface Database {
           validade_ate: string
           densidade_20c: number
           fator_correcao: number
+          medicoes_compartimentos: Json
           cancelada_em: string | null
           cancelada_por: string | null
           motivo_cancelamento: string | null
@@ -669,6 +670,7 @@ export interface Database {
           validade_ate: string
           densidade_20c: number
           fator_correcao: number
+          medicoes_compartimentos?: Json
           cancelada_em?: string | null
           cancelada_por?: string | null
           motivo_cancelamento?: string | null
@@ -692,6 +694,7 @@ export interface Database {
           validade_ate?: string
           densidade_20c?: number
           fator_correcao?: number
+          medicoes_compartimentos?: Json
           cancelada_em?: string | null
           cancelada_por?: string | null
           motivo_cancelamento?: string | null
@@ -870,6 +873,7 @@ export interface Database {
           densidade_20_declarada: number | null
           fator_correcao_declarado: number | null
           n_compartimento: number | null
+          compartimentos: Json
         }
         Insert: {
           id?: string
@@ -915,6 +919,7 @@ export interface Database {
           densidade_20_declarada?: number | null
           fator_correcao_declarado?: number | null
           n_compartimento?: number | null
+          compartimentos?: Json
         }
         Update: {
           id?: string
@@ -960,6 +965,7 @@ export interface Database {
           densidade_20_declarada?: number | null
           fator_correcao_declarado?: number | null
           n_compartimento?: number | null
+          compartimentos?: Json
         }
         Relationships: []
       }
@@ -1749,6 +1755,15 @@ export interface Database {
     }
     Views: Record<string, never>
     Functions: {
+      criar_ordens_por_produto: {
+        Args: { p_ordem: Json, p_compartimentos: Json }
+        Returns: {
+          ordem_id: string
+          n_controle: number
+          produto_id: string
+          movimentacao_id: string
+        }[]
+      }
       current_user_nivel: {
         Args: Record<string, never>
         Returns: number

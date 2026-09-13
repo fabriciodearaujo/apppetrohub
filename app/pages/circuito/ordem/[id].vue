@@ -10,6 +10,7 @@ import {
   statusOrdemCircuito
 } from '~/utils/circuito'
 import { litros } from '~/utils/estoque'
+import { numerosCompartimentos } from '~/utils/movimentacaoCompartimentos'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -308,7 +309,7 @@ async function avancar() {
                 class="border-b border-default/60"
               >
                 <td class="py-2.5 pr-3 tabular-nums">
-                  {{ m.n_compartimento ?? '—' }}
+                  {{ numerosCompartimentos(m).join(' e ') || '—' }}
                 </td>
                 <td class="py-2.5 pr-3">
                   {{ m.produtos?.nome_dois || m.produtos?.nome || m.tipo_op }}

@@ -4,12 +4,14 @@ import { volume20FromAmb } from '~/utils/conversao'
 import { litros } from '~/utils/estoque'
 import { numOrNull } from '~/utils/operacao'
 import { mensagemDeErro } from '~/utils/erroApi'
+import { numerosCompartimentosMovimentos } from '~/utils/movimentacaoCompartimentos'
 
 definePageMeta({ middleware: ['auth'] })
 
 type Analise = Database['public']['Tables']['ordens_analises']['Row']
 type MedicaoLaboratorial = Database['public']['Tables']['temp_e_dens']['Row']
-type Movimento = Database['public']['Tables']['movimentacoes']['Row'] & {
+type Movimento = Omit<Database['public']['Tables']['movimentacoes']['Row'], 'compartimentos'> & {
+  compartimentos: unknown
   produtos?: {
     nome: string
     nome_dois: string | null
@@ -20,6 +22,8 @@ type Movimento = Database['public']['Tables']['movimentacoes']['Row'] & {
 type Apuracao = {
   movimento: Movimento
   movimentos: Movimento[]
+  compartimentos_texto: string
+  multiplos_compartimentos: boolean
   analise: Analise | null
   temperatura_amostra: string
   densidade_observada: string
@@ -176,9 +180,12 @@ function criarApuracoes() {
         ? data.value?.analises.find(item => item.produto_id === movimento.produto_id)
         : null)
       ?? null
+    const numeros = numerosCompartimentosMovimentos(movimentos)
     return {
       movimento,
       movimentos,
+      compartimentos_texto: numeros.join(' e ') || '—',
+      multiplos_compartimentos: numeros.length > 1,
       analise,
       temperatura_amostra: analise?.temperatura_amostra != null ? String(analise.temperatura_amostra) : '',
       densidade_observada: analise?.densidade_observada != null ? String(analise.densidade_observada) : '',
@@ -248,17 +255,10 @@ function tanqueNome(tanqueId: string | null | undefined) {
   return data.value?.tanques.find(tanque => tanque.id === tanqueId)?.referencia || '—'
 }
 
-function compartimentos(apuracao: Apuracao) {
-  return apuracao.movimentos
-    .map(item => item.n_compartimento)
-    .filter((numero): numero is number => numero != null)
-    .join(' e ')
-}
-
 function movimentacaoLabel(apuracao: Apuracao) {
   const sentido = destino(apuracao) ? 'Entrada / descarga' : 'Saída / carga'
-  const labelCompartimentos = apuracao.movimentos.length > 1 ? 'Compartimentos' : 'Compartimento'
-  return `${sentido} · ${labelCompartimentos} ${compartimentos(apuracao) || '—'}`
+  const labelCompartimentos = apuracao.multiplos_compartimentos ? 'Compartimentos' : 'Compartimento'
+  return `${sentido} · ${labelCompartimentos} ${apuracao.compartimentos_texto}`
 }
 
 function placas(apuracao: Apuracao) {
@@ -351,8 +351,8 @@ async function carregarMedicao(apuracao: Apuracao, avisar = false) {
       apuracao.temperatura_ct = ''
       apuracao.densidade_20c = ''
       apuracao.fator_correcao = ''
-      apuracao.medicao_erro = destino(apuracao)
-        ? 'Nenhuma medição por caminhão válida foi encontrada para esta descarga.'
+      apuracao.medicao_erro = destino(apuracao) || apuracao.multiplos_compartimentos
+        ? 'Nenhuma medição por caminhão válida foi encontrada para estes compartimentos.'
         : 'Nenhuma medição horária válida foi encontrada para esta venda.'
       if (avisar) toast.add({ title: apuracao.medicao_erro, color: 'warning' })
       return
@@ -543,8 +543,8 @@ async function aoCancelarCertificado() {
         <div>
           <div class="flex items-center gap-2">
             <h2 class="font-semibold">
-              {{ apuracao.movimentos.length > 1 ? 'Compartimentos' : 'Compartimento' }}
-              {{ compartimentos(apuracao) || '—' }}
+              {{ apuracao.multiplos_compartimentos ? 'Compartimentos' : 'Compartimento' }}
+              {{ apuracao.compartimentos_texto }}
             </h2>
             <UBadge
               :color="apuracao.analise ? 'success' : 'warning'"

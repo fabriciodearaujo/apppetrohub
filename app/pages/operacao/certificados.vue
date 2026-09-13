@@ -4,6 +4,7 @@ import { volume20FromAmb } from '~/utils/conversao'
 import { numOrNull } from '~/utils/operacao'
 import { litros } from '~/utils/estoque'
 import { mensagemDeErro } from '~/utils/erroApi'
+import { numerosCompartimentos, numerosCompartimentosMovimentos } from '~/utils/movimentacaoCompartimentos'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -107,7 +108,7 @@ const { data: movsPendentes, refresh: refreshMovs } = await useAsyncData(
   async () => {
     let q = client
       .from('movimentacoes')
-      .select('id, placa, cliente, qtd_faturada, saida_amb, entrada_amb, tipo_op, tipo_mov, tipo_mov_orig, tipo_mov_dest, produto_id, ordem_id, terminal_orig_id, terminal_dest_id, status_circuito_orig, status_circuito_dest, nota_fiscal, n_compartimento, motorista_id, transportadora_id')
+      .select('id, placa, cliente, qtd_faturada, saida_amb, entrada_amb, tipo_op, tipo_mov, tipo_mov_orig, tipo_mov_dest, produto_id, ordem_id, terminal_orig_id, terminal_dest_id, status_circuito_orig, status_circuito_dest, nota_fiscal, n_compartimento, compartimentos, motorista_id, transportadora_id')
       .or('status_circuito_orig.in.(1,2,3,4),status_circuito_dest.in.(1,2,3,4)')
       .order('data_mov', { ascending: false })
       .limit(200)
@@ -139,7 +140,29 @@ const { data, pending, refresh } = await useAsyncData(
 
     const { data, error } = await q
     if (error) throw error
-    return data as Analise[]
+    const analises = (data ?? []) as Analise[]
+    const ordemIds = [...new Set(analises.map(analise => analise.ordem_id).filter((id): id is string => Boolean(id)))]
+    const { data: movimentos, error: movimentosError } = ordemIds.length
+      ? await client
+          .from('movimentacoes')
+          .select('id, ordem_id, produto_id, n_compartimento, compartimentos')
+          .in('ordem_id', ordemIds)
+      : { data: [], error: null }
+    if (movimentosError) throw movimentosError
+    return analises.map((analise) => {
+      const movimentosAnalise = (movimentos ?? []).filter(movimento =>
+        movimento.ordem_id === analise.ordem_id
+        && (analise.produto_id
+          ? movimento.produto_id === analise.produto_id
+          : movimento.id === analise.movimentacao_id)
+      )
+      return {
+        ...analise,
+        compartimentos_numeros: analise.n_compartimento != null
+          ? numerosCompartimentos(analise)
+          : numerosCompartimentosMovimentos(movimentosAnalise)
+      }
+    })
   },
   { watch: [dataFiltro, terminalId] }
 )
@@ -178,10 +201,7 @@ const movItems = computed(() =>
     const vol = movimentos.reduce((total, movimento) => total + Number(
       movimento.qtd_faturada ?? movimento.saida_amb ?? movimento.entrada_amb ?? 0
     ), 0)
-    const compartimentos = movimentos
-      .map(movimento => movimento.n_compartimento)
-      .filter(numero => numero != null)
-      .join(' e ')
+    const compartimentos = numerosCompartimentosMovimentos(movimentos).join(' e ')
     return {
       label: `Comp. ${compartimentos || '—'} · ${placa} · ${m.tipo_op} · ${litros(vol)} L`,
       value: m.id
@@ -220,7 +240,8 @@ async function carregarMedicaoFormulario(
       form.densidade_20c = ''
       form.fator_correcao = ''
       form.medicao_erro = form.tipo_analise === 'destino'
-        ? 'Nenhuma medição por caminhão válida foi encontrada para esta descarga.'
+        || numerosCompartimentosMovimentos(movimentosMesmoProduto(movimento)).length > 1
+        ? 'Nenhuma medição por caminhão válida foi encontrada para estes compartimentos.'
         : 'Nenhuma medição horária válida foi encontrada para esta venda.'
       if (avisar) toast.add({ title: form.medicao_erro, color: 'warning' })
       return
@@ -359,12 +380,11 @@ const movimentacaoSelecionada = computed(() =>
 const movimentacoesSelecionadas = computed(() => movimentacaoSelecionada.value
   ? movimentosMesmoProduto(movimentacaoSelecionada.value)
   : [])
-const labelOrigemCompartimento = computed(() =>
-  `${movimentacoesSelecionadas.value.length > 1 ? 'Origem dos compartimentos' : 'Origem do compartimento'} ${movimentacoesSelecionadas.value
-    .map(item => item.n_compartimento)
-    .filter(numero => numero != null)
-    .join(' e ')} (L)`
-)
+const labelOrigemCompartimento = computed(() => {
+  const numeros = numerosCompartimentosMovimentos(movimentacoesSelecionadas.value)
+  const label = numeros.length > 1 ? 'Origem dos compartimentos' : 'Origem do compartimento'
+  return `${label} ${numeros.join(' e ') || '—'} (L)`
+})
 
 const prePreenchimentoAplicado = ref(false)
 watch(
@@ -676,7 +696,7 @@ async function aoCancelarCertificado() {
                 </p>
               </td>
               <td class="py-2.5 pr-3 tabular-nums">
-                {{ a.n_compartimento ?? '—' }}
+                {{ a.compartimentos_numeros.join(' e ') || '—' }}
               </td>
               <td class="py-2.5 pr-3">
                 {{ [a.placa_cavalo, a.carreta1, a.carreta2].filter(Boolean).join(' / ') || '—' }}

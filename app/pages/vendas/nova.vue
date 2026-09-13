@@ -150,6 +150,23 @@ const preenchidos = computed(() =>
     .filter(({ c }) => c.ativo && c.produto_id && c.cliente.trim() && c.forma_pagamento)
 )
 
+const gruposPorProduto = computed(() => {
+  const grupos = new Map<string, { produtoId: string, nome: string, numeros: number[], quantidade: number }>()
+  for (const { c, i } of preenchidos.value) {
+    const produtoId = c.produto_id!
+    const grupo = grupos.get(produtoId) ?? {
+      produtoId,
+      nome: produtoItems.value.find(item => item.value === produtoId)?.label || 'Produto',
+      numeros: [],
+      quantidade: 0
+    }
+    grupo.numeros.push(i + 1)
+    grupo.quantidade += c.capacidadeL
+    grupos.set(produtoId, grupo)
+  }
+  return [...grupos.values()]
+})
+
 async function salvar() {
   if (!form.terminal_id) {
     toast.add({ title: 'Selecione o terminal.', color: 'warning' })
@@ -170,58 +187,52 @@ async function salvar() {
     })
     return
   }
+  const incompleto = compartimentos.value.findIndex(c =>
+    c.ativo && (!c.produto_id || !c.cliente.trim() || !c.forma_pagamento)
+  )
+  if (incompleto >= 0) {
+    toast.add({ title: `Complete o compartimento ${incompleto + 1} ou desative-o.`, color: 'warning' })
+    return
+  }
+  for (const grupo of gruposPorProduto.value) {
+    const selecionados = preenchidos.value.filter(({ c }) =>
+      c.produto_id === grupo.produtoId
+    )
+    if (new Set(selecionados.map(({ c }) => `${c.cliente.trim().toLocaleLowerCase('pt-BR')}|${c.forma_pagamento}`)).size > 1) {
+      toast.add({ title: `${grupo.nome}: informe o mesmo cliente e pagamento nos compartimentos que formarão uma única venda.`, color: 'warning' })
+      return
+    }
+  }
 
   salvando.value = true
   try {
-    const { data: ordem, error: ordemError } = await client
-      .from('ordens')
-      .insert({
-        empresa_id: form.empresa_id || null,
-        usuario_id: auth.usuario?.id || null,
-        tipo: 'venda',
-        data_ordem: form.data_ordem,
+    const { data: ordens, error } = await client.rpc('criar_ordens_por_produto', {
+      p_ordem: {
+        sentido: 'saida',
+        tipo_op: 'venda',
         terminal_id: form.terminal_id,
-        terminal_id_orig: form.terminal_id,
+        empresa_id: form.empresa_id || null,
+        data_ordem: form.data_ordem,
         veic_parcial: form.veic_parcial || preenchidos.value.length < compartimentos.value.length,
-        status_term_orig: '1',
-        status_term_dest: '1'
-      })
-      .select('id, n_controle')
-      .single()
-
-    if (ordemError) throw ordemError
-
-    const placa = placasSelecionadas.value
-    const agora = new Date().toISOString()
-    const rows = preenchidos.value.map(({ c, i }) => ({
-      ordem_id: ordem.id,
-      tipo_op: 'venda',
-      tipo_mov: 'saida',
-      tipo_mov_orig: 'saida',
-      produto_id: c.produto_id!,
-      qtd_faturada: c.capacidadeL,
-      saida_amb: c.capacidadeL,
-      saida_vinte: 0,
-      entrada_amb: 0,
-      entrada_vinte: 0,
-      descricao: 'venda comum',
-      placa,
-      cliente: c.cliente.trim(),
-      forma_pagamento: c.forma_pagamento!,
-      anp: false,
-      status_circuito_orig: '1',
-      usuario_id: auth.usuario?.id || null,
-      empresa_id: form.empresa_id || null,
-      data_mov: agora,
-      terminal_orig_id: form.terminal_id!,
-      n_compartimento: i + 1
-    }))
-
-    const { error } = await client.from('movimentacoes').insert(rows)
+        placa: placasSelecionadas.value,
+        descricao: 'venda comum',
+        anp: false
+      },
+      p_compartimentos: preenchidos.value.map(({ c, i }) => ({
+        numero: i + 1,
+        capacidade_l: c.capacidadeL,
+        quantidade_amb: c.capacidadeL,
+        produto_id: c.produto_id!,
+        cliente: c.cliente.trim(),
+        forma_pagamento: c.forma_pagamento!
+      }))
+    })
     if (error) throw error
 
     toast.add({
-      title: `Venda #${ordem.n_controle ?? ''} criada`,
+      title: ordens?.length === 1
+        ? `Venda #${ordens[0]?.n_controle ?? ''} criada`
+        : `${ordens?.length ?? 0} vendas criadas, uma por produto`,
       color: 'success'
     })
     await router.push('/vendas/programacao')
@@ -241,7 +252,7 @@ async function salvar() {
           Nova venda
         </h1>
         <p class="text-sm text-muted mt-1">
-          Programa carregamento por compartimento do veículo.
+          Programa uma venda por produto, reunindo os compartimentos iguais.
         </p>
       </div>
       <UButton
@@ -364,6 +375,20 @@ async function salvar() {
       </template>
     </CircuitoCompartimentosVeiculo>
 
+    <UCard v-if="gruposPorProduto.length">
+      <h2 class="font-medium mb-2">
+        Vendas que serão criadas
+      </h2>
+      <p
+        v-for="grupo in gruposPorProduto"
+        :key="grupo.produtoId"
+        class="text-sm text-muted"
+      >
+        {{ grupo.nome }} · compartimento{{ grupo.numeros.length > 1 ? 's' : '' }}
+        {{ grupo.numeros.join(' e ') }} · {{ grupo.quantidade.toLocaleString('pt-BR') }} L
+      </p>
+    </UCard>
+
     <div class="flex justify-end gap-2">
       <UButton
         to="/vendas/programacao"
@@ -377,7 +402,7 @@ async function salvar() {
         icon="i-lucide-check"
         @click="salvar"
       >
-        Programar venda
+        Programar {{ gruposPorProduto.length === 1 ? 'venda' : 'vendas' }}
       </UButton>
     </div>
   </div>

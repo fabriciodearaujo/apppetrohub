@@ -535,10 +535,11 @@ function nomeTanque(id: string | null) {
       </div>
     </UCard>
 
-    <USlideover
+    <UModal
       v-model:open="open"
       :title="editId ? `CACL #${data?.find(x => x.id === editId)?.numero_controle ?? ''}` : 'Novo CACL'"
       description="Medições inicial e final do tanque."
+      :ui="{ content: 'sm:max-w-3xl' }"
     >
       <template #body>
         <div class="flex flex-col gap-5 p-1">
@@ -782,7 +783,7 @@ function nomeTanque(id: string | null) {
         </div>
       </template>
       <template #footer>
-        <div class="flex justify-end gap-2">
+        <div class="flex flex-wrap justify-end gap-2">
           <UButton
             variant="ghost"
             color="neutral"
@@ -806,6 +807,6 @@ function nomeTanque(id: string | null) {
           </UButton>
         </div>
       </template>
-    </USlideover>
+    </UModal>
   </div>
 </template>

@@ -49,19 +49,15 @@ begin
 
   insert into public.temp_e_dens (
     escopo, etapa, placa, temp_amostra, densid_obs, temp_ct,
-    medicoes_compartimentos, produto_id, terminal_id, ordem_id, movimentacao_id,
+    produto_id, terminal_id, ordem_id, movimentacao_id,
     data_hora_medicao, validade_ate, densidade_20c, fator_correcao
   ) values (
-    'veiculo', 'destino', 'TESTE01', 0, 1, 0,
-    jsonb_build_array(
-      jsonb_build_object('numero', 1, 'temp_amostra', 20, 'densid_obs', 0.8, 'temp_ct', 22),
-      jsonb_build_object('numero', 2, 'temp_amostra', 24, 'densid_obs', 0.82, 'temp_ct', 24)
-    ),
+    'veiculo', 'destino', 'TESTE01', 22.75, 810.5, 23.25,
     v_produto1, v_terminal, v_ordem, v_mov, now(), now() + interval '1 hour', 1, 1
   ) returning * into v_medicao;
-  if v_medicao.temp_amostra <> 22 or v_medicao.densid_obs <> 810 or v_medicao.temp_ct <> 23
-    or jsonb_array_length(v_medicao.medicoes_compartimentos) <> 2 then
-    raise exception 'A média laboratorial ou o histórico individual estão incorretos.';
+  if v_medicao.temp_amostra <> 22.75 or v_medicao.densid_obs <> 810.5 or v_medicao.temp_ct <> 23.25
+    or jsonb_array_length(v_medicao.medicoes_compartimentos) <> 0 then
+    raise exception 'O banco alterou as médias informadas pelo laboratório.';
   end if;
   if not exists (
     select 1 from public.buscar_medicao_laboratorio(v_ordem, v_mov, 'destino', now())

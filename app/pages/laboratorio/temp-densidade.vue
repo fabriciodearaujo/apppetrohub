@@ -2,7 +2,6 @@
 import type { Database, Json } from '~/types/database.types'
 import { mensagemDeErro } from '~/utils/erroApi'
 import {
-  calcularMedicaoCompartimentos,
   lerDadosLaboratoriais,
   numeroLaboratorial,
   type MedicaoCompartimento
@@ -14,7 +13,6 @@ type Medicao = Database['public']['Tables']['temp_e_dens']['Row'] & {
   movimentacoes?: { compartimentos: Json } | null
 }
 type CompartimentoLab = { numero: number, capacidade_l: number, quantidade_amb: number }
-type CamposCompartimento = { numero: number, temp_amostra: string, densid_obs: string, temp_ct: string }
 type MovimentoLab = Pick<Database['public']['Tables']['movimentacoes']['Row'],
   'id' | 'ordem_id' | 'placa' | 'produto_id' | 'tipo_op' | 'tipo_mov_orig' | 'tipo_mov_dest'
   | 'terminal_orig_id' | 'terminal_dest_id' | 'n_compartimento' | 'compartimentos'> & {
@@ -40,7 +38,6 @@ const cancelando = ref(false)
 const medicaoCancelamento = ref<Medicao | null>(null)
 const motivoCancelamento = ref('')
 const detalhesMedicaoId = ref<string | null>(null)
-const medicoesCompartimentos = ref<CamposCompartimento[]>([])
 
 function agoraLocalInput() {
   const agora = new Date()
@@ -160,12 +157,9 @@ const etapaUnicaMovimento = computed(() => {
     : false
 })
 const compartimentosSelecionados = computed(() => lerCompartimentos(movimentoSelecionado.value?.compartimentos))
-const usarMediasCompartimentos = computed(() => compartimentosSelecionados.value.length > 1)
-const apuracaoCompartimentos = computed(() => calcularMedicaoCompartimentos(medicoesCompartimentos.value))
 
 watch(() => form.escopo, (escopo) => {
   form.etapa = escopo === 'horaria' ? 'origem' : 'destino'
-  medicoesCompartimentos.value = []
   form.temp_amostra = ''
   form.densid_obs = ''
   form.temp_ct = ''
@@ -185,7 +179,6 @@ watch(() => form.movimentacao_id, (id) => {
 watch([() => form.movimentacao_id, () => form.etapa], ([id]) => {
   if (!id) {
     form.ordem_id = undefined
-    medicoesCompartimentos.value = []
     return
   }
   const movimento = movimentacoes.value?.find(item => item.id === id)
@@ -197,12 +190,6 @@ watch([() => form.movimentacao_id, () => form.etapa], ([id]) => {
   form.temp_amostra = ''
   form.densid_obs = ''
   form.temp_ct = ''
-  medicoesCompartimentos.value = lerCompartimentos(movimento.compartimentos).map(item => ({
-    numero: item.numero,
-    temp_amostra: '',
-    densid_obs: '',
-    temp_ct: ''
-  }))
 })
 
 function terminalMovimento(movimento: MovimentoLab) {
@@ -253,7 +240,6 @@ function nomeTerminal(id: string | null) {
 
 async function novo() {
   await refreshMovimentacoes()
-  medicoesCompartimentos.value = []
   Object.assign(form, {
     escopo: 'horaria',
     etapa: 'origem',
@@ -271,14 +257,11 @@ async function novo() {
 }
 
 async function salvar() {
-  const apuracao = usarMediasCompartimentos.value ? apuracaoCompartimentos.value : null
-  const valores = usarMediasCompartimentos.value ? apuracao?.medias : lerDadosLaboratoriais(form)
+  const valores = lerDadosLaboratoriais(form)
   if (!form.produto_id || !form.terminal_id || !form.data_hora_medicao
     || !valores) {
     toast.add({
-      title: usarMediasCompartimentos.value
-        ? 'Preencha produto, terminal, horário e as três medições de cada compartimento.'
-        : 'Preencha produto, terminal, horário e todos os valores laboratoriais.',
+      title: 'Preencha produto, terminal, horário e todos os valores laboratoriais.',
       color: 'warning'
     })
     return
@@ -312,7 +295,6 @@ async function salvar() {
       temp_amostra: tempAmostra,
       densid_obs: densidade,
       temp_ct: tempCt,
-      medicoes_compartimentos: apuracao?.medicoes || [],
       produto_id: form.produto_id,
       terminal_id: form.terminal_id,
       ordem_id: form.ordem_id || null,
@@ -499,7 +481,13 @@ function fmtLitros(n: number | null | undefined) {
                     v-if="detalhesCompartimentos(m).length > 1"
                     class="text-xs text-muted mt-1"
                   >
-                    Média de {{ detalhesCompartimentos(m).length }} compartimentos
+                    Registro anterior com {{ detalhesCompartimentos(m).length }} leituras individuais
+                  </div>
+                  <div
+                    v-else-if="lerCompartimentos(m.movimentacoes?.compartimentos).length > 1"
+                    class="text-xs text-muted mt-1"
+                  >
+                    Médias informadas pelo laboratório
                   </div>
                 </td>
                 <td class="py-3 pr-3">
@@ -687,92 +675,18 @@ function fmtLitros(n: number | null | undefined) {
               class="w-full uppercase"
             />
           </UFormField>
-          <template v-if="usarMediasCompartimentos">
-            <div class="rounded-xl border border-default divide-y divide-default">
-              <div
-                v-for="(amostra, indice) in medicoesCompartimentos"
-                :key="amostra.numero"
-                class="p-4"
-              >
-                <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                  <h2 class="font-medium">
-                    Compartimento {{ amostra.numero }}
-                  </h2>
-                  <span class="text-sm text-muted">
-                    {{ fmtLitros(compartimentosSelecionados[indice]?.quantidade_amb) }} L · {{ nomeProduto(form.produto_id || null) }}
-                  </span>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <UFormField
-                    label="Temp. amostra (°C)"
-                    required
-                  >
-                    <UInput
-                      v-model="amostra.temp_amostra"
-                      inputmode="decimal"
-                      placeholder="Ex.: 25,5"
-                      class="w-full"
-                    />
-                  </UFormField>
-                  <UFormField
-                    label="Dens. observada"
-                    required
-                  >
-                    <UInput
-                      v-model="amostra.densid_obs"
-                      inputmode="decimal"
-                      placeholder="Ex.: 0,8320 ou 832"
-                      class="w-full"
-                    />
-                  </UFormField>
-                  <UFormField
-                    label="Temp. CT (°C)"
-                    required
-                  >
-                    <UInput
-                      v-model="amostra.temp_ct"
-                      inputmode="decimal"
-                      placeholder="Ex.: 26,0"
-                      class="w-full"
-                    />
-                  </UFormField>
-                </div>
-              </div>
-            </div>
-            <div class="rounded-xl border border-primary/20 bg-primary/5 p-4">
-              <h2 class="font-medium mb-1">
-                Média dos {{ medicoesCompartimentos.length }} compartimentos · uma análise
-              </h2>
-              <p class="text-sm text-muted mb-3">
-                Soma das medições dividida por {{ medicoesCompartimentos.length }}. Estas médias serão usadas para calcular a densidade a 20 °C e o fator de conversão.
-              </p>
-              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <UFormField label="Temp. amostra (°C)">
-                  <UInput
-                    :model-value="fmt(apuracaoCompartimentos?.medias.temp_amostra)"
-                    readonly
-                    class="w-full"
-                  />
-                </UFormField>
-                <UFormField label="Dens. observada (g/mL)">
-                  <UInput
-                    :model-value="fmtDensidade(apuracaoCompartimentos?.medias.densid_obs)"
-                    readonly
-                    class="w-full"
-                  />
-                </UFormField>
-                <UFormField label="Temp. CT (°C)">
-                  <UInput
-                    :model-value="fmt(apuracaoCompartimentos?.medias.temp_ct)"
-                    readonly
-                    class="w-full"
-                  />
-                </UFormField>
-              </div>
-            </div>
-          </template>
           <div
-            v-else
+            v-if="compartimentosSelecionados.length > 1"
+            class="rounded-xl border border-primary/20 bg-primary/5 p-4"
+          >
+            <p class="font-medium">
+              Uma análise para os compartimentos {{ compartimentosSelecionados.map(item => item.numero).join(' e ') }}
+            </p>
+            <p class="mt-1 text-sm text-muted">
+              Calcule fora do sistema as médias da temperatura da amostra, densidade e temperatura do CT. Informe abaixo somente os três resultados finais; o sistema não calcula essas médias.
+            </p>
+          </div>
+          <div
             class="grid grid-cols-1 sm:grid-cols-3 gap-4"
           >
             <UFormField

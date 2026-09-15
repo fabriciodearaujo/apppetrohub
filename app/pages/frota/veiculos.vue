@@ -496,6 +496,7 @@ async function removerConjunto(id: string) {
 
     <UModal
       v-model:open="open"
+      :ui="{ content: 'sm:max-w-4xl' }"
       :title="`${form.id ? 'Editar' : 'Novo'} ${form.categoria === 'reboque' ? 'reboque' : 'veículo'}`"
     >
       <template #body>
@@ -581,6 +582,7 @@ async function removerConjunto(id: string) {
 
     <UModal
       v-model:open="openConj"
+      :ui="{ content: 'sm:max-w-4xl' }"
       title="Novo conjunto"
     >
       <template #body>

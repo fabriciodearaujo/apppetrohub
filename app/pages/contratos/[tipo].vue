@@ -331,6 +331,7 @@ function money(n: number | null | undefined) {
 
     <USlideover
       v-model:open="open"
+      :ui="{ content: 'w-full max-w-5xl' }"
       :title="editId ? 'Editar contrato' : 'Novo contrato'"
     >
       <template #body>

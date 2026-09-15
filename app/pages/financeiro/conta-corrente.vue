@@ -393,6 +393,7 @@ function exportar() {
 
     <USlideover
       v-model:open="open"
+      :ui="{ content: 'w-full max-w-4xl' }"
       title="Novo lançamento"
     >
       <template #body>

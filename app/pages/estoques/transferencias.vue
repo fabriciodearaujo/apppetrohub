@@ -268,6 +268,7 @@ async function remover(m: Mov) {
 
     <UModal
       v-model:open="open"
+      :ui="{ content: 'sm:max-w-4xl' }"
       title="Nova transferência / consumo"
     >
       <template #body>

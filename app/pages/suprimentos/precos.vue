@@ -248,6 +248,7 @@ async function remover(p: Preco) {
 
     <UModal
       v-model:open="open"
+      :ui="{ content: 'sm:max-w-4xl' }"
       :title="editId ? 'Editar preço' : 'Novo preço'"
     >
       <template #body>

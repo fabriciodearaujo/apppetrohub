@@ -553,7 +553,7 @@ function nomeTanque(id: string | null) {
       v-model:open="open"
       :title="editId ? `CACL #${data?.find(x => x.id === editId)?.numero_controle ?? ''}` : 'Novo CACL'"
       description="Informe o fechamento do tanque e a abertura do dia seguinte."
-      :ui="{ content: 'sm:max-w-3xl' }"
+      :ui="{ content: 'sm:max-w-5xl' }"
     >
       <template #body>
         <div class="flex flex-col gap-5 p-1">

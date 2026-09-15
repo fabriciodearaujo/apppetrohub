@@ -285,6 +285,7 @@ function ocupacao(t: Tanque) {
 
     <UModal
       v-model:open="open"
+      :ui="{ content: 'sm:max-w-4xl' }"
       :title="form.id ? 'Editar tanque' : 'Novo tanque'"
     >
       <template #body>

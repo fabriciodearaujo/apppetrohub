@@ -301,6 +301,7 @@ const totalAmb = computed(() =>
 
     <UModal
       v-model:open="editOpen"
+      :ui="{ content: 'sm:max-w-4xl' }"
       title="Atualizar descarga"
     >
       <template #body>

@@ -287,6 +287,7 @@ async function remover(a: Analise) {
 
     <UModal
       v-model:open="open"
+      :ui="{ content: 'sm:max-w-4xl' }"
       title="Nova análise"
     >
       <template #body>

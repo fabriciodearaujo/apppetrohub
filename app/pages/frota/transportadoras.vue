@@ -235,6 +235,7 @@ async function remover(t: Transportadora) {
 
     <UModal
       v-model:open="open"
+      :ui="{ content: 'sm:max-w-4xl' }"
       :title="form.id ? 'Editar transportadora' : 'Nova transportadora'"
     >
       <template #body>

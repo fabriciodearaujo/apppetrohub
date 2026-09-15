@@ -271,6 +271,7 @@ function maskCpf(cpf: string | null) {
 
     <UModal
       v-model:open="open"
+      :ui="{ content: 'sm:max-w-4xl' }"
       :title="form.id ? 'Editar motorista' : 'Novo motorista'"
     >
       <template #body>

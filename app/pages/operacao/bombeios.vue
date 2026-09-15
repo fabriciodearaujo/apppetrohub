@@ -539,6 +539,7 @@ function nomeTanque(id: string | null) {
 
     <USlideover
       v-model:open="open"
+      :ui="{ content: 'w-full max-w-5xl' }"
       :title="editId ? 'Editar bombeio' : 'Novo bombeio'"
       description="Registre medições e conclua com rateio quando pronto."
     >

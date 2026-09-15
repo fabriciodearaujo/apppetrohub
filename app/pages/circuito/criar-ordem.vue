@@ -506,7 +506,7 @@ async function salvar() {
 </script>
 
 <template>
-  <div class="flex flex-col gap-6 max-w-3xl">
+  <div class="flex w-full max-w-6xl flex-col gap-6">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-semibold">

@@ -540,6 +540,7 @@ async function rejeitar(c: CadastroPendente) {
 
     <UModal
       :open="!!editando"
+      :ui="{ content: 'sm:max-w-4xl' }"
       title="Editar usuário"
       @update:open="(v: boolean) => { if (!v) editando = null }"
     >
@@ -664,6 +665,7 @@ async function rejeitar(c: CadastroPendente) {
 
     <UModal
       v-model:open="criando"
+      :ui="{ content: 'sm:max-w-4xl' }"
       title="Novo usuário"
       description="A conta é criada com senha temporária e a troca é exigida no primeiro acesso."
     >

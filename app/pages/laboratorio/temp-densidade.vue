@@ -599,7 +599,7 @@ function fmtLitros(n: number | null | undefined) {
     <UModal
       v-model:open="open"
       title="Nova medição"
-      :ui="{ content: 'sm:max-w-3xl' }"
+      :ui="{ content: 'sm:max-w-5xl' }"
     >
       <template #body>
         <div class="flex flex-col gap-4">

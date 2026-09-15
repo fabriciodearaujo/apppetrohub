@@ -787,6 +787,7 @@ async function remover(id: string) {
 
     <UModal
       v-model:open="open"
+      :ui="{ content: 'sm:max-w-4xl' }"
       title="Movimentação avulsa"
     >
       <template #body>

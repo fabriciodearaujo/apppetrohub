@@ -522,6 +522,7 @@ async function alternarAtivo(linha: Linha) {
 
     <UModal
       v-model:open="open"
+      :ui="{ content: 'sm:max-w-4xl' }"
       :title="form.id ? 'Editar cadastro' : abaAtual.novo"
     >
       <template #body>

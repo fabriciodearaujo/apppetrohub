@@ -281,6 +281,7 @@ async function remover(r: Row) {
 
     <UModal
       v-model:open="open"
+      :ui="{ content: 'sm:max-w-4xl' }"
       :title="editId ? 'Editar documento' : 'Novo documento'"
     >
       <template #body>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
-import { colorStatusCacl, labelStatusCacl } from '~/utils/operacao'
+import { colorStatusCacl, dataBr, labelStatusCacl } from '~/utils/operacao'
 import { litros } from '~/utils/estoque'
 
 definePageMeta({ middleware: ['auth'] })
@@ -106,8 +106,12 @@ function n(v: number | null | undefined) {
 
       <div class="grid gap-3 sm:grid-cols-2 text-sm mb-6">
         <div>
-          <span class="text-muted">Data:</span>
-          {{ data.cacl.data.split('-').reverse().join('/') }}
+          <span class="text-muted">Fechamento:</span>
+          {{ dataBr(data.cacl.data) }}
+        </div>
+        <div>
+          <span class="text-muted">Abertura seguinte:</span>
+          {{ dataBr(data.cacl.data_abertura) }}
         </div>
         <div>
           <span class="text-muted">Tipo:</span>
@@ -130,7 +134,7 @@ function n(v: number | null | undefined) {
       <div class="grid gap-4 sm:grid-cols-2 mb-6">
         <div class="rounded-lg border border-default p-4">
           <h2 class="font-semibold text-sm mb-3">
-            Medição inicial
+            {{ data.cacl.data_abertura ? `Fechamento de ${dataBr(data.cacl.data)}` : 'Medição inicial (legado)' }}
           </h2>
           <dl class="text-sm space-y-1.5">
             <div class="flex justify-between">
@@ -179,7 +183,7 @@ function n(v: number | null | undefined) {
         </div>
         <div class="rounded-lg border border-default p-4">
           <h2 class="font-semibold text-sm mb-3">
-            Medição final
+            {{ data.cacl.data_abertura ? `Abertura de ${dataBr(data.cacl.data_abertura)}` : 'Medição final (legado)' }}
           </h2>
           <dl class="text-sm space-y-1.5">
             <div class="flex justify-between">
@@ -231,26 +235,26 @@ function n(v: number | null | undefined) {
       <div class="rounded-lg border border-default p-4 grid gap-2 sm:grid-cols-3 text-sm">
         <div>
           <p class="text-xs text-muted">
-            Δ ambiente
+            {{ data.cacl.data_abertura ? 'Sobra/perda da virada a 20°C' : 'Sobra/perda (cálculo legado)' }}
           </p>
           <p class="font-semibold tabular-nums">
-            {{ litros(data.cacl.entrada_saida_ambiente) }}
+            {{ litros(data.cacl.sobra_perda) }}
           </p>
         </div>
         <div>
           <p class="text-xs text-muted">
-            Δ 20°C
+            Resultado do dia a 20°C
           </p>
           <p class="font-semibold tabular-nums">
-            {{ litros(data.cacl.entrada_saida_20) }}
+            {{ !data.cacl.data_abertura ? '—' : data.cacl.resultado_dia_20 == null ? 'Sem abertura anterior' : litros(data.cacl.resultado_dia_20) }}
           </p>
         </div>
         <div>
           <p class="text-xs text-muted">
-            Dif. faturado
+            Movimentações na virada (entrada / saída)
           </p>
           <p class="font-semibold tabular-nums">
-            {{ litros(data.cacl.diferenca_faturado) }}
+            {{ litros(data.cacl.total_entradas) }} / {{ litros(data.cacl.total_saidas) }} L
           </p>
         </div>
       </div>

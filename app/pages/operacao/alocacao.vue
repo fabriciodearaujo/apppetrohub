@@ -161,7 +161,8 @@ const cards = computed(() => {
         </p>
         <template v-if="c.cacl">
           <p class="text-sm tabular-nums">
-            Δ 20°C: <span class="font-medium">{{ litros(c.cacl.entrada_saida_20) }}</span>
+            Sobra/perda {{ c.cacl.data_abertura ? 'da virada' : '(legado)' }} a 20°C:
+            <span class="font-medium">{{ c.cacl.status === 'emitido' ? litros(c.cacl.sobra_perda) : '—' }}</span>
           </p>
           <p class="text-xs text-muted">
             CACL #{{ c.cacl.numero_controle }} · {{ c.cacl.tipo }}

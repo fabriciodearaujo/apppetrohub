@@ -1082,6 +1082,7 @@ export interface Database {
           id: string
           numero_controle: number | null
           data: string
+          data_abertura: string | null
           tipo: string
           status: string
           produto_id: string | null
@@ -1118,6 +1119,12 @@ export interface Database {
           porcentagem_diferenca: number | null
           estoque_final_calculado: number | null
           sobra_perda: number | null
+          resultado_dia_ambiente: number | null
+          resultado_dia_20: number | null
+          estoque_fechamento_esperado_ambiente: number | null
+          estoque_fechamento_esperado_20: number | null
+          entradas_dia_20: number | null
+          saidas_dia_20: number | null
           total_entradas: number | null
           total_saidas: number | null
           observacoes: string | null
@@ -1128,6 +1135,7 @@ export interface Database {
           id?: string
           numero_controle?: number | null
           data?: string
+          data_abertura?: string | null
           tipo?: string
           status?: string
           produto_id?: string | null
@@ -1164,6 +1172,12 @@ export interface Database {
           porcentagem_diferenca?: number | null
           estoque_final_calculado?: number | null
           sobra_perda?: number | null
+          resultado_dia_ambiente?: number | null
+          resultado_dia_20?: number | null
+          estoque_fechamento_esperado_ambiente?: number | null
+          estoque_fechamento_esperado_20?: number | null
+          entradas_dia_20?: number | null
+          saidas_dia_20?: number | null
           total_entradas?: number | null
           total_saidas?: number | null
           observacoes?: string | null
@@ -1174,6 +1188,7 @@ export interface Database {
           id?: string
           numero_controle?: number | null
           data?: string
+          data_abertura?: string | null
           tipo?: string
           status?: string
           produto_id?: string | null
@@ -1210,6 +1225,12 @@ export interface Database {
           porcentagem_diferenca?: number | null
           estoque_final_calculado?: number | null
           sobra_perda?: number | null
+          resultado_dia_ambiente?: number | null
+          resultado_dia_20?: number | null
+          estoque_fechamento_esperado_ambiente?: number | null
+          estoque_fechamento_esperado_20?: number | null
+          entradas_dia_20?: number | null
+          saidas_dia_20?: number | null
           total_entradas?: number | null
           total_saidas?: number | null
           observacoes?: string | null

@@ -3,6 +3,8 @@ import type { Database } from '~/types/database.types'
 import {
   TIPOS_CACL,
   colorStatusCacl,
+  dataBr,
+  diaSeguinteISO,
   diffVolumes,
   labelStatusCacl,
   numOrNull
@@ -56,9 +58,10 @@ const form = reactive({
   densidade_20_final: '',
   fator_correcao_final: '',
   volume_agua_final: '',
-  faturado_final: '',
   observacoes: ''
 })
+
+const dataAbertura = computed(() => diaSeguinteISO(form.data))
 
 const { data: terminais } = await useAsyncData('op-cacl-term', async () => {
   const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
@@ -167,9 +170,7 @@ watch(() => form.tanque_id, (id) => {
 const derivados = computed(() => {
   const amb = diffVolumes(numOrNull(form.volume_ambiente_inicial), numOrNull(form.volume_ambiente_final))
   const v20 = diffVolumes(numOrNull(form.volume_20_inicial), numOrNull(form.volume_20_final))
-  const fat = numOrNull(form.faturado_final)
-  const dif = v20 != null && fat != null ? v20 - fat : null
-  return { amb, v20, dif, sobra: v20 }
+  return { amb, v20 }
 })
 
 function resetForm() {
@@ -201,7 +202,6 @@ function resetForm() {
     densidade_20_final: '',
     fator_correcao_final: '',
     volume_agua_final: '',
-    faturado_final: '',
     observacoes: ''
   })
 }
@@ -248,7 +248,6 @@ function editar(c: Cacl) {
     densidade_20_final: s(c.densidade_20_final),
     fator_correcao_final: s(c.fator_correcao_final),
     volume_agua_final: s(c.volume_agua_final),
-    faturado_final: s(c.faturado_final),
     observacoes: c.observacoes || ''
   })
   open.value = true
@@ -257,10 +256,9 @@ function editar(c: Cacl) {
 function payload(statusOverride?: string) {
   const amb = derivados.value.amb
   const v20 = derivados.value.v20
-  const fat = numOrNull(form.faturado_final)
-  const dif = derivados.value.dif
   return {
     data: form.data,
+    data_abertura: dataAbertura.value,
     tipo: form.tipo,
     status: statusOverride || form.status,
     produto_id: form.produto_id || null,
@@ -288,12 +286,18 @@ function payload(statusOverride?: string) {
     densidade_20_final: numOrNull(form.densidade_20_final),
     fator_correcao_final: numOrNull(form.fator_correcao_final),
     volume_agua_final: numOrNull(form.volume_agua_final),
-    faturado_final: fat,
+    faturado_final: null,
     entrada_saida_ambiente: amb,
     entrada_saida_20: v20,
-    diferenca_faturado: dif,
+    diferenca_faturado: null,
     sobra_perda: null,
     estoque_final_calculado: null,
+    resultado_dia_ambiente: null,
+    resultado_dia_20: null,
+    estoque_fechamento_esperado_ambiente: null,
+    estoque_fechamento_esperado_20: null,
+    entradas_dia_20: null,
+    saidas_dia_20: null,
     observacoes: form.observacoes.trim() || null
   }
 }
@@ -304,6 +308,10 @@ async function salvar(emitir = false) {
     return
   }
   if (emitir) {
+    if (!form.horario_inicial || !form.horario_final || !dataAbertura.value) {
+      toast.add({ title: 'Informe a data e os horários do fechamento e da abertura seguinte.', color: 'warning' })
+      return
+    }
     const volumes = [
       numOrNull(form.volume_ambiente_inicial),
       numOrNull(form.volume_20_inicial),
@@ -311,7 +319,7 @@ async function salvar(emitir = false) {
       numOrNull(form.volume_20_final)
     ]
     if (volumes.some(volume => volume == null)) {
-      toast.add({ title: 'Para emitir, informe os volumes inicial e final, ambiente e a 20 °C.', color: 'warning' })
+      toast.add({ title: 'Para emitir, informe os volumes do fechamento e da abertura seguinte, ambiente e a 20 °C.', color: 'warning' })
       return
     }
   }
@@ -338,7 +346,7 @@ async function salvar(emitir = false) {
       if (conciliacaoError) throw conciliacaoError
 
       const ajuste = conciliacao?.[0]?.ajuste_vinte ?? 0
-      mensagem = `CACL emitido · ajuste ${litros(ajuste)} L a 20 °C`
+      mensagem = `CACL emitido · virada ${litros(ajuste)} L a 20 °C`
     }
 
     toast.add({ title: mensagem, color: 'success' })
@@ -384,7 +392,7 @@ function nomeTanque(id: string | null) {
           Histórico CACL
         </h1>
         <p class="text-sm text-muted mt-1">
-          Controles de estoque — pendentes do dia e emissão.
+          Fechamento de um dia, abertura do seguinte e sobra/perda da virada.
         </p>
       </div>
       <div class="flex gap-2">
@@ -457,7 +465,10 @@ function nomeTanque(id: string | null) {
                 Nº
               </th>
               <th class="py-2 pr-3 font-medium">
-                Data
+                Fechamento
+              </th>
+              <th class="py-2 pr-3 font-medium">
+                Abertura seguinte
               </th>
               <th class="py-2 pr-3 font-medium">
                 Tanque
@@ -466,7 +477,7 @@ function nomeTanque(id: string | null) {
                 Produto
               </th>
               <th class="py-2 pr-3 font-medium text-right">
-                Δ 20°C
+                Sobra/perda 20°C
               </th>
               <th class="py-2 pr-3 font-medium">
                 Status
@@ -484,7 +495,10 @@ function nomeTanque(id: string | null) {
                 {{ c.numero_controle ?? '—' }}
               </td>
               <td class="py-2.5 pr-3">
-                {{ c.data.split('-').reverse().join('/') }}
+                {{ dataBr(c.data) }}
+              </td>
+              <td class="py-2.5 pr-3">
+                {{ dataBr(c.data_abertura) }}
               </td>
               <td class="py-2.5 pr-3">
                 {{ nomeTanque(c.tanque_id) }}
@@ -493,7 +507,7 @@ function nomeTanque(id: string | null) {
                 {{ nomeProduto(c.produto_id) }}
               </td>
               <td class="py-2.5 pr-3 text-right tabular-nums">
-                {{ c.entrada_saida_20 != null ? litros(c.entrada_saida_20) : '—' }}
+                {{ c.sobra_perda != null && c.status === 'emitido' ? litros(c.sobra_perda) : '—' }}
               </td>
               <td class="py-2.5 pr-3">
                 <UBadge
@@ -538,19 +552,27 @@ function nomeTanque(id: string | null) {
     <UModal
       v-model:open="open"
       :title="editId ? `CACL #${data?.find(x => x.id === editId)?.numero_controle ?? ''}` : 'Novo CACL'"
-      description="Medições inicial e final do tanque."
+      description="Informe o fechamento do tanque e a abertura do dia seguinte."
       :ui="{ content: 'sm:max-w-3xl' }"
     >
       <template #body>
         <div class="flex flex-col gap-5 p-1">
           <div class="grid gap-3 sm:grid-cols-2">
             <UFormField
-              label="Data"
+              label="Data do fechamento"
               required
             >
               <UInput
                 v-model="form.data"
                 type="date"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField label="Abertura no dia seguinte">
+              <UInput
+                :model-value="dataAbertura"
+                type="date"
+                readonly
                 class="w-full"
               />
             </UFormField>
@@ -602,7 +624,7 @@ function nomeTanque(id: string | null) {
 
           <div>
             <h3 class="text-sm font-semibold mb-2">
-              Medição inicial
+              Fechamento de {{ dataBr(form.data) }}
             </h3>
             <div class="grid gap-3 sm:grid-cols-2">
               <UFormField label="Horário">
@@ -683,7 +705,7 @@ function nomeTanque(id: string | null) {
 
           <div>
             <h3 class="text-sm font-semibold mb-2">
-              Medição final
+              Abertura de {{ dataBr(dataAbertura) }}
             </h3>
             <div class="grid gap-3 sm:grid-cols-2">
               <UFormField label="Horário">
@@ -759,19 +781,15 @@ function nomeTanque(id: string | null) {
                   </UButton>
                 </div>
               </UFormField>
-              <UFormField label="Faturado (L)">
-                <LitrosInput
-                  v-model="form.faturado_final"
-                  class="w-full"
-                />
-              </UFormField>
             </div>
           </div>
 
           <div class="rounded-lg border border-default p-3 text-sm grid gap-1 sm:grid-cols-3">
-            <div>Δ amb: <span class="font-medium tabular-nums">{{ derivados.amb != null ? litros(derivados.amb) : '—' }}</span></div>
-            <div>Δ 20°C: <span class="font-medium tabular-nums">{{ derivados.v20 != null ? litros(derivados.v20) : '—' }}</span></div>
-            <div>Dif. fat.: <span class="font-medium tabular-nums">{{ derivados.dif != null ? litros(derivados.dif) : '—' }}</span></div>
+            <div>Variação ambiente: <span class="font-medium tabular-nums">{{ derivados.amb != null ? litros(derivados.amb) : '—' }}</span></div>
+            <div>Variação a 20°C: <span class="font-medium tabular-nums">{{ derivados.v20 != null ? litros(derivados.v20) : '—' }}</span></div>
+            <div class="text-muted">
+              A sobra/perda considera também as movimentações entre as leituras e será calculada ao emitir.
+            </div>
           </div>
 
           <UFormField label="Observações">

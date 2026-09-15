@@ -18,13 +18,27 @@ export const TIPOS_CACL = [
   { label: 'Movimentação', value: 'movimentacao' }
 ]
 
+export function deslocarDiaISO(data: string, dias: number) {
+  const [ano, mes, dia] = data.split('-').map(Number)
+  if (!ano || !mes || !dia) return ''
+  return new Date(Date.UTC(ano, mes - 1, dia + dias)).toISOString().slice(0, 10)
+}
+
+export function diaSeguinteISO(data: string) {
+  return deslocarDiaISO(data, 1)
+}
+
+export function dataBr(data: string | null | undefined) {
+  return data ? data.split('-').reverse().join('/') : '—'
+}
+
 export function numOrNull(v: string | number | null | undefined): number | null {
   if (v === '' || v == null) return null
   const n = Number(v)
   return Number.isNaN(n) ? null : n
 }
 
-/** Diff volume final − inicial (positivo = entrada / sobra). */
+/** Diferença entre duas leituras, sem classificar sobra/perda. */
 export function diffVolumes(
   inicial: number | null | undefined,
   final: number | null | undefined

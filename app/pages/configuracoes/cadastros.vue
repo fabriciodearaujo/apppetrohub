@@ -205,7 +205,6 @@ const form = reactive({
   composicao_id: null as string | null,
   vigencia_inicio: new Date().toISOString().slice(0, 10),
   vigencia_fim: '',
-  produto_base_id: undefined as string | undefined,
   componentes: [] as Array<{ produto_id: string | undefined, percentual: string }>,
   ativo: true
 })
@@ -217,10 +216,6 @@ const produtoComponenteItems = computed(() =>
       label: produto.nome_dois || produto.nome,
       value: produto.id
     }))
-)
-
-const produtoMisturaItems = computed(() =>
-  produtoComponenteItems.value.filter(produto => produto.value !== form.produto_base_id)
 )
 
 const percentualMistura = computed(() => form.componentes.reduce(
@@ -258,7 +253,6 @@ function limpar() {
     composicao_id: null,
     vigencia_inicio: new Date().toISOString().slice(0, 10),
     vigencia_fim: '',
-    produto_base_id: undefined,
     componentes: [],
     ativo: true
   })
@@ -315,17 +309,17 @@ function editar(id: string) {
       .sort((a, b) => b.vigencia_inicio.localeCompare(a.vigencia_inicio))[0]
     if (composicao) {
       const itensOrdenados = [...composicao.itens].sort((a, b) => a.ordem - b.ordem)
-      const produtoBase = itensOrdenados[0]
       Object.assign(form, {
         composicao_ativa: composicao.ativo,
         composicao_id: composicao.id,
         vigencia_inicio: composicao.vigencia_inicio,
         vigencia_fim: composicao.vigencia_fim || '',
-        produto_base_id: produtoBase?.componente_produto_id,
-        componentes: itensOrdenados.slice(1).map(item => ({
-          produto_id: item.componente_produto_id,
-          percentual: String(item.percentual)
-        }))
+        componentes: itensOrdenados
+          .filter(item => item.componente_produto_id !== p.id)
+          .map(item => ({
+            produto_id: item.componente_produto_id,
+            percentual: String(item.percentual)
+          }))
       })
     }
   }
@@ -410,7 +404,7 @@ async function gravar() {
       p_itens: form.composicao_ativa
         ? [
             {
-              produto_id: form.produto_base_id,
+              produto_id: produtoId,
               percentual: percentualBase.value,
               ordem: 1
             },
@@ -435,15 +429,11 @@ async function salvar() {
 
   if (aba.value === 'produtos' && form.composicao_ativa) {
     const componentesValidos = form.componentes.filter(item => item.produto_id)
-    if (!form.produto_base_id) {
-      toast.add({ title: 'Informe o produto-base.', color: 'warning' })
-      return
-    }
     if (!form.componentes.length || componentesValidos.length !== form.componentes.length) {
       toast.add({ title: 'Informe pelo menos um componente de mistura.', color: 'warning' })
       return
     }
-    const produtosDaComposicao = [form.produto_base_id, ...componentesValidos.map(item => item.produto_id)]
+    const produtosDaComposicao = [form.id, ...componentesValidos.map(item => item.produto_id)]
     if (new Set(produtosDaComposicao).size !== produtosDaComposicao.length) {
       toast.add({ title: 'Não repita o mesmo produto na composição.', color: 'warning' })
       return
@@ -794,28 +784,23 @@ async function alternarAtivo(linha: Linha) {
                   </UBadge>
                 </div>
 
-                <div class="grid items-end gap-3 rounded-lg border border-default bg-default/50 p-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
-                  <UFormField
-                    label="Produto-base"
-                    help="Produto que completa automaticamente os 100%."
-                    required
-                  >
-                    <USelect
-                      v-model="form.produto_base_id"
-                      :items="produtoComponenteItems"
-                      value-key="value"
-                      label-key="label"
-                      placeholder="Ex.: Gasolina A"
-                      class="w-full"
-                    />
-                  </UFormField>
-                  <UFormField label="Percentual calculado">
-                    <UInput
-                      :model-value="`${percentualBase.toLocaleString('pt-BR', { maximumFractionDigits: 6 })}%`"
-                      readonly
-                      class="w-full"
-                    />
-                  </UFormField>
+                <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-default bg-default/50 p-3">
+                  <div>
+                    <p class="text-xs text-muted">
+                      Produto-base
+                    </p>
+                    <p class="text-sm font-medium">
+                      {{ form.nome || 'Produto em edição' }}
+                    </p>
+                  </div>
+                  <div class="text-right">
+                    <p class="text-xs text-muted">
+                      Percentual automático da base
+                    </p>
+                    <p class="font-medium tabular-nums">
+                      {{ percentualBase.toLocaleString('pt-BR', { maximumFractionDigits: 6 }) }}%
+                    </p>
+                  </div>
                 </div>
 
                 <div
@@ -829,7 +814,7 @@ async function alternarAtivo(linha: Linha) {
                   >
                     <USelect
                       v-model="componente.produto_id"
-                      :items="produtoMisturaItems"
+                      :items="produtoComponenteItems"
                       value-key="value"
                       label-key="label"
                       placeholder="Ex.: Etanol Anidro"

@@ -181,10 +181,19 @@ const placasReboques = computed(() =>
   [placaReboqueUm.value, placaReboqueDois.value].filter((placa): placa is string => Boolean(placa))
 )
 
-const placasSelecionadas = computed(() => [
-  ...(placaCavalo.value ? [placaCavalo.value] : []),
-  ...placasReboques.value
-])
+const placasSelecionadas = computed(() => {
+  const placas = [
+    ...(placaCavalo.value ? [placaCavalo.value] : []),
+    ...placasReboques.value
+  ]
+  const vistas = new Set<string>()
+  return placas.filter((placa) => {
+    const normalizada = normalizarPlaca(placa)
+    if (vistas.has(normalizada)) return false
+    vistas.add(normalizada)
+    return true
+  })
+})
 
 function usarPlacaNaoCadastrada(valor: string) {
   const placa = normalizarPlaca(valor)
@@ -218,11 +227,6 @@ function usarPlacaReboqueNaoCadastrada(valor: string, posicao: 1 | 2) {
     return
   }
 
-  if (placaCavalo.value && normalizarPlaca(placaCavalo.value) === placa) {
-    toast.add({ title: 'A placa do reboque não pode ser igual à placa do cavalo.', color: 'warning' })
-    return
-  }
-
   const outraPlaca = posicao === 1 ? placaReboqueDois.value : placaReboqueUm.value
   if (outraPlaca && normalizarPlaca(outraPlaca) === placa) {
     toast.add({ title: 'Este reboque já foi selecionado.', color: 'warning' })
@@ -240,7 +244,9 @@ function usarPlacaReboqueNaoCadastrada(valor: string, posicao: 1 | 2) {
   const cadastradoComoCavalo = (veiculos.value ?? []).some(item =>
     !ehReboque(item) && normalizarPlaca(item.placa) === placa
   )
-  if (cadastradoComoCavalo) {
+  const placaDoVeiculoSelecionado = Boolean(placaCavalo.value)
+    && normalizarPlaca(placaCavalo.value) === placa
+  if (cadastradoComoCavalo && !placaDoVeiculoSelecionado) {
     toast.add({ title: 'Esta placa está cadastrada como veículo/cavalo.', color: 'warning' })
     return
   }
@@ -581,7 +587,7 @@ async function salvar() {
         </UFormField>
         <UFormField
           label="Reboque 1"
-          help="Você também pode digitar uma placa não cadastrada."
+          help="Aceita placa não cadastrada ou a mesma placa do veículo quando for truck/veículo rígido."
         >
           <UInputMenu
             :model-value="reboqueUmId"

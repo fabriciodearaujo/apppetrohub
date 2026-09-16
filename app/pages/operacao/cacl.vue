@@ -167,6 +167,27 @@ watch(() => form.tanque_id, (id) => {
   if (t?.produto_id) form.produto_id = t.produto_id
 })
 
+function recalcularVolume20(fase: 'inicial' | 'final') {
+  const ambiente = numOrNull(fase === 'inicial' ? form.volume_ambiente_inicial : form.volume_ambiente_final)
+  const fcv = numOrNull(fase === 'inicial' ? form.fator_correcao_inicial : form.fator_correcao_final)
+  const volume20 = ambiente != null && fcv != null
+    ? String(volume20FromAmb(ambiente, fcv))
+    : ''
+
+  if (fase === 'inicial') form.volume_20_inicial = volume20
+  else form.volume_20_final = volume20
+}
+
+watch(
+  [() => form.volume_ambiente_inicial, () => form.fator_correcao_inicial],
+  () => recalcularVolume20('inicial')
+)
+
+watch(
+  [() => form.volume_ambiente_final, () => form.fator_correcao_final],
+  () => recalcularVolume20('final')
+)
+
 const derivados = computed(() => {
   const amb = diffVolumes(numOrNull(form.volume_ambiente_inicial), numOrNull(form.volume_ambiente_final))
   const v20 = diffVolumes(numOrNull(form.volume_20_inicial), numOrNull(form.volume_20_final))
@@ -303,6 +324,9 @@ function payload(statusOverride?: string) {
 }
 
 async function salvar(emitir = false) {
+  recalcularVolume20('inicial')
+  recalcularVolume20('final')
+
   if (!form.terminal_id || !form.tanque_id || !form.produto_id) {
     toast.add({ title: 'Informe terminal, tanque e produto.', color: 'warning' })
     return
@@ -319,7 +343,7 @@ async function salvar(emitir = false) {
       numOrNull(form.volume_20_final)
     ]
     if (volumes.some(volume => volume == null)) {
-      toast.add({ title: 'Para emitir, informe os volumes do fechamento e da abertura seguinte, ambiente e a 20 °C.', color: 'warning' })
+      toast.add({ title: 'Informe os volumes ambiente e busque o FCV do fechamento e da abertura para calcular os volumes a 20 °C.', color: 'warning' })
       return
     }
   }
@@ -647,9 +671,13 @@ function nomeTanque(id: string | null) {
                   class="w-full"
                 />
               </UFormField>
-              <UFormField label="Vol. 20°C (L)">
+              <UFormField
+                label="Vol. 20°C (L)"
+                help="Calculado automaticamente pelo volume ambiente × FCV."
+              >
                 <LitrosInput
                   v-model="form.volume_20_inicial"
+                  readonly
                   class="w-full"
                 />
               </UFormField>
@@ -728,9 +756,13 @@ function nomeTanque(id: string | null) {
                   class="w-full"
                 />
               </UFormField>
-              <UFormField label="Vol. 20°C (L)">
+              <UFormField
+                label="Vol. 20°C (L)"
+                help="Calculado automaticamente pelo volume ambiente × FCV."
+              >
                 <LitrosInput
                   v-model="form.volume_20_final"
+                  readonly
                   class="w-full"
                 />
               </UFormField>

@@ -8,7 +8,9 @@ import { numerosCompartimentosMovimentos } from '~/utils/movimentacaoCompartimen
 
 definePageMeta({ middleware: ['auth'] })
 
-type Analise = Database['public']['Tables']['ordens_analises']['Row']
+type Analise = Omit<Database['public']['Tables']['ordens_analises']['Row'], 'componentes_estoque'> & {
+  componentes_estoque: unknown
+}
 type MedicaoLaboratorial = Database['public']['Tables']['temp_e_dens']['Row']
 type Movimento = Omit<Database['public']['Tables']['movimentacoes']['Row'], 'compartimentos'> & {
   compartimentos: unknown
@@ -17,6 +19,19 @@ type Movimento = Omit<Database['public']['Tables']['movimentacoes']['Row'], 'com
     nome_dois: string | null
     tabela_alcool: boolean
   } | null
+}
+
+type Composicao = Database['public']['Tables']['produto_composicoes']['Row'] & {
+  itens: Database['public']['Tables']['produto_composicao_itens']['Row'][]
+}
+
+type ComponenteEstoque = {
+  composicao_id: string
+  produto_id: string
+  produto_nome: string
+  percentual: number
+  ordem: number
+  tanque_id: string | undefined
 }
 
 type Apuracao = {
@@ -37,6 +52,7 @@ type Apuracao = {
   medicao_erro: string | null
   valor_seta: string
   tanque_id: string | undefined
+  componentes_estoque: ComponenteEstoque[]
   salvando: boolean
 }
 
@@ -99,6 +115,31 @@ const { data, pending, refresh } = await useAsyncData(
     const { data: tanques, error: tanquesError } = await tanquesQuery
     if (tanquesError) throw tanquesError
 
+    const { data: composicoes, error: composicoesError } = await client
+      .from('produto_composicoes')
+      .select('*')
+      .order('vigencia_inicio', { ascending: false })
+    if (composicoesError) throw composicoesError
+
+    const composicaoIds = (composicoes ?? []).map(item => item.id)
+    const { data: composicaoItens, error: composicaoItensError } = composicaoIds.length
+      ? await client
+          .from('produto_composicao_itens')
+          .select('*')
+          .in('composicao_id', composicaoIds)
+          .order('ordem')
+      : { data: [], error: null }
+    if (composicaoItensError) throw composicaoItensError
+
+    const componenteProdutoIds = [...new Set((composicaoItens ?? []).map(item => item.componente_produto_id))]
+    const { data: produtosComponentes, error: produtosComponentesError } = componenteProdutoIds.length
+      ? await client
+          .from('produtos')
+          .select('id, nome, nome_dois')
+          .in('id', componenteProdutoIds)
+      : { data: [], error: null }
+    if (produtosComponentesError) throw produtosComponentesError
+
     const placas = [...new Set(
       (movimentos ?? []).flatMap(movimento => normalizarPlacas(movimento.placa))
     )]
@@ -150,6 +191,11 @@ const { data, pending, refresh } = await useAsyncData(
       movimentos: (movimentos ?? []) as unknown as Movimento[],
       analises: (analises ?? []) as Analise[],
       tanques: tanques ?? [],
+      composicoes: (composicoes ?? []).map(item => ({
+        ...item,
+        itens: (composicaoItens ?? []).filter(componente => componente.composicao_id === item.id)
+      })) as Composicao[],
+      produtosComponentes: produtosComponentes ?? [],
       veiculos: veiculos ?? [],
       conjuntos: conjuntos ?? [],
       motoristas: motoristas ?? [],
@@ -163,6 +209,38 @@ function densidadeExibicao(valor: number | null | undefined) {
   if (valor == null) return ''
   const densidade = Number(valor) >= 10 ? Number(valor) / 1000 : Number(valor)
   return String(Number(densidade.toFixed(4)))
+}
+
+function componentesSnapshot(valor: unknown): Array<{
+  composicao_id?: string
+  produto_id?: string
+  percentual?: number
+  ordem?: number
+  tanque_id?: string
+}> {
+  if (!Array.isArray(valor)) return []
+  return valor.filter(item => item && typeof item === 'object') as Array<{
+    composicao_id?: string
+    produto_id?: string
+    percentual?: number
+    ordem?: number
+    tanque_id?: string
+  }>
+}
+
+function composicaoVigente(produtoId: string | null, dataReferencia = new Date().toISOString().slice(0, 10)) {
+  if (!produtoId) return null
+  return data.value?.composicoes.find(composicao =>
+    composicao.produto_id === produtoId
+    && composicao.ativo
+    && composicao.vigencia_inicio <= dataReferencia
+    && (!composicao.vigencia_fim || composicao.vigencia_fim >= dataReferencia)
+  ) ?? null
+}
+
+function nomeProdutoComponente(produtoId: string) {
+  const produto = data.value?.produtosComponentes.find(item => item.id === produtoId)
+  return produto?.nome_dois || produto?.nome || 'Componente'
 }
 
 function criarApuracoes() {
@@ -181,6 +259,27 @@ function criarApuracoes() {
         : null)
       ?? null
     const numeros = numerosCompartimentosMovimentos(movimentos)
+    const snapshot = componentesSnapshot(analise?.componentes_estoque)
+    const composicao = !destinoMovimento(movimento)
+      ? composicaoVigente(movimento.produto_id, analise?.data_analise || undefined)
+      : null
+    const componentes = snapshot.length
+      ? snapshot.map((item, indice) => ({
+          composicao_id: item.composicao_id || composicao?.id || '',
+          produto_id: item.produto_id || '',
+          produto_nome: nomeProdutoComponente(item.produto_id || ''),
+          percentual: Number(item.percentual || 0),
+          ordem: Number(item.ordem || indice + 1),
+          tanque_id: item.tanque_id
+        }))
+      : (composicao?.itens ?? []).map((item, indice) => ({
+          composicao_id: composicao!.id,
+          produto_id: item.componente_produto_id,
+          produto_nome: nomeProdutoComponente(item.componente_produto_id),
+          percentual: Number(item.percentual),
+          ordem: item.ordem || indice + 1,
+          tanque_id: undefined
+        }))
     return {
       movimento,
       movimentos,
@@ -199,10 +298,19 @@ function criarApuracoes() {
       medicao_erro: null,
       valor_seta: analise?.valor_seta != null ? String(analise.valor_seta) : '',
       tanque_id: analise?.tanque_id || undefined,
+      componentes_estoque: componentes,
       salvando: false
     }
   }).map((apuracao) => {
-    if (!apuracao.tanque_id) {
+    if (apuracao.componentes_estoque.length) {
+      for (const componente of apuracao.componentes_estoque) {
+        if (!componente.tanque_id) {
+          const opcoes = tanqueItemsComponente(apuracao, componente.produto_id)
+          if (opcoes.length === 1) componente.tanque_id = opcoes[0]?.value
+        }
+      }
+      apuracao.tanque_id ||= apuracao.componentes_estoque[0]?.tanque_id
+    } else if (!apuracao.tanque_id) {
       const opcoes = tanqueItems(apuracao)
       if (opcoes.length === 1) apuracao.tanque_id = opcoes[0]?.value
     }
@@ -221,7 +329,10 @@ function criarApuracoes() {
 watch(data, criarApuracoes, { immediate: true })
 
 function destino(apuracao: Apuracao) {
-  const movimento = apuracao.movimento
+  return destinoMovimento(apuracao.movimento)
+}
+
+function destinoMovimento(movimento: Movimento) {
   return movimento.tipo_mov === 'entrada'
     || (movimento.tipo_mov_dest === 'entrada' && movimento.tipo_mov_orig !== 'saida')
 }
@@ -249,6 +360,27 @@ function tanqueItems(apuracao: Apuracao) {
       label: `${tanque.referencia} · capacidade ${litros(tanque.capacidade)} L`,
       value: tanque.id
     }))
+}
+
+function tanqueItemsComponente(apuracao: Apuracao, produtoId: string) {
+  const terminalId = apuracao.movimento.terminal_orig_id
+    || data.value?.ordem.terminal_id_orig
+    || data.value?.ordem.terminal_id
+  return (data.value?.tanques ?? [])
+    .filter(tanque => (!terminalId || tanque.terminal_id === terminalId)
+      && tanque.produto_id === produtoId)
+    .map(tanque => ({
+      label: `${tanque.referencia} · capacidade ${litros(tanque.capacidade)} L`,
+      value: tanque.id
+    }))
+}
+
+function volumeComponente(apuracao: Apuracao, componente: ComponenteEstoque, vinte = false) {
+  const total = vinte ? volumeApurado20(apuracao) : volumeOrigem(apuracao)
+  if (total == null) return null
+  return vinte
+    ? Math.round(total * componente.percentual / 100)
+    : Number((total * componente.percentual / 100).toFixed(3))
 }
 
 function tanqueNome(tanqueId: string | null | undefined) {
@@ -392,7 +524,12 @@ async function emitir(apuracao: Apuracao) {
     toast.add({ title: 'Informe a seta. Use zero quando estiver na seta.', color: 'warning' })
     return
   }
-  if (!apuracao.tanque_id) {
+  const componenteSemTanque = apuracao.componentes_estoque.find(item => !item.tanque_id)
+  if (componenteSemTanque) {
+    toast.add({ title: `Selecione o tanque de ${componenteSemTanque.produto_nome}.`, color: 'warning' })
+    return
+  }
+  if (!apuracao.componentes_estoque.length && !apuracao.tanque_id) {
     toast.add({ title: `Selecione o tanque de ${destino(apuracao) ? 'destino' : 'origem'}.`, color: 'warning' })
     return
   }
@@ -422,6 +559,14 @@ async function emitir(apuracao: Apuracao) {
     const destinoAmbiente = destino(apuracao) ? volumeDestinoAmbiente(apuracao) : null
     const placasCertificado = placas(apuracao)
     const terminal = destino(apuracao) ? movimento.terminal_dest_id : movimento.terminal_orig_id
+    const componentesEstoque = apuracao.componentes_estoque.map(componente => ({
+      composicao_id: componente.composicao_id,
+      produto_id: componente.produto_id,
+      percentual: componente.percentual,
+      ordem: componente.ordem,
+      tanque_id: componente.tanque_id
+    }))
+    const tanquePrincipal = componentesEstoque[0]?.tanque_id || apuracao.tanque_id
     const { data: certificado, error } = await client
       .from('ordens_analises')
       .insert({
@@ -457,7 +602,8 @@ async function emitir(apuracao: Apuracao) {
         data_analise: agora.toISOString().slice(0, 10),
         hora_analise: agora.toTimeString().slice(0, 8),
         tipo_operacao: movimento.tipo_op,
-        tanque_id: apuracao.tanque_id
+        tanque_id: tanquePrincipal,
+        componentes_estoque: componentesEstoque
       })
       .select('*')
       .single()
@@ -619,27 +765,85 @@ async function aoCancelarCertificado() {
       <div
         class="mt-5 rounded-lg border border-default bg-elevated/40 p-3"
       >
-        <UFormField
-          :label="`Tanque de ${destino(apuracao) ? 'destino' : 'origem'}`"
-          required
-          :hint="apuracao.analise?.tanque_id ? `Estoque vinculado ao tanque ${tanqueNome(apuracao.analise.tanque_id)}` : destino(apuracao) ? 'Selecione o tanque que recebeu o produto' : 'Selecione o tanque que forneceu o produto'"
-        >
-          <USelect
-            v-model="apuracao.tanque_id"
-            :items="tanqueItems(apuracao)"
-            value-key="value"
-            placeholder="Selecione pela referência"
-            :disabled="Boolean(apuracao.analise?.tanque_id)"
-            class="w-full"
-          />
-        </UFormField>
-        <p
-          v-if="!tanqueItems(apuracao).length"
-          class="mt-2 text-xs text-error"
-        >
-          Nenhum tanque em operação deste produto foi encontrado no terminal de
-          {{ destino(apuracao) ? 'destino' : 'origem' }}.
-        </p>
+        <template v-if="apuracao.componentes_estoque.length">
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p class="font-medium">
+                Baixa física por componente
+              </p>
+              <p class="text-xs text-muted">
+                O certificado permanece único, mas cada produto será retirado do seu próprio tanque.
+              </p>
+            </div>
+            <UBadge
+              color="primary"
+              variant="subtle"
+            >
+              Produto composto
+            </UBadge>
+          </div>
+          <div class="grid gap-3 lg:grid-cols-2">
+            <div
+              v-for="componente in apuracao.componentes_estoque"
+              :key="componente.produto_id"
+              class="rounded-lg border border-default bg-default/40 p-3"
+            >
+              <div class="mb-3 flex items-start justify-between gap-3">
+                <div>
+                  <p class="text-sm font-medium">
+                    {{ componente.produto_nome }} · {{ componente.percentual.toLocaleString('pt-BR') }}%
+                  </p>
+                  <p class="text-xs text-muted">
+                    {{ litros(volumeComponente(apuracao, componente)) }} L ambiente
+                    · {{ litros(volumeComponente(apuracao, componente, true)) }} L a 20 °C
+                  </p>
+                </div>
+              </div>
+              <UFormField
+                label="Tanque de origem"
+                required
+              >
+                <USelect
+                  v-model="componente.tanque_id"
+                  :items="tanqueItemsComponente(apuracao, componente.produto_id)"
+                  value-key="value"
+                  placeholder="Selecione pela referência"
+                  :disabled="Boolean(apuracao.analise)"
+                  class="w-full"
+                />
+              </UFormField>
+              <p
+                v-if="!tanqueItemsComponente(apuracao, componente.produto_id).length"
+                class="mt-2 text-xs text-error"
+              >
+                Nenhum tanque em operação deste componente foi encontrado no terminal de origem.
+              </p>
+            </div>
+          </div>
+        </template>
+        <template v-else>
+          <UFormField
+            :label="`Tanque de ${destino(apuracao) ? 'destino' : 'origem'}`"
+            required
+            :hint="apuracao.analise?.tanque_id ? `Estoque vinculado ao tanque ${tanqueNome(apuracao.analise.tanque_id)}` : destino(apuracao) ? 'Selecione o tanque que recebeu o produto' : 'Selecione o tanque que forneceu o produto'"
+          >
+            <USelect
+              v-model="apuracao.tanque_id"
+              :items="tanqueItems(apuracao)"
+              value-key="value"
+              placeholder="Selecione pela referência"
+              :disabled="Boolean(apuracao.analise?.tanque_id)"
+              class="w-full"
+            />
+          </UFormField>
+          <p
+            v-if="!tanqueItems(apuracao).length"
+            class="mt-2 text-xs text-error"
+          >
+            Nenhum tanque em operação deste produto foi encontrado no terminal de
+            {{ destino(apuracao) ? 'destino' : 'origem' }}.
+          </p>
+        </template>
       </div>
 
       <div class="mt-5 rounded-lg border border-default bg-elevated/40 p-4">

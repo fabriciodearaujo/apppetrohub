@@ -492,6 +492,63 @@ export interface Database {
         }
         Relationships: []
       }
+      produto_composicoes: {
+        Row: {
+          id: string
+          produto_id: string
+          vigencia_inicio: string
+          vigencia_fim: string | null
+          ativo: boolean
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          produto_id: string
+          vigencia_inicio: string
+          vigencia_fim?: string | null
+          ativo?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          produto_id?: string
+          vigencia_inicio?: string
+          vigencia_fim?: string | null
+          ativo?: boolean
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      produto_composicao_itens: {
+        Row: {
+          id: string
+          composicao_id: string
+          componente_produto_id: string
+          percentual: number
+          ordem: number
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          composicao_id: string
+          componente_produto_id: string
+          percentual: number
+          ordem?: number
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          composicao_id?: string
+          componente_produto_id?: string
+          percentual?: number
+          ordem?: number
+          created_at?: string
+        }
+        Relationships: []
+      }
       presets: {
         Row: {
           id: string
@@ -1280,6 +1337,7 @@ export interface Database {
           cancelada_por: string | null
           motivo_cancelamento: string | null
           medicao_laboratorio_id: string | null
+          componentes_estoque: Json
           created_at: string
         }
         Insert: {
@@ -1322,6 +1380,7 @@ export interface Database {
           cancelada_por?: string | null
           motivo_cancelamento?: string | null
           medicao_laboratorio_id?: string | null
+          componentes_estoque?: Json
           created_at?: string
         }
         Update: {
@@ -1364,6 +1423,7 @@ export interface Database {
           cancelada_por?: string | null
           motivo_cancelamento?: string | null
           medicao_laboratorio_id?: string | null
+          componentes_estoque?: Json
           created_at?: string
         }
         Relationships: []
@@ -1784,6 +1844,17 @@ export interface Database {
           produto_id: string
           movimentacao_id: string
         }[]
+      }
+      salvar_composicao_produto: {
+        Args: {
+          p_produto_id: string
+          p_composicao_id: string | null
+          p_vigencia_inicio: string
+          p_vigencia_fim: string | null
+          p_ativo: boolean
+          p_itens: Json
+        }
+        Returns: string | null
       }
       current_user_nivel: {
         Args: Record<string, never>

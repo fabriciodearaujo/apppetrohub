@@ -205,6 +205,7 @@ const form = reactive({
   composicao_id: null as string | null,
   vigencia_inicio: new Date().toISOString().slice(0, 10),
   vigencia_fim: '',
+  produto_base_id: undefined as string | undefined,
   componentes: [] as Array<{ produto_id: string | undefined, percentual: string }>,
   ativo: true
 })
@@ -218,10 +219,15 @@ const produtoComponenteItems = computed(() =>
     }))
 )
 
-const totalComposicao = computed(() => form.componentes.reduce(
+const produtoMisturaItems = computed(() =>
+  produtoComponenteItems.value.filter(produto => produto.value !== form.produto_base_id)
+)
+
+const percentualMistura = computed(() => form.componentes.reduce(
   (total, item) => total + (Number(String(item.percentual).replace(',', '.')) || 0),
   0
 ))
+const percentualBase = computed(() => Math.max(100 - percentualMistura.value, 0))
 
 function adicionarComponente() {
   form.componentes.push({ produto_id: undefined, percentual: '' })
@@ -233,7 +239,6 @@ function removerComponente(indice: number) {
 
 watch(() => form.composicao_ativa, (ativa) => {
   if (ativa && form.componentes.length === 0) {
-    adicionarComponente()
     adicionarComponente()
   }
 })
@@ -253,6 +258,7 @@ function limpar() {
     composicao_id: null,
     vigencia_inicio: new Date().toISOString().slice(0, 10),
     vigencia_fim: '',
+    produto_base_id: undefined,
     componentes: [],
     ativo: true
   })
@@ -308,12 +314,15 @@ function editar(id: string) {
       ?.filter(item => item.produto_id === p.id)
       .sort((a, b) => b.vigencia_inicio.localeCompare(a.vigencia_inicio))[0]
     if (composicao) {
+      const itensOrdenados = [...composicao.itens].sort((a, b) => a.ordem - b.ordem)
+      const produtoBase = itensOrdenados[0]
       Object.assign(form, {
         composicao_ativa: composicao.ativo,
         composicao_id: composicao.id,
         vigencia_inicio: composicao.vigencia_inicio,
         vigencia_fim: composicao.vigencia_fim || '',
-        componentes: composicao.itens.map(item => ({
+        produto_base_id: produtoBase?.componente_produto_id,
+        componentes: itensOrdenados.slice(1).map(item => ({
           produto_id: item.componente_produto_id,
           percentual: String(item.percentual)
         }))
@@ -398,11 +407,20 @@ async function gravar() {
       p_vigencia_inicio: form.vigencia_inicio,
       p_vigencia_fim: form.vigencia_fim || null,
       p_ativo: form.composicao_ativa,
-      p_itens: form.componentes.map((item, ordem) => ({
-        produto_id: item.produto_id,
-        percentual: Number(String(item.percentual).replace(',', '.')),
-        ordem: ordem + 1
-      }))
+      p_itens: form.composicao_ativa
+        ? [
+            {
+              produto_id: form.produto_base_id,
+              percentual: percentualBase.value,
+              ordem: 1
+            },
+            ...form.componentes.map((item, ordem) => ({
+              produto_id: item.produto_id,
+              percentual: Number(String(item.percentual).replace(',', '.')),
+              ordem: ordem + 2
+            }))
+          ]
+        : []
     })
     if (error) throw error
   }
@@ -417,16 +435,21 @@ async function salvar() {
 
   if (aba.value === 'produtos' && form.composicao_ativa) {
     const componentesValidos = form.componentes.filter(item => item.produto_id)
-    if (componentesValidos.length < 2) {
-      toast.add({ title: 'Informe pelo menos dois componentes.', color: 'warning' })
+    if (!form.produto_base_id) {
+      toast.add({ title: 'Informe o produto-base.', color: 'warning' })
       return
     }
-    if (new Set(componentesValidos.map(item => item.produto_id)).size !== componentesValidos.length) {
+    if (!form.componentes.length || componentesValidos.length !== form.componentes.length) {
+      toast.add({ title: 'Informe pelo menos um componente de mistura.', color: 'warning' })
+      return
+    }
+    const produtosDaComposicao = [form.produto_base_id, ...componentesValidos.map(item => item.produto_id)]
+    if (new Set(produtosDaComposicao).size !== produtosDaComposicao.length) {
       toast.add({ title: 'Não repita o mesmo produto na composição.', color: 'warning' })
       return
     }
-    if (Math.abs(totalComposicao.value - 100) > 0.000001) {
-      toast.add({ title: `A composição deve totalizar 100%. Total atual: ${totalComposicao.value}%`, color: 'warning' })
+    if (percentualMistura.value <= 0 || percentualMistura.value >= 100) {
+      toast.add({ title: 'A mistura deve ser maior que 0% e menor que 100%.', color: 'warning' })
       return
     }
   }
@@ -757,40 +780,64 @@ async function alternarAtivo(linha: Linha) {
                 <div class="flex items-center justify-between gap-3">
                   <div>
                     <p class="text-sm font-medium">
-                      Componentes físicos
+                      Formulação física
                     </p>
                     <p class="text-xs text-muted">
-                      Cadastre também o combustível-base. A soma precisa fechar em 100%.
+                      Informe somente o percentual misturado; o restante será atribuído ao produto-base.
                     </p>
                   </div>
                   <UBadge
-                    :color="Math.abs(totalComposicao - 100) < 0.000001 ? 'success' : 'warning'"
+                    :color="percentualMistura > 0 && percentualMistura < 100 ? 'success' : 'warning'"
                     variant="subtle"
                   >
-                    Total {{ totalComposicao.toLocaleString('pt-BR', { maximumFractionDigits: 6 }) }}%
+                    Base {{ percentualBase.toLocaleString('pt-BR', { maximumFractionDigits: 6 }) }}%
                   </UBadge>
+                </div>
+
+                <div class="grid items-end gap-3 rounded-lg border border-default bg-default/50 p-3 sm:grid-cols-[minmax(0,1fr)_12rem]">
+                  <UFormField
+                    label="Produto-base"
+                    help="Produto que completa automaticamente os 100%."
+                    required
+                  >
+                    <USelect
+                      v-model="form.produto_base_id"
+                      :items="produtoComponenteItems"
+                      value-key="value"
+                      label-key="label"
+                      placeholder="Ex.: Gasolina A"
+                      class="w-full"
+                    />
+                  </UFormField>
+                  <UFormField label="Percentual calculado">
+                    <UInput
+                      :model-value="`${percentualBase.toLocaleString('pt-BR', { maximumFractionDigits: 6 })}%`"
+                      readonly
+                      class="w-full"
+                    />
+                  </UFormField>
                 </div>
 
                 <div
                   v-for="(componente, indice) in form.componentes"
                   :key="indice"
-                  class="grid items-end gap-3 sm:grid-cols-[minmax(0,1fr)_12rem_auto]"
+                  class="grid items-end gap-3 rounded-lg border border-default bg-default/50 p-3 sm:grid-cols-[minmax(0,1fr)_12rem_auto]"
                 >
                   <UFormField
-                    :label="`Componente ${indice + 1}`"
+                    :label="form.componentes.length > 1 ? `Componente de mistura ${indice + 1}` : 'Componente de mistura'"
                     required
                   >
                     <USelect
                       v-model="componente.produto_id"
-                      :items="produtoComponenteItems"
+                      :items="produtoMisturaItems"
                       value-key="value"
                       label-key="label"
-                      placeholder="Selecione o produto do tanque"
+                      placeholder="Ex.: Etanol Anidro"
                       class="w-full"
                     />
                   </UFormField>
                   <UFormField
-                    label="Percentual (%)"
+                    label="Percentual da mistura (%)"
                     required
                   >
                     <UInput
@@ -818,7 +865,7 @@ async function alternarAtivo(linha: Linha) {
                   variant="soft"
                   @click="adicionarComponente"
                 >
-                  Adicionar componente
+                  Adicionar outro componente
                 </UButton>
               </div>
             </div>

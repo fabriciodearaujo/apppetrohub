@@ -347,7 +347,13 @@ function destino(apuracao: Apuracao) {
 }
 
 function analiseNaOrdem(apuracao: Apuracao) {
-  return !['compra', 'venda'].includes(apuracao.movimento.tipo_op)
+  const tipoOrdem = String(data.value?.ordem.tipo ?? '').trim().toLowerCase()
+  const tipoMovimento = String(apuracao.movimento.tipo_op ?? '').trim().toLowerCase()
+
+  // A origem da regra é a ordem. O tipo da movimentação fica apenas como
+  // compatibilidade para registros antigos que não tenham o tipo da ordem.
+  const tipo = tipoOrdem || tipoMovimento
+  return tipo !== 'compra' && tipo !== 'venda'
 }
 
 function destinoMovimento(movimento: Movimento) {

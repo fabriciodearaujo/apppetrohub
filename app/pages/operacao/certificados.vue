@@ -13,6 +13,8 @@ const route = useRoute()
 const auth = useAuthStore()
 const toast = useToast()
 const buscandoMedicao = ref(false)
+const calculandoConversao = ref(false)
+const { lookupAlcool, lookupPetroleo } = useConversao()
 
 type Analise = Database['public']['Tables']['ordens_analises']['Row']
 type MedicaoLaboratorial = Database['public']['Tables']['temp_e_dens']['Row']
@@ -119,7 +121,16 @@ const { data: movsPendentes, refresh: refreshMovs } = await useAsyncData(
 
     const { data, error } = await q
     if (error) throw error
-    return data
+    const ordemIds = [...new Set((data ?? []).map(item => item.ordem_id).filter((id): id is string => Boolean(id)))]
+    const { data: ordens, error: ordensError } = ordemIds.length
+      ? await client.from('ordens').select('id, tipo').in('id', ordemIds)
+      : { data: [], error: null }
+    if (ordensError) throw ordensError
+    const tipoPorOrdem = new Map((ordens ?? []).map(ordem => [ordem.id, ordem.tipo]))
+    return (data ?? []).map(movimento => ({
+      ...movimento,
+      ordem_tipo: movimento.ordem_id ? tipoPorOrdem.get(movimento.ordem_id) ?? null : null
+    }))
   },
   { watch: [terminalId] }
 )
@@ -183,6 +194,16 @@ function movimentoDestino(m: NonNullable<typeof movsPendentes.value>[number]) {
 function movimentoPendente(m: NonNullable<typeof movsPendentes.value>[number]) {
   const status = movimentoDestino(m) ? m.status_circuito_dest : m.status_circuito_orig
   return ['1', '2', '3', '4'].includes(String(status))
+}
+function analiseManualMovimento(m: NonNullable<typeof movsPendentes.value>[number]) {
+  const tipoOrdem = String(m.ordem_tipo ?? '').trim().toLowerCase()
+  const tipoMovimento = String(m.tipo_op ?? '').trim().toLowerCase()
+  const tipo = tipoOrdem || tipoMovimento
+  return tipo !== 'compra' && tipo !== 'venda'
+}
+function movimentoEmOperacao(m: NonNullable<typeof movsPendentes.value>[number]) {
+  const status = movimentoDestino(m) ? m.status_circuito_dest : m.status_circuito_orig
+  return String(status) === '3'
 }
 const movsDisponiveis = computed(() => (movsPendentes.value ?? []).filter(movimentoPendente))
 function movimentosMesmoProduto(m: NonNullable<typeof movsPendentes.value>[number]) {
@@ -274,6 +295,56 @@ async function carregarMedicaoFormulario(
   }
 }
 
+function densidadeExibicao(valor: number | null | undefined) {
+  if (valor == null) return ''
+  const densidade = Number(valor) >= 10 ? Number(valor) / 1000 : Number(valor)
+  return String(Number(densidade.toFixed(4)))
+}
+
+async function calcularConversaoFormulario(avisar = true) {
+  const tempAmostra = numOrNull(form.temperatura_amostra)
+  const densidade = numOrNull(form.densidade_observada)
+  const tempCt = numOrNull(form.temperatura_ct)
+  if (tempAmostra == null || densidade == null || densidade <= 0 || tempCt == null) {
+    if (avisar) {
+      toast.add({
+        title: 'Informe temperatura da amostra, densidade observada e temperatura do CT.',
+        color: 'warning'
+      })
+    }
+    return false
+  }
+
+  calculandoConversao.value = true
+  try {
+    const produto = produtos.value?.find(item => item.id === form.produto_id)
+    const conversao = produto?.tabela_alcool
+      ? await lookupAlcool(tempAmostra, densidade, tempCt)
+      : await lookupPetroleo(tempAmostra, densidade, tempCt)
+    form.densidade_20c = densidadeExibicao(conversao.dens20)
+    form.fator_correcao = String(conversao.fcv)
+    if (form.tipo_analise === 'destino') {
+      recalcularVolumeDescarga()
+    } else {
+      const volumeOrigem = numOrNull(form.origem_ambiente)
+      form.origem_20c = volumeOrigem == null
+        ? ''
+        : String(Math.round(volume20FromAmb(volumeOrigem, conversao.fcv)))
+    }
+    if (avisar) {
+      toast.add({ title: `Conversão calculada: FCV ${conversao.fcv}`, color: 'success' })
+    }
+    return true
+  } catch (error) {
+    if (avisar) {
+      toast.add({ title: mensagemDeErro(error, 'Não foi possível calcular a conversão.'), color: 'error' })
+    }
+    return false
+  } finally {
+    calculandoConversao.value = false
+  }
+}
+
 watch(() => form.movimentacao_id, async (id) => {
   const m = movsDisponiveis.value.find(x => x.id === id)
   if (!m) {
@@ -292,6 +363,15 @@ watch(() => form.movimentacao_id, async (id) => {
     return
   }
   const destino = movimentoDestino(m)
+  form.medicao_laboratorio_id = null
+  form.medicao_data_hora = null
+  form.medicao_validade_ate = null
+  form.medicao_erro = null
+  form.temperatura_amostra = ''
+  form.densidade_observada = ''
+  form.temperatura_ct = ''
+  form.densidade_20c = ''
+  form.fator_correcao = ''
   form.tipo_analise = destino ? 'destino' : 'origem'
   form.terminal_id = (destino ? m.terminal_dest_id : m.terminal_orig_id)
     || auth.usuario?.terminalId
@@ -350,6 +430,7 @@ watch(() => form.movimentacao_id, async (id) => {
   if (form.movimentacao_id !== id) return
   form.motorista = motoristaResult.data?.nome_dois || motoristaResult.data?.nome || ''
   form.transportadora = transportadoraResult.data?.nome_dois || transportadoraResult.data?.nome || ''
+  if (analiseManualMovimento(m)) return
   await carregarMedicaoFormulario(m)
 })
 
@@ -377,6 +458,12 @@ watch([() => form.terminal_id, () => form.tipo_analise], () => {
 const movimentacaoSelecionada = computed(() =>
   movsDisponiveis.value.find(item => item.id === form.movimentacao_id)
 )
+const analiseManual = computed(() => movimentacaoSelecionada.value
+  ? analiseManualMovimento(movimentacaoSelecionada.value)
+  : false)
+const analiseManualEmOperacao = computed(() => movimentacaoSelecionada.value
+  ? analiseManual.value && movimentoEmOperacao(movimentacaoSelecionada.value)
+  : false)
 const movimentacoesSelecionadas = computed(() => movimentacaoSelecionada.value
   ? movimentosMesmoProduto(movimentacaoSelecionada.value)
   : [])
@@ -448,7 +535,20 @@ async function emitir() {
     toast.add({ title: 'Selecione uma movimentação da ordem.', color: 'warning' })
     return
   }
-  if (!form.medicao_laboratorio_id) {
+  const mov = movsDisponiveis.value.find(m => m.id === form.movimentacao_id)
+  if (analiseManual.value) {
+    if (!mov || !movimentoEmOperacao(mov)) {
+      toast.add({ title: 'A análise só pode ser emitida quando a ordem estiver Em operação.', color: 'warning' })
+      return
+    }
+    if (!await calcularConversaoFormulario(false)) {
+      toast.add({
+        title: 'Preencha temperatura da amostra, densidade observada e temperatura do CT.',
+        color: 'warning'
+      })
+      return
+    }
+  } else if (!form.medicao_laboratorio_id) {
     toast.add({ title: 'Aguarde uma medição oficial do laboratório antes de emitir.', color: 'warning' })
     return
   }
@@ -480,7 +580,6 @@ async function emitir() {
   }
   salvando.value = true
   try {
-    const mov = movsDisponiveis.value.find(m => m.id === form.movimentacao_id)
     const movimentos = mov ? movimentosMesmoProduto(mov) : []
     if (mov) {
       let existenteQuery = client
@@ -749,8 +848,10 @@ async function aoCancelarCertificado() {
     <UModal
       v-model:open="open"
       fullscreen
-      title="Emitir certificado"
-      description="Confira a movimentação, a análise oficial e os volumes antes da emissão."
+      :title="analiseManual ? 'Emitir análise' : 'Emitir certificado'"
+      :description="analiseManual
+        ? 'Informe os dados medidos na transferência e confira os volumes.'
+        : 'Confira a movimentação, a análise oficial e os volumes antes da emissão.'"
     >
       <template #body>
         <div class="mx-auto flex w-full max-w-7xl flex-col gap-5 px-1 pb-2">
@@ -858,10 +959,17 @@ async function aoCancelarCertificado() {
               <div>
                 <div class="flex items-center gap-2">
                   <h3 class="text-sm font-semibold">
-                    Análise oficial do laboratório
+                    {{ analiseManual ? 'Análise da transferência / outro' : 'Análise oficial do laboratório' }}
                   </h3>
                   <UBadge
-                    v-if="form.medicao_laboratorio_id"
+                    v-if="analiseManual"
+                    color="primary"
+                    variant="subtle"
+                  >
+                    Informada nesta ordem
+                  </UBadge>
+                  <UBadge
+                    v-else-if="form.medicao_laboratorio_id"
                     color="success"
                     variant="subtle"
                   >
@@ -869,11 +977,13 @@ async function aoCancelarCertificado() {
                   </UBadge>
                 </div>
                 <p class="mt-1 text-xs text-muted">
-                  Preenchida automaticamente pela movimentação selecionada.
+                  {{ analiseManual
+                    ? 'Informe a temperatura da amostra, a densidade observada e a temperatura do CT.'
+                    : 'Preenchida automaticamente pela movimentação selecionada.' }}
                 </p>
               </div>
               <UButton
-                v-if="movimentacaoSelecionada"
+                v-if="movimentacaoSelecionada && !analiseManual"
                 icon="i-lucide-refresh-cw"
                 color="neutral"
                 variant="soft"
@@ -885,8 +995,82 @@ async function aoCancelarCertificado() {
               </UButton>
             </div>
 
+            <UAlert
+              v-if="analiseManual && !analiseManualEmOperacao"
+              class="mt-4"
+              color="warning"
+              variant="subtle"
+              icon="i-lucide-clock-3"
+              title="Análise disponível na etapa Em operação"
+              description="Avance a ordem pelo circuito antes de informar os dados da análise."
+            />
             <div
-              v-if="buscandoMedicao"
+              v-else-if="analiseManual"
+              class="mt-4"
+            >
+              <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+                <UFormField
+                  label="Temp. amostra"
+                  required
+                >
+                  <UInput
+                    v-model="form.temperatura_amostra"
+                    inputmode="decimal"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField
+                  label="Dens. observada"
+                  required
+                >
+                  <UInput
+                    v-model="form.densidade_observada"
+                    inputmode="decimal"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField
+                  label="Temp. CT"
+                  required
+                >
+                  <UInput
+                    v-model="form.temperatura_ct"
+                    inputmode="decimal"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField label="Dens. 20°C">
+                  <UInput
+                    v-model="form.densidade_20c"
+                    readonly
+                    placeholder="Calculada"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField label="FCV">
+                  <UInput
+                    v-model="form.fator_correcao"
+                    readonly
+                    placeholder="Calculado"
+                    class="w-full"
+                  />
+                </UFormField>
+              </div>
+              <div class="mt-3 flex justify-end">
+                <UButton
+                  icon="i-lucide-calculator"
+                  color="neutral"
+                  variant="soft"
+                  size="sm"
+                  :loading="calculandoConversao"
+                  @click="calcularConversaoFormulario()"
+                >
+                  Calcular conversão
+                </UButton>
+              </div>
+            </div>
+            <div
+              v-else-if="buscandoMedicao"
               class="mt-4 flex items-center gap-2 text-sm text-muted"
             >
               <UIcon
@@ -1034,7 +1218,9 @@ async function aoCancelarCertificado() {
       <template #footer>
         <div class="mx-auto flex w-full max-w-7xl flex-wrap items-center justify-between gap-3">
           <p class="text-xs text-muted">
-            O certificado utilizará obrigatoriamente a medição oficial vinculada acima.
+            {{ analiseManual
+              ? 'A análise utilizará os dados informados acima.'
+              : 'O certificado utilizará obrigatoriamente a medição oficial vinculada acima.' }}
           </p>
           <div class="flex gap-2">
             <UButton
@@ -1050,7 +1236,7 @@ async function aoCancelarCertificado() {
               size="lg"
               @click="emitir"
             >
-              Emitir certificado
+              {{ analiseManual ? 'Emitir análise' : 'Emitir certificado' }}
             </UButton>
           </div>
         </div>

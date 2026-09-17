@@ -15,6 +15,7 @@ type Compartimento = {
   ativo: boolean
   produto_id: string | undefined
   quantidade_amb: string
+  cliente: string
 }
 
 const salvando = ref(false)
@@ -331,7 +332,8 @@ function novoCompartimento(capacidadeL: number): Compartimento {
     capacidadeL,
     ativo: true,
     produto_id: undefined,
-    quantidade_amb: String(capacidadeL)
+    quantidade_amb: String(capacidadeL),
+    cliente: ''
   }
 }
 
@@ -388,18 +390,33 @@ const totalAmb = computed(() =>
 )
 
 const gruposPorProduto = computed(() => {
-  const grupos = new Map<string, { produtoId: string, nome: string, numeros: number[], quantidade: number }>()
+  const grupos = new Map<string, {
+    chave: string
+    produtoId: string
+    nome: string
+    cliente: string
+    numeros: number[]
+    quantidade: number
+  }>()
   for (const { c, i } of preenchidos.value) {
     const produtoId = c.produto_id!
-    const grupo = grupos.get(produtoId) ?? {
+    const cliente = form.tipo_op === 'venda'
+      ? c.cliente.trim() || form.destino.trim()
+      : ''
+    const chave = form.tipo_op === 'venda'
+      ? `${produtoId}|${cliente.toLocaleLowerCase('pt-BR')}`
+      : produtoId
+    const grupo = grupos.get(chave) ?? {
+      chave,
       produtoId,
       nome: produtoItems.value.find(item => item.value === produtoId)?.label || 'Produto',
+      cliente,
       numeros: [],
       quantidade: 0
     }
     grupo.numeros.push(i + 1)
     grupo.quantidade += Number(c.quantidade_amb)
-    grupos.set(produtoId, grupo)
+    grupos.set(chave, grupo)
   }
   return [...grupos.values()]
 })
@@ -467,8 +484,20 @@ async function salvar() {
     toast.add({ title: `Preencha o produto e a quantidade do compartimento ${incompleto + 1}, ou desative-o.`, color: 'warning' })
     return
   }
+  if (form.tipo_op === 'venda') {
+    const semCliente = compartimentos.value.findIndex(c =>
+      c.ativo && !(c.cliente.trim() || form.destino.trim())
+    )
+    if (semCliente >= 0) {
+      toast.add({
+        title: `Informe o cliente do compartimento ${semCliente + 1} ou preencha o cliente padrão.`,
+        color: 'warning'
+      })
+      return
+    }
+  }
   if (gruposPorProduto.value.length > 1 && (form.valor_unit.trim() || form.valor_nf.trim())) {
-    toast.add({ title: 'Para produtos diferentes, informe os valores financeiros separadamente em cada ordem.', color: 'warning' })
+    toast.add({ title: 'Para produtos ou clientes diferentes, informe os valores financeiros separadamente em cada ordem.', color: 'warning' })
     return
   }
   for (const { c, i } of preenchidos.value) {
@@ -484,7 +513,7 @@ async function salvar() {
 
   salvando.value = true
   try {
-    const { data: ordens, error } = await client.rpc('criar_ordens_por_produto', {
+    const { data: ordens, error } = await client.rpc('criar_ordens_por_alocacao', {
       p_ordem: {
         sentido: form.sentido,
         tipo_op: form.tipo_op,
@@ -507,7 +536,10 @@ async function salvar() {
         numero: i + 1,
         capacidade_l: c.capacidadeL,
         quantidade_amb: Number(c.quantidade_amb),
-        produto_id: c.produto_id!
+        produto_id: c.produto_id!,
+        cliente: form.tipo_op === 'venda'
+          ? c.cliente.trim() || form.destino.trim()
+          : null
       }))
     })
     if (error) throw error
@@ -515,7 +547,7 @@ async function salvar() {
     toast.add({
       title: ordens?.length === 1
         ? `Ordem #${ordens[0]?.n_controle ?? ''} criada`
-        : `${ordens?.length ?? 0} ordens criadas, uma por produto`,
+        : `${ordens?.length ?? 0} ordens criadas por produto e cliente`,
       color: 'success'
     })
     await router.push('/circuito/visao-geral')
@@ -535,7 +567,7 @@ async function salvar() {
           Criar ordem
         </h1>
         <p class="text-sm text-muted mt-1">
-          Entrada ou saída por produto. Compartimentos com o mesmo produto ficam na mesma ordem.
+          Entrada ou saída por produto. Na venda, as bocas também são agrupadas por cliente.
         </p>
       </div>
       <UButton
@@ -669,8 +701,19 @@ async function salvar() {
           />
         </UFormField>
         <UFormField
+          v-else-if="form.tipo_op === 'venda'"
+          label="Cliente padrão"
+          help="Opcional. Preenche as bocas que ficarem sem cliente individual."
+        >
+          <UInput
+            v-model="form.destino"
+            placeholder="Use quando todas ou várias bocas forem do mesmo cliente"
+            class="w-full"
+          />
+        </UFormField>
+        <UFormField
           v-else
-          label="Destino / cliente"
+          label="Destino"
         >
           <UInput
             v-model="form.destino"
@@ -807,6 +850,18 @@ async function salvar() {
               class="w-full"
             />
           </UFormField>
+          <UFormField
+            v-if="form.tipo_op === 'venda'"
+            label="Cliente desta boca"
+            :help="form.destino.trim() ? `Em branco usa: ${form.destino.trim()}` : undefined"
+            :required="!form.destino.trim()"
+          >
+            <UInput
+              v-model="c.cliente"
+              placeholder="Informe o cliente"
+              class="w-full"
+            />
+          </UFormField>
         </div>
       </template>
     </CircuitoCompartimentosVeiculo>
@@ -817,17 +872,20 @@ async function salvar() {
       </h2>
       <p
         v-for="grupo in gruposPorProduto"
-        :key="grupo.produtoId"
+        :key="grupo.chave"
         class="text-sm text-muted"
       >
-        {{ grupo.nome }} · compartimento{{ grupo.numeros.length > 1 ? 's' : '' }}
+        {{ grupo.nome }}<template v-if="grupo.cliente">
+          · {{ grupo.cliente }}
+        </template>
+        · compartimento{{ grupo.numeros.length > 1 ? 's' : '' }}
         {{ grupo.numeros.join(' e ') }} · {{ grupo.quantidade.toLocaleString('pt-BR') }} L
       </p>
       <p
         v-if="gruposPorProduto.length > 1"
         class="mt-2 text-xs text-muted"
       >
-        Produtos diferentes geram ordens e análises separadas.
+        Produtos ou clientes diferentes geram ordens separadas. Duas bocas do mesmo produto e cliente permanecem juntas.
       </p>
     </UCard>
 
@@ -876,7 +934,7 @@ async function salvar() {
         v-if="gruposPorProduto.length > 1"
         class="mt-2 text-xs text-muted"
       >
-        Com produtos diferentes, o número da NF é vinculado a cada ordem com sua quantidade. Deixe os valores financeiros em branco nesta criação.
+        Com produtos diferentes, o número da NF é vinculado a cada ordem com sua quantidade. Para clientes diferentes, deixe também o número da NF em branco e informe-o separadamente depois.
       </p>
     </UCard>
 

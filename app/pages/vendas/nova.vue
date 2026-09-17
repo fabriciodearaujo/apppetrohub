@@ -153,18 +153,32 @@ const preenchidos = computed(() =>
 )
 
 const gruposPorProduto = computed(() => {
-  const grupos = new Map<string, { produtoId: string, nome: string, numeros: number[], quantidade: number }>()
+  const grupos = new Map<string, {
+    chave: string
+    produtoId: string
+    nome: string
+    cliente: string
+    pagamento: string
+    numeros: number[]
+    quantidade: number
+  }>()
   for (const { c, i } of preenchidos.value) {
     const produtoId = c.produto_id!
-    const grupo = grupos.get(produtoId) ?? {
+    const cliente = c.cliente.trim()
+    const pagamento = c.forma_pagamento!
+    const chave = `${produtoId}|${cliente.toLocaleLowerCase('pt-BR')}|${pagamento}`
+    const grupo = grupos.get(chave) ?? {
+      chave,
       produtoId,
       nome: produtoItems.value.find(item => item.value === produtoId)?.label || 'Produto',
+      cliente,
+      pagamento,
       numeros: [],
       quantidade: 0
     }
     grupo.numeros.push(i + 1)
     grupo.quantidade += c.capacidadeL
-    grupos.set(produtoId, grupo)
+    grupos.set(chave, grupo)
   }
   return [...grupos.values()]
 })
@@ -196,19 +210,9 @@ async function salvar() {
     toast.add({ title: `Complete o compartimento ${incompleto + 1} ou desative-o.`, color: 'warning' })
     return
   }
-  for (const grupo of gruposPorProduto.value) {
-    const selecionados = preenchidos.value.filter(({ c }) =>
-      c.produto_id === grupo.produtoId
-    )
-    if (new Set(selecionados.map(({ c }) => `${c.cliente.trim().toLocaleLowerCase('pt-BR')}|${c.forma_pagamento}`)).size > 1) {
-      toast.add({ title: `${grupo.nome}: informe o mesmo cliente e pagamento nos compartimentos que formarão uma única venda.`, color: 'warning' })
-      return
-    }
-  }
-
   salvando.value = true
   try {
-    const { data: ordens, error } = await client.rpc('criar_ordens_por_produto', {
+    const { data: ordens, error } = await client.rpc('criar_ordens_por_alocacao', {
       p_ordem: {
         sentido: 'saida',
         tipo_op: 'venda',
@@ -234,7 +238,7 @@ async function salvar() {
     toast.add({
       title: ordens?.length === 1
         ? `Venda #${ordens[0]?.n_controle ?? ''} criada`
-        : `${ordens?.length ?? 0} vendas criadas, uma por produto`,
+        : `${ordens?.length ?? 0} vendas criadas por produto e cliente`,
       color: 'success'
     })
     await router.push('/vendas/programacao')
@@ -383,10 +387,10 @@ async function salvar() {
       </h2>
       <p
         v-for="grupo in gruposPorProduto"
-        :key="grupo.produtoId"
+        :key="grupo.chave"
         class="text-sm text-muted"
       >
-        {{ grupo.nome }} · compartimento{{ grupo.numeros.length > 1 ? 's' : '' }}
+        {{ grupo.nome }} · {{ grupo.cliente }} · compartimento{{ grupo.numeros.length > 1 ? 's' : '' }}
         {{ grupo.numeros.join(' e ') }} · {{ grupo.quantidade.toLocaleString('pt-BR') }} L
       </p>
     </UCard>

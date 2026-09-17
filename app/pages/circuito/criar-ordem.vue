@@ -47,7 +47,7 @@ const form = reactive({
 const tipoOpItems = [
   { label: 'Compra', value: 'compra' },
   { label: 'Venda', value: 'venda' },
-  { label: 'Outro', value: 'outro' }
+  { label: 'Transferência / Outro', value: 'outro' }
 ]
 
 const sentidoItems = [
@@ -154,7 +154,7 @@ const produtoItems = computed(() =>
       if (!produto.ativo) return false
       if (form.tipo_op === 'compra') return produto.permite_compra
       if (form.tipo_op === 'venda') return produto.permite_venda
-      return true
+      return produto.permite_transferencia
     })
     .map(p => ({ label: p.nome_dois || p.nome, value: p.id }))
 )
@@ -545,11 +545,19 @@ async function salvar() {
     if (error) throw error
 
     toast.add({
-      title: ordens?.length === 1
-        ? `Ordem #${ordens[0]?.n_controle ?? ''} criada`
-        : `${ordens?.length ?? 0} ordens criadas por produto e cliente`,
+      title: form.tipo_op === 'outro'
+        ? ordens?.length === 1
+          ? `Ordem #${ordens[0]?.n_controle ?? ''} criada. Preencha a análise para emitir o certificado.`
+          : `${ordens?.length ?? 0} ordens de transferência criadas. Abrindo a primeira análise.`
+        : ordens?.length === 1
+          ? `Ordem #${ordens[0]?.n_controle ?? ''} criada`
+          : `${ordens?.length ?? 0} ordens criadas por produto e cliente`,
       color: 'success'
     })
+    if (form.tipo_op === 'outro' && ordens?.[0]?.ordem_id) {
+      await router.push(`/operacao/certificados/ordem/${ordens[0].ordem_id}`)
+      return
+    }
     await router.push('/circuito/visao-geral')
   } catch (e) {
     toast.add({ title: e instanceof Error ? e.message : 'Erro ao salvar', color: 'error' })
@@ -567,7 +575,7 @@ async function salvar() {
           Criar ordem
         </h1>
         <p class="text-sm text-muted mt-1">
-          Entrada ou saída por produto. Na venda, as bocas também são agrupadas por cliente.
+          Entrada ou saída por produto. Transferências seguem direto para a análise e emissão do certificado.
         </p>
       </div>
       <UButton
@@ -951,7 +959,9 @@ async function salvar() {
         icon="i-lucide-check"
         @click="salvar"
       >
-        Criar {{ gruposPorProduto.length === 1 ? 'ordem' : 'ordens' }}
+        {{ form.tipo_op === 'outro'
+          ? `Criar ${gruposPorProduto.length === 1 ? 'ordem' : 'ordens'} e analisar`
+          : `Criar ${gruposPorProduto.length === 1 ? 'ordem' : 'ordens'}` }}
       </UButton>
     </div>
   </div>

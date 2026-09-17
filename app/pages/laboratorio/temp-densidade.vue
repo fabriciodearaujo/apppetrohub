@@ -75,6 +75,7 @@ const { data: movimentacoes, refresh: refreshMovimentacoes } = await useAsyncDat
   const { data, error } = await client
     .from('movimentacoes')
     .select('id, ordem_id, placa, produto_id, tipo_op, tipo_mov_orig, tipo_mov_dest, terminal_orig_id, terminal_dest_id, n_compartimento, compartimentos, ordens(n_controle,tipo,terminal_id,terminal_id_orig,terminal_id_dest)')
+    .in('tipo_op', ['compra', 'venda'])
     .order('created_at', { ascending: false })
     .limit(300)
   if (error) throw error

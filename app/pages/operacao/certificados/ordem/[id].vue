@@ -53,6 +53,7 @@ type Apuracao = {
   valor_seta: string
   tanque_id: string | undefined
   componentes_estoque: ComponenteEstoque[]
+  calculando: boolean
   salvando: boolean
 }
 
@@ -69,6 +70,7 @@ const route = useRoute()
 const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
+const { lookupAlcool, lookupPetroleo } = useConversao()
 
 const ordemId = computed(() => String(route.params.id))
 const movimentacaoId = computed(() => {
@@ -299,6 +301,7 @@ function criarApuracoes() {
       valor_seta: analise?.valor_seta != null ? String(analise.valor_seta) : '',
       tanque_id: analise?.tanque_id || undefined,
       componentes_estoque: componentes,
+      calculando: false,
       salvando: false
     }
   }).map((apuracao) => {
@@ -322,7 +325,7 @@ function criarApuracoes() {
   })
 
   for (const apuracao of apuracoes.value) {
-    if (!apuracao.analise) void carregarMedicao(apuracao)
+    if (!apuracao.analise && !analiseNaOrdem(apuracao)) void carregarMedicao(apuracao)
   }
 }
 
@@ -330,6 +333,10 @@ watch(data, criarApuracoes, { immediate: true })
 
 function destino(apuracao: Apuracao) {
   return destinoMovimento(apuracao.movimento)
+}
+
+function analiseNaOrdem(apuracao: Apuracao) {
+  return !['compra', 'venda'].includes(apuracao.movimento.tipo_op)
 }
 
 function destinoMovimento(movimento: Movimento) {
@@ -460,7 +467,7 @@ function acaoSeta(apuracao: Apuracao): 'retirar' | 'completar' | 'na_seta' | nul
 }
 
 async function carregarMedicao(apuracao: Apuracao, avisar = false) {
-  if (apuracao.analise) return
+  if (apuracao.analise || analiseNaOrdem(apuracao)) return
 
   apuracao.medicao_carregando = true
   apuracao.medicao_erro = null
@@ -506,10 +513,56 @@ async function carregarMedicao(apuracao: Apuracao, avisar = false) {
   }
 }
 
+async function calcularConversao(apuracao: Apuracao, avisar = true) {
+  const tempAmostra = numOrNull(apuracao.temperatura_amostra)
+  const densidade = numOrNull(apuracao.densidade_observada)
+  const tempCt = numOrNull(apuracao.temperatura_ct)
+  if (tempAmostra == null || densidade == null || densidade <= 0 || tempCt == null) {
+    if (avisar) {
+      toast.add({
+        title: 'Informe temperatura da amostra, densidade observada e temperatura do CT.',
+        color: 'warning'
+      })
+    }
+    return false
+  }
+
+  apuracao.calculando = true
+  try {
+    const conversao = apuracao.movimento.produtos?.tabela_alcool
+      ? await lookupAlcool(tempAmostra, densidade, tempCt)
+      : await lookupPetroleo(tempAmostra, densidade, tempCt)
+    apuracao.densidade_20c = densidadeExibicao(conversao.dens20)
+    apuracao.fator_correcao = String(conversao.fcv)
+    if (avisar) {
+      toast.add({
+        title: `Conversão calculada: FCV ${conversao.fcv}`,
+        color: 'success'
+      })
+    }
+    return true
+  } catch (error) {
+    if (avisar) {
+      toast.add({ title: mensagemDeErro(error, 'Não foi possível calcular a conversão.'), color: 'error' })
+    }
+    return false
+  } finally {
+    apuracao.calculando = false
+  }
+}
+
 async function emitir(apuracao: Apuracao) {
   if (apuracao.analise) return
   const movimento = apuracao.movimento
-  if (!apuracao.medicao_laboratorio_id) {
+  if (analiseNaOrdem(apuracao)) {
+    if (!await calcularConversao(apuracao, false)) {
+      toast.add({
+        title: 'Preencha os dados da análise da transferência antes de emitir.',
+        color: 'warning'
+      })
+      return
+    }
+  } else if (!apuracao.medicao_laboratorio_id) {
     toast.add({ title: 'Aguarde uma medição oficial do laboratório antes de emitir.', color: 'warning' })
     return
   }
@@ -851,10 +904,17 @@ async function aoCancelarCertificado() {
           <div>
             <div class="flex items-center gap-2">
               <p class="font-medium">
-                Análise oficial do laboratório
+                {{ analiseNaOrdem(apuracao) ? 'Análise da transferência' : 'Análise oficial do laboratório' }}
               </p>
               <UBadge
-                v-if="apuracao.medicao_laboratorio_id"
+                v-if="analiseNaOrdem(apuracao)"
+                color="primary"
+                variant="subtle"
+              >
+                Informada nesta ordem
+              </UBadge>
+              <UBadge
+                v-else-if="apuracao.medicao_laboratorio_id"
                 color="success"
                 variant="subtle"
               >
@@ -862,11 +922,13 @@ async function aoCancelarCertificado() {
               </UBadge>
             </div>
             <p class="mt-1 text-xs text-muted">
-              Os valores laboratoriais são preenchidos automaticamente e não podem ser alterados pelo operador.
+              {{ analiseNaOrdem(apuracao)
+                ? 'Informe os três dados medidos na transferência. A densidade a 20 °C e o FCV são calculados pelo sistema.'
+                : 'Os valores laboratoriais são preenchidos automaticamente e não podem ser alterados pelo operador.' }}
             </p>
           </div>
           <UButton
-            v-if="!apuracao.analise"
+            v-if="!apuracao.analise && !analiseNaOrdem(apuracao)"
             icon="i-lucide-refresh-cw"
             color="neutral"
             variant="soft"
@@ -879,7 +941,78 @@ async function aoCancelarCertificado() {
         </div>
 
         <div
-          v-if="apuracao.medicao_carregando"
+          v-if="analiseNaOrdem(apuracao)"
+          class="mt-4"
+        >
+          <div class="grid gap-4 md:grid-cols-5">
+            <UFormField
+              label="Temp. amostra"
+              required
+            >
+              <UInput
+                v-model="apuracao.temperatura_amostra"
+                inputmode="decimal"
+                :readonly="Boolean(apuracao.analise)"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField
+              label="Temp. CT"
+              required
+            >
+              <UInput
+                v-model="apuracao.temperatura_ct"
+                inputmode="decimal"
+                :readonly="Boolean(apuracao.analise)"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField
+              label="Dens. observada"
+              required
+            >
+              <UInput
+                v-model="apuracao.densidade_observada"
+                inputmode="decimal"
+                :readonly="Boolean(apuracao.analise)"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField label="Dens. 20 °C">
+              <UInput
+                v-model="apuracao.densidade_20c"
+                readonly
+                placeholder="Calculada"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField label="FCV">
+              <UInput
+                v-model="apuracao.fator_correcao"
+                readonly
+                placeholder="Calculado"
+                class="w-full"
+              />
+            </UFormField>
+          </div>
+          <div
+            v-if="!apuracao.analise"
+            class="mt-3 flex justify-end"
+          >
+            <UButton
+              icon="i-lucide-calculator"
+              color="neutral"
+              variant="soft"
+              size="sm"
+              :loading="apuracao.calculando"
+              @click="calcularConversao(apuracao)"
+            >
+              Calcular conversão
+            </UButton>
+          </div>
+        </div>
+        <div
+          v-else-if="apuracao.medicao_carregando"
           class="mt-4 flex items-center gap-2 text-sm text-muted"
         >
           <UIcon

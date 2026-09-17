@@ -5,6 +5,7 @@ import { litros } from '~/utils/estoque'
 import { numOrNull } from '~/utils/operacao'
 import { mensagemDeErro } from '~/utils/erroApi'
 import { numerosCompartimentosMovimentos } from '~/utils/movimentacaoCompartimentos'
+import { statusOrdemCircuito } from '~/utils/circuito'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -205,6 +206,11 @@ const { data, pending, refresh } = await useAsyncData(
     }
   },
   { watch: [ordemId] }
+)
+
+const ordemEmOperacao = computed(() => data.value?.ordem
+  ? statusOrdemCircuito(data.value.ordem) === '3'
+  : false
 )
 
 function densidadeExibicao(valor: number | null | undefined) {
@@ -555,6 +561,13 @@ async function emitir(apuracao: Apuracao) {
   if (apuracao.analise) return
   const movimento = apuracao.movimento
   if (analiseNaOrdem(apuracao)) {
+    if (!ordemEmOperacao.value) {
+      toast.add({
+        title: 'A análise da transferência só pode ser emitida quando a ordem estiver Em operação.',
+        color: 'warning'
+      })
+      return
+    }
     if (!await calcularConversao(apuracao, false)) {
       toast.add({
         title: 'Preencha os dados da análise da transferência antes de emitir.',
@@ -899,7 +912,20 @@ async function aoCancelarCertificado() {
         </template>
       </div>
 
-      <div class="mt-5 rounded-lg border border-default bg-elevated/40 p-4">
+      <UAlert
+        v-if="analiseNaOrdem(apuracao) && !apuracao.analise && !ordemEmOperacao"
+        class="mt-5"
+        color="warning"
+        variant="subtle"
+        icon="i-lucide-clock-3"
+        title="Análise disponível na etapa Em operação"
+        description="Avance a ordem pelo circuito. As temperaturas, a densidade e o cálculo da conversão serão liberados somente durante a operação."
+      />
+
+      <div
+        v-else
+        class="mt-5 rounded-lg border border-default bg-elevated/40 p-4"
+      >
         <div class="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div class="flex items-center gap-2">
@@ -1127,7 +1153,7 @@ async function aoCancelarCertificado() {
       </div>
 
       <div
-        v-if="!apuracao.analise"
+        v-if="!apuracao.analise && (!analiseNaOrdem(apuracao) || ordemEmOperacao)"
         class="mt-5 flex justify-end"
       >
         <UButton
@@ -1135,11 +1161,11 @@ async function aoCancelarCertificado() {
           icon="i-lucide-file-check"
           @click="emitir(apuracao)"
         >
-          Emitir certificado
+          {{ analiseNaOrdem(apuracao) ? 'Emitir análise' : 'Emitir certificado' }}
         </UButton>
       </div>
       <div
-        v-else-if="!apuracao.analise.tanque_id"
+        v-if="apuracao.analise && !apuracao.analise.tanque_id"
         class="mt-5 flex items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/5 p-3"
       >
         <p class="text-sm text-warning">

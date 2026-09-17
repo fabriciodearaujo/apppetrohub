@@ -113,7 +113,7 @@ async function avancar() {
   if (!o) return
   const prox = proximoStatus(statusOrdemCircuito(o))
   if (!prox) return
-  if (prox === '4' && (o.tipo === 'venda' || o.tipo === 'compra')) {
+  if (prox === '4') {
     const entrada = ordemEhEntrada(o)
     const movimentos = (data.value?.movs ?? []).filter(movimento => entrada
       ? (movimento.tipo_mov === 'entrada' || movimento.tipo_mov_dest === 'entrada')
@@ -130,7 +130,9 @@ async function avancar() {
     ))
     if (pendentes.length) {
       toast.add({
-        title: `Emita o certificado e registre o tanque de ${entrada ? 'destino' : 'origem'} antes de liberar a ${entrada ? 'compra' : 'venda'}.`,
+        title: o.tipo === 'outro'
+          ? 'Emita a análise da transferência e registre o tanque antes de liberar a ordem.'
+          : `Emita o certificado e registre o tanque de ${entrada ? 'destino' : 'origem'} antes de liberar a ${entrada ? 'compra' : 'venda'}.`,
         color: 'warning'
       })
       return
@@ -383,19 +385,21 @@ async function avancar() {
             Certificados / análises
           </h2>
           <UButton
-            v-if="movimentacaoParaCertificado || movimentacaoParaRegularizacao"
+            v-if="movimentacaoParaRegularizacao || (statusAtual === '3' && movimentacaoParaCertificado)"
             :to="linkEmitirCertificado"
             size="xs"
             icon="i-lucide-file-check"
           >
-            {{ movimentacaoParaRegularizacao ? 'Regularizar estoque' : 'Emitir certificado' }}
+            {{ movimentacaoParaRegularizacao ? 'Regularizar estoque' : data.ordem.tipo === 'outro' ? 'Emitir análise' : 'Emitir certificado' }}
           </UButton>
         </div>
         <div
           v-if="!data.analises.length"
           class="text-sm text-muted"
         >
-          Nenhum certificado.
+          {{ data.ordem.tipo === 'outro' && statusAtual !== '3'
+            ? 'A análise poderá ser emitida quando a ordem estiver Em operação.'
+            : 'Nenhum certificado.' }}
         </div>
         <ul
           v-else

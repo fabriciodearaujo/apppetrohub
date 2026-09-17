@@ -141,7 +141,7 @@ async function avancar(o: OrdemRow) {
   const atual = Number(statusOrdemCircuito(o) || '1')
   if (atual >= 4) return
   const proximo = String(atual + 1)
-  if (proximo === '4' && (o.tipo === 'venda' || o.tipo === 'compra')) {
+  if (proximo === '4') {
     const entrada = ordemEhEntrada(o)
     const movimentos = (o.movimentacoes ?? []).filter(movimento => entrada
       ? (movimento.tipo_mov === 'entrada' || movimento.tipo_mov_dest === 'entrada')
@@ -158,7 +158,9 @@ async function avancar(o: OrdemRow) {
     ))
     if (pendentes.length) {
       toast.add({
-        title: `Emita o certificado e registre o tanque de ${entrada ? 'destino' : 'origem'} antes de liberar a ${entrada ? 'compra' : 'venda'}.`,
+        title: o.tipo === 'outro'
+          ? 'Emita a análise da transferência e registre o tanque antes de liberar a ordem.'
+          : `Emita o certificado e registre o tanque de ${entrada ? 'destino' : 'origem'} antes de liberar a ${entrada ? 'compra' : 'venda'}.`,
         color: 'warning'
       })
       return

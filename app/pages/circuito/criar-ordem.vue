@@ -548,19 +548,11 @@ async function salvar() {
     if (error) throw error
 
     toast.add({
-      title: form.tipo_op === 'outro'
-        ? ordens?.length === 1
-          ? `Ordem #${ordens[0]?.n_controle ?? ''} criada. Preencha a análise para emitir o certificado.`
-          : `${ordens?.length ?? 0} ordens de transferência criadas. Abrindo a primeira análise.`
-        : ordens?.length === 1
-          ? `Ordem #${ordens[0]?.n_controle ?? ''} criada`
-          : `${ordens?.length ?? 0} ordens criadas por produto e cliente`,
+      title: ordens?.length === 1
+        ? `Ordem #${ordens[0]?.n_controle ?? ''} criada`
+        : `${ordens?.length ?? 0} ordens criadas por produto e cliente`,
       color: 'success'
     })
-    if (form.tipo_op === 'outro' && ordens?.[0]?.ordem_id) {
-      await router.push(`/operacao/certificados/ordem/${ordens[0].ordem_id}`)
-      return
-    }
     await router.push('/circuito/visao-geral')
   } catch (e) {
     toast.add({ title: e instanceof Error ? e.message : 'Erro ao salvar', color: 'error' })
@@ -578,7 +570,7 @@ async function salvar() {
           Criar ordem
         </h1>
         <p class="text-sm text-muted mt-1">
-          Entrada ou saída por produto. Transferências seguem direto para a análise e emissão do certificado.
+          Entrada ou saída por produto. A análise é emitida durante a etapa operacional da ordem.
         </p>
       </div>
       <UButton
@@ -962,9 +954,7 @@ async function salvar() {
         icon="i-lucide-check"
         @click="salvar"
       >
-        {{ form.tipo_op === 'outro'
-          ? `Criar ${gruposPorProduto.length === 1 ? 'ordem' : 'ordens'} e analisar`
-          : `Criar ${gruposPorProduto.length === 1 ? 'ordem' : 'ordens'}` }}
+        Criar {{ gruposPorProduto.length === 1 ? 'ordem' : 'ordens' }}
       </UButton>
     </div>
   </div>

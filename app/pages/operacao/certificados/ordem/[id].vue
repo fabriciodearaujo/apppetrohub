@@ -508,9 +508,9 @@ async function carregarMedicao(apuracao: Apuracao, avisar = false) {
       apuracao.temperatura_ct = ''
       apuracao.densidade_20c = ''
       apuracao.fator_correcao = ''
-      apuracao.medicao_erro = apuracao.multiplos_compartimentos
+      apuracao.medicao_erro = destino(apuracao) || apuracao.multiplos_compartimentos
         ? 'Nenhuma medição por caminhão válida foi encontrada para estes compartimentos.'
-        : 'Nenhuma medição horária válida foi encontrada para este produto e terminal.'
+        : 'Nenhuma medição horária válida foi encontrada para esta venda.'
       if (avisar) toast.add({ title: apuracao.medicao_erro, color: 'warning' })
       return
     }

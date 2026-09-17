@@ -317,9 +317,10 @@ async function carregarMedicaoFormulario(
       form.temperatura_ct = ''
       form.densidade_20c = ''
       form.fator_correcao = ''
-      form.medicao_erro = numerosCompartimentosMovimentos(movimentosMesmoProduto(movimento)).length > 1
+      form.medicao_erro = form.tipo_analise === 'destino'
+        || numerosCompartimentosMovimentos(movimentosMesmoProduto(movimento)).length > 1
         ? 'Nenhuma medição por caminhão válida foi encontrada para estes compartimentos.'
-        : 'Nenhuma medição horária válida foi encontrada para este produto e terminal.'
+        : 'Nenhuma medição horária válida foi encontrada para esta venda.'
       if (avisar) toast.add({ title: form.medicao_erro, color: 'warning' })
       return
     }

@@ -204,9 +204,6 @@ const form = reactive({
   codigo: '',
   aditivo: false,
   tabela_alcool: false,
-  permite_compra: true,
-  permite_venda: true,
-  permite_transferencia: true,
   composicao_ativa: false,
   composicao_id: null as string | null,
   produto_base_id: undefined as string | undefined,
@@ -260,9 +257,6 @@ function limpar() {
     codigo: '',
     aditivo: false,
     tabela_alcool: false,
-    permite_compra: true,
-    permite_venda: true,
-    permite_transferencia: true,
     composicao_ativa: false,
     composicao_id: null,
     produto_base_id: undefined,
@@ -317,9 +311,6 @@ function editar(id: string) {
       codigo: p.codigo || '',
       aditivo: p.aditivo,
       tabela_alcool: p.tabela_alcool,
-      permite_compra: p.permite_compra,
-      permite_venda: p.permite_venda,
-      permite_transferencia: p.permite_transferencia,
       ativo: p.ativo
     })
     const composicao = composicoes.value
@@ -404,9 +395,6 @@ async function gravar() {
     codigo: texto(form.codigo),
     aditivo: form.aditivo,
     tabela_alcool: form.tabela_alcool,
-    permite_compra: form.permite_compra,
-    permite_venda: form.permite_venda,
-    permite_transferencia: form.permite_transferencia,
     ativo: form.ativo
   }
   let produtoId = form.id
@@ -765,32 +753,22 @@ async function alternarAtivo(linha: Linha) {
             />
 
             <div class="rounded-lg border border-default bg-elevated/40 p-4">
-              <p class="text-sm font-medium">
-                Disponibilidade nas operações
-              </p>
-              <p class="mt-1 text-xs text-muted">
-                Controla em quais rotinas este produto pode ser selecionado pelo operador.
-              </p>
-              <div class="mt-4 grid gap-3 sm:grid-cols-3">
-                <UCheckbox
-                  v-model="form.permite_compra"
-                  label="Compras"
-                  help="Produto recebido puro de fornecedor ou de outra base."
-                />
-                <UCheckbox
-                  v-model="form.permite_venda"
-                  label="Vendas"
-                  help="Produto comercial exibido nas ordens de saída."
-                />
-                <UCheckbox
-                  v-model="form.permite_transferencia"
-                  label="Estoque físico"
-                  help="Pode ser vinculado a tanques e transferido entre terminais."
-                />
+              <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p class="text-sm font-medium">
+                    Tipo operacional automático
+                  </p>
+                  <p class="mt-1 text-xs text-muted">
+                    Produto puro aparece em compras e transferências; produto composto aparece somente em vendas.
+                  </p>
+                </div>
+                <UBadge
+                  :color="form.composicao_ativa ? 'primary' : 'neutral'"
+                  variant="subtle"
+                >
+                  {{ form.composicao_ativa ? 'Composto · venda' : 'Puro · compra e transferência' }}
+                </UBadge>
               </div>
-            </div>
-
-            <div class="rounded-lg border border-default bg-elevated/40 p-4">
               <UCheckbox
                 v-model="form.composicao_ativa"
                 label="Decompor este produto na saída"

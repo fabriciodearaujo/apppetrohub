@@ -95,7 +95,7 @@ const { data: empresas } = await useAsyncData('circ-ordem-emp', async () => {
 const { data: produtos } = await useAsyncData('circ-ordem-prod', async () => {
   const { data, error } = await client
     .from('produtos')
-    .select('id, nome, nome_dois, ativo')
+    .select('id, nome, nome_dois, ativo, permite_compra, permite_venda, permite_transferencia')
     .order('nome')
   if (error) throw error
   return data
@@ -148,8 +148,24 @@ const empresaItems = computed(() =>
   (empresas.value ?? []).filter(e => e.ativo).map(e => ({ label: e.nome_dois || e.nome, value: e.id }))
 )
 const produtoItems = computed(() =>
-  (produtos.value ?? []).filter(p => p.ativo).map(p => ({ label: p.nome_dois || p.nome, value: p.id }))
+  (produtos.value ?? [])
+    .filter((produto) => {
+      if (!produto.ativo) return false
+      if (form.tipo_op === 'compra') return produto.permite_compra
+      if (form.tipo_op === 'venda') return produto.permite_venda
+      return true
+    })
+    .map(p => ({ label: p.nome_dois || p.nome, value: p.id }))
 )
+
+watch(() => form.tipo_op, () => {
+  const permitidos = new Set(produtoItems.value.map(item => item.value))
+  for (const compartimento of compartimentos.value) {
+    if (compartimento.produto_id && !permitidos.has(compartimento.produto_id)) {
+      compartimento.produto_id = undefined
+    }
+  }
+}, { flush: 'post' })
 
 const veiculoCadastradoId = computed(() =>
   idCadastrado(veiculoId.value)

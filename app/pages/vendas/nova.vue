@@ -65,7 +65,7 @@ const { data: empresas } = await useAsyncData('venda-empresas', async () => {
 const { data: produtos } = await useAsyncData('venda-produtos', async () => {
   const { data, error } = await client
     .from('produtos')
-    .select('id, nome, nome_dois, ativo')
+    .select('id, nome, nome_dois, ativo, permite_venda')
     .order('nome')
   if (error) throw error
   return data
@@ -101,7 +101,9 @@ const empresaItems = computed(() =>
   (empresas.value ?? []).filter(e => e.ativo).map(e => ({ label: e.nome_dois || e.nome, value: e.id }))
 )
 const produtoItems = computed(() =>
-  (produtos.value ?? []).filter(p => p.ativo).map(p => ({ label: p.nome_dois || p.nome, value: p.id }))
+  (produtos.value ?? [])
+    .filter(p => p.ativo && p.permite_venda)
+    .map(p => ({ label: p.nome_dois || p.nome, value: p.id }))
 )
 
 const veiculo = computed(() => veiculos.value?.find(v => v.id === veiculoId.value))

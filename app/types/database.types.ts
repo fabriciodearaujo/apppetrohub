@@ -468,6 +468,9 @@ export interface Database {
           ativo: boolean
           tabela_alcool: boolean
           aditivo: boolean
+          permite_compra: boolean
+          permite_venda: boolean
+          permite_transferencia: boolean
           created_at: string
         }
         Insert: {
@@ -478,6 +481,9 @@ export interface Database {
           ativo?: boolean
           tabela_alcool?: boolean
           aditivo?: boolean
+          permite_compra?: boolean
+          permite_venda?: boolean
+          permite_transferencia?: boolean
           created_at?: string
         }
         Update: {
@@ -488,6 +494,9 @@ export interface Database {
           ativo?: boolean
           tabela_alcool?: boolean
           aditivo?: boolean
+          permite_compra?: boolean
+          permite_venda?: boolean
+          permite_transferencia?: boolean
           created_at?: string
         }
         Relationships: []

@@ -168,6 +168,9 @@ const linhas = computed<Linha[]>(() => {
     marcadores: [
       ...(p.aditivo ? ['aditivo'] : []),
       ...(p.tabela_alcool ? ['tabela álcool'] : []),
+      ...(p.permite_compra ? ['compra'] : []),
+      ...(p.permite_venda ? ['venda'] : []),
+      ...(p.permite_transferencia ? ['estoque físico'] : []),
       ...(composicoes.value?.some(c => c.produto_id === p.id && c.ativo) ? ['produto composto'] : [])
     ]
   }))
@@ -201,8 +204,12 @@ const form = reactive({
   codigo: '',
   aditivo: false,
   tabela_alcool: false,
+  permite_compra: true,
+  permite_venda: true,
+  permite_transferencia: true,
   composicao_ativa: false,
   composicao_id: null as string | null,
+  produto_base_id: undefined as string | undefined,
   vigencia_inicio: new Date().toISOString().slice(0, 10),
   vigencia_fim: '',
   componentes: [] as Array<{ produto_id: string | undefined, percentual: string }>,
@@ -211,11 +218,15 @@ const form = reactive({
 
 const produtoComponenteItems = computed(() =>
   (produtos.value ?? [])
-    .filter(produto => produto.ativo && produto.id !== form.id)
+    .filter(produto => produto.ativo && produto.permite_transferencia && produto.id !== form.id)
     .map(produto => ({
       label: produto.nome_dois || produto.nome,
       value: produto.id
     }))
+)
+
+const produtoMisturaItems = computed(() =>
+  produtoComponenteItems.value.filter(item => item.value !== form.produto_base_id)
 )
 
 const percentualMistura = computed(() => form.componentes.reduce(
@@ -249,8 +260,12 @@ function limpar() {
     codigo: '',
     aditivo: false,
     tabela_alcool: false,
+    permite_compra: true,
+    permite_venda: true,
+    permite_transferencia: true,
     composicao_ativa: false,
     composicao_id: null,
+    produto_base_id: undefined,
     vigencia_inicio: new Date().toISOString().slice(0, 10),
     vigencia_fim: '',
     componentes: [],
@@ -302,6 +317,9 @@ function editar(id: string) {
       codigo: p.codigo || '',
       aditivo: p.aditivo,
       tabela_alcool: p.tabela_alcool,
+      permite_compra: p.permite_compra,
+      permite_venda: p.permite_venda,
+      permite_transferencia: p.permite_transferencia,
       ativo: p.ativo
     })
     const composicao = composicoes.value
@@ -309,13 +327,17 @@ function editar(id: string) {
       .sort((a, b) => b.vigencia_inicio.localeCompare(a.vigencia_inicio))[0]
     if (composicao) {
       const itensOrdenados = [...composicao.itens].sort((a, b) => a.ordem - b.ordem)
+      const base = itensOrdenados[0]
       Object.assign(form, {
         composicao_ativa: composicao.ativo,
         composicao_id: composicao.id,
         vigencia_inicio: composicao.vigencia_inicio,
         vigencia_fim: composicao.vigencia_fim || '',
+        produto_base_id: base?.componente_produto_id === p.id
+          ? undefined
+          : base?.componente_produto_id,
         componentes: itensOrdenados
-          .filter(item => item.componente_produto_id !== p.id)
+          .slice(1)
           .map(item => ({
             produto_id: item.componente_produto_id,
             percentual: String(item.percentual)
@@ -382,6 +404,9 @@ async function gravar() {
     codigo: texto(form.codigo),
     aditivo: form.aditivo,
     tabela_alcool: form.tabela_alcool,
+    permite_compra: form.permite_compra,
+    permite_venda: form.permite_venda,
+    permite_transferencia: form.permite_transferencia,
     ativo: form.ativo
   }
   let produtoId = form.id
@@ -404,7 +429,7 @@ async function gravar() {
       p_itens: form.composicao_ativa
         ? [
             {
-              produto_id: produtoId,
+              produto_id: form.produto_base_id,
               percentual: percentualBase.value,
               ordem: 1
             },
@@ -428,12 +453,16 @@ async function salvar() {
   }
 
   if (aba.value === 'produtos' && form.composicao_ativa) {
+    if (!form.produto_base_id) {
+      toast.add({ title: 'Informe o produto-base físico da composição.', color: 'warning' })
+      return
+    }
     const componentesValidos = form.componentes.filter(item => item.produto_id)
     if (!form.componentes.length || componentesValidos.length !== form.componentes.length) {
       toast.add({ title: 'Informe pelo menos um componente de mistura.', color: 'warning' })
       return
     }
-    const produtosDaComposicao = [form.id, ...componentesValidos.map(item => item.produto_id)]
+    const produtosDaComposicao = [form.produto_base_id, ...componentesValidos.map(item => item.produto_id)]
     if (new Set(produtosDaComposicao).size !== produtosDaComposicao.length) {
       toast.add({ title: 'Não repita o mesmo produto na composição.', color: 'warning' })
       return
@@ -736,6 +765,32 @@ async function alternarAtivo(linha: Linha) {
             />
 
             <div class="rounded-lg border border-default bg-elevated/40 p-4">
+              <p class="text-sm font-medium">
+                Disponibilidade nas operações
+              </p>
+              <p class="mt-1 text-xs text-muted">
+                Controla em quais rotinas este produto pode ser selecionado pelo operador.
+              </p>
+              <div class="mt-4 grid gap-3 sm:grid-cols-3">
+                <UCheckbox
+                  v-model="form.permite_compra"
+                  label="Compras"
+                  help="Produto recebido puro de fornecedor ou de outra base."
+                />
+                <UCheckbox
+                  v-model="form.permite_venda"
+                  label="Vendas"
+                  help="Produto comercial exibido nas ordens de saída."
+                />
+                <UCheckbox
+                  v-model="form.permite_transferencia"
+                  label="Estoque físico"
+                  help="Pode ser vinculado a tanques e transferido entre terminais."
+                />
+              </div>
+            </div>
+
+            <div class="rounded-lg border border-default bg-elevated/40 p-4">
               <UCheckbox
                 v-model="form.composicao_ativa"
                 label="Decompor este produto na saída"
@@ -785,14 +840,21 @@ async function alternarAtivo(linha: Linha) {
                 </div>
 
                 <div class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-default bg-default/50 p-3">
-                  <div>
-                    <p class="text-xs text-muted">
-                      Produto-base
-                    </p>
-                    <p class="text-sm font-medium">
-                      {{ form.nome || 'Produto em edição' }}
-                    </p>
-                  </div>
+                  <UFormField
+                    label="Produto-base físico"
+                    required
+                    help="Ex.: Gasolina A para Gasolina C; Diesel A para Diesel B."
+                    class="min-w-64 flex-1"
+                  >
+                    <USelect
+                      v-model="form.produto_base_id"
+                      :items="produtoComponenteItems"
+                      value-key="value"
+                      label-key="label"
+                      placeholder="Selecione o produto-base"
+                      class="w-full"
+                    />
+                  </UFormField>
                   <div class="text-right">
                     <p class="text-xs text-muted">
                       Percentual automático da base
@@ -814,7 +876,7 @@ async function alternarAtivo(linha: Linha) {
                   >
                     <USelect
                       v-model="componente.produto_id"
-                      :items="produtoComponenteItems"
+                      :items="produtoMisturaItems"
                       value-key="value"
                       label-key="label"
                       placeholder="Ex.: Etanol Anidro"

@@ -5,6 +5,7 @@ import { numOrNull } from '~/utils/operacao'
 import { litros } from '~/utils/estoque'
 import { mensagemDeErro } from '~/utils/erroApi'
 import { numerosCompartimentos, numerosCompartimentosMovimentos } from '~/utils/movimentacaoCompartimentos'
+import { lerDadosLaboratoriais } from '~/utils/medicaoCompartimentos'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -302,10 +303,12 @@ function densidadeExibicao(valor: number | null | undefined) {
 }
 
 async function calcularConversaoFormulario(avisar = true) {
-  const tempAmostra = numOrNull(form.temperatura_amostra)
-  const densidade = numOrNull(form.densidade_observada)
-  const tempCt = numOrNull(form.temperatura_ct)
-  if (tempAmostra == null || densidade == null || densidade <= 0 || tempCt == null) {
+  const dados = lerDadosLaboratoriais({
+    temp_amostra: form.temperatura_amostra,
+    densid_obs: form.densidade_observada,
+    temp_ct: form.temperatura_ct
+  })
+  if (!dados) {
     if (avisar) {
       toast.add({
         title: 'Informe temperatura da amostra, densidade observada e temperatura do CT.',
@@ -314,6 +317,7 @@ async function calcularConversaoFormulario(avisar = true) {
     }
     return false
   }
+  const { temp_amostra: tempAmostra, densid_obs: densidade, temp_ct: tempCt } = dados
 
   calculandoConversao.value = true
   try {
@@ -536,6 +540,7 @@ async function emitir() {
     return
   }
   const mov = movsDisponiveis.value.find(m => m.id === form.movimentacao_id)
+  let dadosAnaliseManual: ReturnType<typeof lerDadosLaboratoriais> = null
   if (analiseManual.value) {
     if (!mov || !movimentoEmOperacao(mov)) {
       toast.add({ title: 'A análise só pode ser emitida quando a ordem estiver Em operação.', color: 'warning' })
@@ -548,6 +553,11 @@ async function emitir() {
       })
       return
     }
+    dadosAnaliseManual = lerDadosLaboratoriais({
+      temp_amostra: form.temperatura_amostra,
+      densid_obs: form.densidade_observada,
+      temp_ct: form.temperatura_ct
+    })
   } else if (!form.medicao_laboratorio_id) {
     toast.add({ title: 'Aguarde uma medição oficial do laboratório antes de emitir.', color: 'warning' })
     return
@@ -618,9 +628,9 @@ async function emitir() {
         carreta1: form.carreta1.trim() || null,
         carreta2: form.carreta2.trim() || null,
         medicao_laboratorio_id: form.medicao_laboratorio_id,
-        temperatura_amostra: numOrNull(form.temperatura_amostra),
-        densidade_observada: numOrNull(form.densidade_observada),
-        temperatura_ct: numOrNull(form.temperatura_ct),
+        temperatura_amostra: dadosAnaliseManual?.temp_amostra ?? numOrNull(form.temperatura_amostra),
+        densidade_observada: dadosAnaliseManual?.densid_obs ?? numOrNull(form.densidade_observada),
+        temperatura_ct: dadosAnaliseManual?.temp_ct ?? numOrNull(form.temperatura_ct),
         densidade_20c: numOrNull(form.densidade_20c),
         fator_correcao: numOrNull(form.fator_correcao),
         origem_ambiente: numOrNull(form.origem_ambiente),
@@ -1065,9 +1075,12 @@ async function aoCancelarCertificado() {
                   :loading="calculandoConversao"
                   @click="calcularConversaoFormulario()"
                 >
-                  Calcular conversão
+                  Buscar FCV
                 </UButton>
               </div>
+              <p class="mt-2 text-xs text-muted">
+                Aceita vírgula decimal. A densidade pode ser informada como 0,8320 ou 832.
+              </p>
             </div>
             <div
               v-else-if="buscandoMedicao"

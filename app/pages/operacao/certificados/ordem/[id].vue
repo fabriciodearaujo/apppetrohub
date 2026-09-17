@@ -6,6 +6,7 @@ import { numOrNull } from '~/utils/operacao'
 import { mensagemDeErro } from '~/utils/erroApi'
 import { numerosCompartimentosMovimentos } from '~/utils/movimentacaoCompartimentos'
 import { statusOrdemCircuito } from '~/utils/circuito'
+import { lerDadosLaboratoriais } from '~/utils/medicaoCompartimentos'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -531,10 +532,12 @@ async function carregarMedicao(apuracao: Apuracao, avisar = false) {
 }
 
 async function calcularConversao(apuracao: Apuracao, avisar = true) {
-  const tempAmostra = numOrNull(apuracao.temperatura_amostra)
-  const densidade = numOrNull(apuracao.densidade_observada)
-  const tempCt = numOrNull(apuracao.temperatura_ct)
-  if (tempAmostra == null || densidade == null || densidade <= 0 || tempCt == null) {
+  const dados = lerDadosLaboratoriais({
+    temp_amostra: apuracao.temperatura_amostra,
+    densid_obs: apuracao.densidade_observada,
+    temp_ct: apuracao.temperatura_ct
+  })
+  if (!dados) {
     if (avisar) {
       toast.add({
         title: 'Informe temperatura da amostra, densidade observada e temperatura do CT.',
@@ -543,6 +546,7 @@ async function calcularConversao(apuracao: Apuracao, avisar = true) {
     }
     return false
   }
+  const { temp_amostra: tempAmostra, densid_obs: densidade, temp_ct: tempCt } = dados
 
   apuracao.calculando = true
   try {
@@ -571,6 +575,7 @@ async function calcularConversao(apuracao: Apuracao, avisar = true) {
 async function emitir(apuracao: Apuracao) {
   if (apuracao.analise) return
   const movimento = apuracao.movimento
+  let dadosAnaliseManual: ReturnType<typeof lerDadosLaboratoriais> = null
   if (analiseNaOrdem(apuracao)) {
     if (!ordemEmOperacao.value) {
       toast.add({
@@ -579,6 +584,11 @@ async function emitir(apuracao: Apuracao) {
       })
       return
     }
+    dadosAnaliseManual = lerDadosLaboratoriais({
+      temp_amostra: apuracao.temperatura_amostra,
+      densid_obs: apuracao.densidade_observada,
+      temp_ct: apuracao.temperatura_ct
+    })
     if (!await calcularConversao(apuracao, false)) {
       toast.add({
         title: 'Preencha os dados da análise da transferência antes de emitir.',
@@ -663,9 +673,9 @@ async function emitir(apuracao: Apuracao) {
         carreta1: placasCertificado[1] || null,
         carreta2: placasCertificado[2] || null,
         medicao_laboratorio_id: apuracao.medicao_laboratorio_id,
-        temperatura_amostra: numOrNull(apuracao.temperatura_amostra),
-        densidade_observada: numOrNull(apuracao.densidade_observada),
-        temperatura_ct: numOrNull(apuracao.temperatura_ct),
+        temperatura_amostra: dadosAnaliseManual?.temp_amostra ?? numOrNull(apuracao.temperatura_amostra),
+        densidade_observada: dadosAnaliseManual?.densid_obs ?? numOrNull(apuracao.densidade_observada),
+        temperatura_ct: dadosAnaliseManual?.temp_ct ?? numOrNull(apuracao.temperatura_ct),
         densidade_20c: densidade20,
         fator_correcao: fcv,
         origem_ambiente: origem,
@@ -1044,9 +1054,15 @@ async function aoCancelarCertificado() {
               :loading="apuracao.calculando"
               @click="calcularConversao(apuracao)"
             >
-              Calcular conversão
+              Buscar FCV
             </UButton>
           </div>
+          <p
+            v-if="!apuracao.analise"
+            class="mt-2 text-xs text-muted"
+          >
+            Aceita vírgula decimal. A densidade pode ser informada como 0,8320 ou 832.
+          </p>
         </div>
         <div
           v-else-if="apuracao.medicao_carregando"

@@ -100,13 +100,11 @@ async function consultar() {
     const aberturaMap = new Map((aberturas ?? []).map(c => [`${c.tanque_id}:${c.data_abertura}`, Number(c.volume_20_final)]))
 
     linhas.value = (fechamentos ?? []).map((c) => {
-      const abertura = aberturaMap.get(`${c.tanque_id}:${c.data}`)
-      if (abertura == null) {
-        throw new Error(`Abertura anterior não encontrada para o tanque ${tanqueMap.get(c.tanque_id || '') || '—'} em ${dataBr(c.data)}.`)
-      }
       const entradas = Number(c.entradas_dia_20 ?? 0)
       const saidas = Number(c.saidas_dia_20 ?? 0)
-      const esperado = Number(c.estoque_fechamento_esperado_20 ?? abertura + entradas - saidas)
+      const esperado = Number(c.estoque_fechamento_esperado_20 ?? 0)
+      const aberturaAnterior = aberturaMap.get(`${c.tanque_id}:${c.data}`)
+      const abertura = aberturaAnterior ?? esperado - entradas + saidas
       const fechamento = Number(c.volume_20_inicial ?? 0)
       const produto = produtos.value?.find(p => p.id === c.produto_id)
       return {

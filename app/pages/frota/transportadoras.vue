@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
+import { buscarTodasPaginas } from '~/utils/supabasePaginacao'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -25,9 +26,10 @@ const form = reactive({
 })
 
 const { data, pending, refresh } = await useAsyncData('frota-transportadoras', async () => {
-  const { data, error } = await client.from('transportadoras').select('*').order('nome')
-  if (error) throw error
-  return data
+  return buscarTodasPaginas<Transportadora>(async (inicio, fim) => {
+    const { data, error } = await client.from('transportadoras').select('*').order('nome').range(inicio, fim)
+    return { data: data as Transportadora[] | null, error }
+  })
 })
 
 const filtradas = computed(() => {
@@ -103,9 +105,9 @@ async function salvar() {
 
 async function remover(t: Transportadora) {
   const ok = await confirmDialog({
-    title: "Excluir",
+    title: 'Excluir',
     description: `Excluir transportadora "${t.nome}"?`,
-    confirmLabel: "Excluir"
+    confirmLabel: 'Excluir'
   })
   if (!ok) return
   const { error } = await client.from('transportadoras').delete().eq('id', t.id)

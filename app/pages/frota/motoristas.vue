@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
+import { buscarTodasPaginas } from '~/utils/supabasePaginacao'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -27,15 +28,17 @@ const form = reactive({
 })
 
 const { data: transportadoras } = await useAsyncData('frota-tr-mot', async () => {
-  const { data, error } = await client.from('transportadoras').select('id, nome').order('nome')
-  if (error) throw error
-  return data
+  return buscarTodasPaginas(async (inicio, fim) => {
+    const { data, error } = await client.from('transportadoras').select('id, nome').order('nome').range(inicio, fim)
+    return { data, error }
+  })
 })
 
 const { data, pending, refresh } = await useAsyncData('frota-motoristas', async () => {
-  const { data, error } = await client.from('motoristas').select('*').order('nome')
-  if (error) throw error
-  return data as Motorista[]
+  return buscarTodasPaginas<Motorista>(async (inicio, fim) => {
+    const { data, error } = await client.from('motoristas').select('*').order('nome').range(inicio, fim)
+    return { data: data as Motorista[] | null, error }
+  })
 })
 
 function nomeTransportadora(id: string | null) {
@@ -127,9 +130,9 @@ async function salvar() {
 
 async function remover(m: Motorista) {
   const ok = await confirmDialog({
-    title: "Excluir",
+    title: 'Excluir',
     description: `Excluir motorista "${m.nome}"?`,
-    confirmLabel: "Excluir"
+    confirmLabel: 'Excluir'
   })
   if (!ok) return
   const { error } = await client.from('motoristas').delete().eq('id', m.id)

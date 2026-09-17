@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
+import { buscarTodasPaginas } from '~/utils/supabasePaginacao'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -25,13 +26,15 @@ const busca = ref('')
 const salvandoId = ref<string | null>(null)
 
 const { data, pending, refresh } = await useAsyncData('frota-docs', async () => {
-  const { data, error } = await client
-    .from('veiculos')
-    .select('id, placa, cipp, civ, afericao, tacografo, aet_fed, aet_ba, aet_go, aet_al, aet_mg, status')
-    .eq('status', 'ativo')
-    .order('placa')
-  if (error) throw error
-  return data as VeiculoDoc[]
+  return buscarTodasPaginas<VeiculoDoc>(async (inicio, fim) => {
+    const { data, error } = await client
+      .from('veiculos')
+      .select('id, placa, cipp, civ, afericao, tacografo, aet_fed, aet_ba, aet_go, aet_al, aet_mg, status')
+      .eq('status', 'ativo')
+      .order('placa')
+      .range(inicio, fim)
+    return { data: data as VeiculoDoc[] | null, error }
+  })
 })
 
 const filtrados = computed(() => {

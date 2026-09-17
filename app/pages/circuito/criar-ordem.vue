@@ -2,6 +2,7 @@
 import type { Database } from '~/types/database.types'
 import { m3ParaLitros, normalizarPlaca } from '~/utils/frota'
 import { cadastroEhReboque } from '~/utils/frotaClassificacao'
+import { buscarTodasPaginas } from '~/utils/supabasePaginacao'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -63,13 +64,15 @@ watch(() => form.tipo_op, (tipo) => {
 }, { immediate: true })
 
 const { data: veiculos } = await useAsyncData('circ-ordem-veic', async () => {
-  const { data, error } = await client
-    .from('veiculos')
-    .select('id, placa, tanques, transportadora_id, tipo')
-    .eq('status', 'ativo')
-    .order('placa')
-  if (error) throw error
-  return data
+  return buscarTodasPaginas(async (inicio, fim) => {
+    const { data, error } = await client
+      .from('veiculos')
+      .select('id, placa, tanques, transportadora_id, tipo')
+      .eq('status', 'ativo')
+      .order('placa')
+      .range(inicio, fim)
+    return { data, error }
+  })
 })
 
 const { data: conjuntos } = await useAsyncData('circ-ordem-conj', async () => {

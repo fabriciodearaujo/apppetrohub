@@ -3,6 +3,7 @@ import type { Database } from '~/types/database.types'
 import { FORMAS_PAGAMENTO } from '~/utils/circuito'
 import { m3ParaLitros } from '~/utils/frota'
 import { cadastroEhReboque } from '~/utils/frotaClassificacao'
+import { buscarTodasPaginas } from '~/utils/supabasePaginacao'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -32,13 +33,15 @@ const form = reactive({
 const compartimentos = ref<Compartimento[]>([])
 
 const { data: veiculos } = await useAsyncData('venda-veiculos', async () => {
-  const { data, error } = await client
-    .from('veiculos')
-    .select('id, placa, tanques, tipo')
-    .eq('status', 'ativo')
-    .order('placa')
-  if (error) throw error
-  return data
+  return buscarTodasPaginas(async (inicio, fim) => {
+    const { data, error } = await client
+      .from('veiculos')
+      .select('id, placa, tanques, tipo')
+      .eq('status', 'ativo')
+      .order('placa')
+      .range(inicio, fim)
+    return { data, error }
+  })
 })
 
 const { data: conjuntos } = await useAsyncData('venda-conjuntos', async () => {

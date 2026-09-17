@@ -2,6 +2,7 @@
 import type { Database } from '~/types/database.types'
 import { formatTanquesLitros, litrosParaM3, normalizarPlaca, parseTanquesLitros } from '~/utils/frota'
 import { cadastroEhReboque, tipoCadastro, tipoPropriedade } from '~/utils/frotaClassificacao'
+import { buscarTodasPaginas } from '~/utils/supabasePaginacao'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -28,21 +29,34 @@ const form = reactive({
 })
 
 const { data: transportadoras } = await useAsyncData('frota-tr-opts', async () => {
-  const { data, error } = await client.from('transportadoras').select('id, nome').eq('situacao', 'ativa').order('nome')
-  if (error) throw error
-  return data
+  return buscarTodasPaginas(async (inicio, fim) => {
+    const { data, error } = await client
+      .from('transportadoras')
+      .select('id, nome')
+      .eq('situacao', 'ativa')
+      .order('nome')
+      .range(inicio, fim)
+    return { data, error }
+  })
 })
 
 const { data, pending, refresh } = await useAsyncData('frota-veiculos', async () => {
-  const { data, error } = await client.from('veiculos').select('*').order('placa')
-  if (error) throw error
-  return data as Veiculo[]
+  return buscarTodasPaginas<Veiculo>(async (inicio, fim) => {
+    const { data, error } = await client.from('veiculos').select('*').order('placa').range(inicio, fim)
+    return { data: data as Veiculo[] | null, error }
+  })
 })
 
 const { data: motoristas } = await useAsyncData('frota-mot-opts', async () => {
-  const { data, error } = await client.from('motoristas').select('id, nome').eq('situacao', 'ativo').order('nome')
-  if (error) throw error
-  return data
+  return buscarTodasPaginas(async (inicio, fim) => {
+    const { data, error } = await client
+      .from('motoristas')
+      .select('id, nome')
+      .eq('situacao', 'ativo')
+      .order('nome')
+      .range(inicio, fim)
+    return { data, error }
+  })
 })
 
 const { data: conjuntos, pending: pendingConj, refresh: refreshConj } = await useAsyncData('frota-conjuntos', async () => {

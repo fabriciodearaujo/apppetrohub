@@ -9,7 +9,6 @@ definePageMeta({ middleware: ['auth'] })
 const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
-const router = useRouter()
 
 type Compartimento = {
   capacidadeL: number
@@ -553,7 +552,7 @@ async function salvar() {
         : `${ordens?.length ?? 0} ordens criadas por produto e cliente`,
       color: 'success'
     })
-    await router.push('/circuito/visao-geral')
+    await navigateTo('/circuito/visao-geral', { replace: true })
   } catch (e) {
     toast.add({ title: e instanceof Error ? e.message : 'Erro ao salvar', color: 'error' })
   } finally {

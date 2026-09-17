@@ -205,7 +205,12 @@ const { data, pending, refresh } = await useAsyncData(
       transportadoras: transportadoras ?? []
     }
   },
-  { watch: [ordemId] }
+  {
+    watch: [ordemId],
+    // O status muda no circuito antes da emissão. Não reutilizar a cópia
+    // programada/em fila ao voltar para esta rota.
+    getCachedData: () => undefined
+  }
 )
 
 const ordemEmOperacao = computed(() => data.value?.ordem

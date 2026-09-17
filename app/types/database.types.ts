@@ -471,6 +471,7 @@ export interface Database {
           permite_compra: boolean
           permite_venda: boolean
           permite_transferencia: boolean
+          venda_direta: boolean
           created_at: string
         }
         Insert: {
@@ -484,6 +485,7 @@ export interface Database {
           permite_compra?: boolean
           permite_venda?: boolean
           permite_transferencia?: boolean
+          venda_direta?: boolean
           created_at?: string
         }
         Update: {
@@ -497,6 +499,7 @@ export interface Database {
           permite_compra?: boolean
           permite_venda?: boolean
           permite_transferencia?: boolean
+          venda_direta?: boolean
           created_at?: string
         }
         Relationships: []

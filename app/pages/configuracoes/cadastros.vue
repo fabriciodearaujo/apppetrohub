@@ -168,10 +168,8 @@ const linhas = computed<Linha[]>(() => {
     marcadores: [
       ...(p.aditivo ? ['aditivo'] : []),
       ...(p.tabela_alcool ? ['tabela álcool'] : []),
-      ...(p.permite_compra ? ['compra'] : []),
-      ...(p.permite_venda ? ['venda'] : []),
-      ...(p.permite_transferencia ? ['estoque físico'] : []),
-      ...(composicoes.value?.some(c => c.produto_id === p.id && c.ativo) ? ['produto composto'] : [])
+      composicoes.value?.some(c => c.produto_id === p.id && c.ativo) ? 'composto' : 'puro',
+      ...(p.venda_direta ? ['venda direta'] : [])
     ]
   }))
 })
@@ -204,6 +202,7 @@ const form = reactive({
   codigo: '',
   aditivo: false,
   tabela_alcool: false,
+  venda_direta: false,
   composicao_ativa: false,
   composicao_id: null as string | null,
   produto_base_id: undefined as string | undefined,
@@ -244,6 +243,7 @@ watch(() => form.composicao_ativa, (ativa) => {
   if (ativa && form.componentes.length === 0) {
     adicionarComponente()
   }
+  if (ativa) form.venda_direta = false
 })
 
 function limpar() {
@@ -257,6 +257,7 @@ function limpar() {
     codigo: '',
     aditivo: false,
     tabela_alcool: false,
+    venda_direta: false,
     composicao_ativa: false,
     composicao_id: null,
     produto_base_id: undefined,
@@ -311,6 +312,7 @@ function editar(id: string) {
       codigo: p.codigo || '',
       aditivo: p.aditivo,
       tabela_alcool: p.tabela_alcool,
+      venda_direta: p.venda_direta,
       ativo: p.ativo
     })
     const composicao = composicoes.value
@@ -395,6 +397,7 @@ async function gravar() {
     codigo: texto(form.codigo),
     aditivo: form.aditivo,
     tabela_alcool: form.tabela_alcool,
+    venda_direta: form.composicao_ativa ? false : form.venda_direta,
     ativo: form.ativo
   }
   let produtoId = form.id
@@ -759,7 +762,7 @@ async function alternarAtivo(linha: Linha) {
                     Tipo operacional automático
                   </p>
                   <p class="mt-1 text-xs text-muted">
-                    Produto puro aparece em compras e transferências; produto composto aparece somente em vendas.
+                    Produto puro entra no estoque; produto composto representa a formulação comercial vendida.
                   </p>
                 </div>
                 <UBadge
@@ -771,8 +774,16 @@ async function alternarAtivo(linha: Linha) {
               </div>
               <UCheckbox
                 v-model="form.composicao_ativa"
-                label="Decompor este produto na saída"
-                help="A ordem e o certificado permanecem únicos; o estoque baixa separadamente cada componente."
+                label="É um produto composto"
+                help="Ex.: Gasolina C e Diesel B. A saída baixa os respectivos produtos puros da formulação."
+              />
+
+              <UCheckbox
+                v-if="!form.composicao_ativa"
+                v-model="form.venda_direta"
+                class="mt-3"
+                label="Também é vendido diretamente"
+                help="Use para produto puro comercializado sem composição, como Etanol Hidratado."
               />
 
               <div

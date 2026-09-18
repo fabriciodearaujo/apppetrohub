@@ -356,8 +356,8 @@ async function consultar() {
       color="info"
       variant="subtle"
       icon="i-lucide-info"
-      title="Cadastro independente do CACL"
-      description="Nesta etapa, as tabelas podem ser importadas e conferidas. O CACL continua manual até a integração ser ativada."
+      title="Integrado ao CACL"
+      description="Ao informar a altura do tanque no CACL, o volume ambiente é preenchido automaticamente pela versão ativa desta tabela."
     />
 
     <UCard>

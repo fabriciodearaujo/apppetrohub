@@ -20,6 +20,21 @@ const toast = useToast()
 const confirmDialog = useConfirmDialog()
 const { lookupAlcool, lookupPetroleo } = useConversao()
 const buscandoFcv = ref<'inicial' | 'final' | null>(null)
+const buscandoArqueacao = reactive<Record<FaseMedicao, boolean>>({ inicial: false, final: false })
+
+type FaseMedicao = 'inicial' | 'final'
+
+const arqueacao = reactive<Record<FaseMedicao, {
+  automatico: boolean
+  erro: string
+  semTabela: boolean
+}>>({
+  inicial: { automatico: false, erro: '', semTabela: false },
+  final: { automatico: false, erro: '', semTabela: false }
+})
+
+const timersArqueacao: Partial<Record<FaseMedicao, ReturnType<typeof setTimeout>>> = {}
+const consultasArqueacao: Record<FaseMedicao, number> = { inicial: 0, final: 0 }
 
 type Cacl = Database['public']['Tables']['cacl']['Row']
 
@@ -167,6 +182,89 @@ watch(() => form.tanque_id, (id) => {
   if (t?.produto_id) form.produto_id = t.produto_id
 })
 
+function campoAltura(fase: FaseMedicao) {
+  return fase === 'inicial' ? form.altura_total_cm_inicial : form.altura_total_cm_final
+}
+
+function preencherVolumeAmbiente(fase: FaseMedicao, volume: string) {
+  if (fase === 'inicial') form.volume_ambiente_inicial = volume
+  else form.volume_ambiente_final = volume
+}
+
+async function buscarVolumeArqueacao(fase: FaseMedicao, silencioso = false) {
+  if (timersArqueacao[fase]) clearTimeout(timersArqueacao[fase])
+
+  const tanqueId = form.tanque_id
+  const alturaCm = numOrNull(campoAltura(fase))
+  const consultaAtual = ++consultasArqueacao[fase]
+
+  arqueacao[fase].erro = ''
+  arqueacao[fase].automatico = false
+  arqueacao[fase].semTabela = false
+
+  if (!tanqueId || alturaCm == null) return false
+
+  const alturaMm = Number((alturaCm * 10).toFixed(3))
+  buscandoArqueacao[fase] = true
+
+  try {
+    const { data, error } = await client.rpc('consultar_volume_arqueacao', {
+      p_tanque_id: tanqueId,
+      p_altura_mm: alturaMm
+    })
+    if (error) throw error
+    if (consultaAtual !== consultasArqueacao[fase]) return false
+
+    const resultado = data?.[0]
+    if (!resultado) throw new Error('A tabela de arqueação não retornou volume para esta altura.')
+
+    preencherVolumeAmbiente(fase, String(Number(resultado.volume_l)))
+    arqueacao[fase].automatico = true
+    return true
+  } catch (e) {
+    if (consultaAtual !== consultasArqueacao[fase]) return false
+    const mensagem = e instanceof Error
+      ? e.message
+      : (typeof e === 'object' && e && 'message' in e && typeof e.message === 'string')
+          ? e.message
+          : 'Não foi possível consultar a tabela de arqueação.'
+    arqueacao[fase].erro = mensagem
+    arqueacao[fase].semTabela = mensagem.includes('não possui tabela de arqueação ativa')
+    if (!silencioso) toast.add({ title: mensagem, color: 'warning' })
+    return false
+  } finally {
+    if (consultaAtual === consultasArqueacao[fase]) buscandoArqueacao[fase] = false
+  }
+}
+
+function agendarConsultaArqueacao(fase: FaseMedicao) {
+  if (timersArqueacao[fase]) clearTimeout(timersArqueacao[fase])
+
+  const eraAutomatico = arqueacao[fase].automatico
+  arqueacao[fase].automatico = false
+  arqueacao[fase].erro = ''
+  arqueacao[fase].semTabela = false
+  if (eraAutomatico) preencherVolumeAmbiente(fase, '')
+
+  if (!form.tanque_id || numOrNull(campoAltura(fase)) == null) return
+  timersArqueacao[fase] = setTimeout(() => buscarVolumeArqueacao(fase, true), 450)
+}
+
+watch(
+  [() => form.tanque_id, () => form.altura_total_cm_inicial],
+  () => agendarConsultaArqueacao('inicial')
+)
+
+watch(
+  [() => form.tanque_id, () => form.altura_total_cm_final],
+  () => agendarConsultaArqueacao('final')
+)
+
+onBeforeUnmount(() => {
+  if (timersArqueacao.inicial) clearTimeout(timersArqueacao.inicial)
+  if (timersArqueacao.final) clearTimeout(timersArqueacao.final)
+})
+
 function recalcularVolume20(fase: 'inicial' | 'final') {
   const ambiente = numOrNull(fase === 'inicial' ? form.volume_ambiente_inicial : form.volume_ambiente_final)
   const fcv = numOrNull(fase === 'inicial' ? form.fator_correcao_inicial : form.fator_correcao_final)
@@ -195,6 +293,8 @@ const derivados = computed(() => {
 })
 
 function resetForm() {
+  arqueacao.inicial = { automatico: false, erro: '', semTabela: false }
+  arqueacao.final = { automatico: false, erro: '', semTabela: false }
   Object.assign(form, {
     data: new Date().toISOString().slice(0, 10),
     tipo: 'verificacao',
@@ -324,6 +424,15 @@ function payload(statusOverride?: string) {
 }
 
 async function salvar(emitir = false) {
+  if (form.tanque_id && numOrNull(form.altura_total_cm_inicial) != null) {
+    const consultou = await buscarVolumeArqueacao('inicial')
+    if (!consultou && !arqueacao.inicial.semTabela) return
+  }
+  if (form.tanque_id && numOrNull(form.altura_total_cm_final) != null) {
+    const consultou = await buscarVolumeArqueacao('final')
+    if (!consultou && !arqueacao.final.semTabela) return
+  }
+
   recalcularVolume20('inicial')
   recalcularVolume20('final')
 
@@ -658,16 +767,27 @@ function nomeTanque(id: string | null) {
                   class="w-full"
                 />
               </UFormField>
-              <UFormField label="Altura (cm)">
+              <UFormField
+                label="Altura (cm)"
+                help="Aceita décimos de centímetro (equivalentes a milímetros)."
+              >
                 <UInput
                   v-model="form.altura_total_cm_inicial"
                   type="number"
+                  step="0.1"
                   class="w-full"
+                  @blur="buscarVolumeArqueacao('inicial')"
                 />
               </UFormField>
-              <UFormField label="Vol. ambiente (L)">
+              <UFormField
+                label="Vol. ambiente (L)"
+                :help="arqueacao.inicial.automatico ? 'Preenchido pela tabela de arqueação ativa.' : 'Informe manualmente somente se o tanque não possuir tabela ativa.'"
+                :error="arqueacao.inicial.erro || undefined"
+              >
                 <LitrosInput
                   v-model="form.volume_ambiente_inicial"
+                  :readonly="arqueacao.inicial.automatico"
+                  :disabled="buscandoArqueacao.inicial"
                   class="w-full"
                 />
               </UFormField>
@@ -743,16 +863,27 @@ function nomeTanque(id: string | null) {
                   class="w-full"
                 />
               </UFormField>
-              <UFormField label="Altura (cm)">
+              <UFormField
+                label="Altura (cm)"
+                help="Aceita décimos de centímetro (equivalentes a milímetros)."
+              >
                 <UInput
                   v-model="form.altura_total_cm_final"
                   type="number"
+                  step="0.1"
                   class="w-full"
+                  @blur="buscarVolumeArqueacao('final')"
                 />
               </UFormField>
-              <UFormField label="Vol. ambiente (L)">
+              <UFormField
+                label="Vol. ambiente (L)"
+                :help="arqueacao.final.automatico ? 'Preenchido pela tabela de arqueação ativa.' : 'Informe manualmente somente se o tanque não possuir tabela ativa.'"
+                :error="arqueacao.final.erro || undefined"
+              >
                 <LitrosInput
                   v-model="form.volume_ambiente_final"
+                  :readonly="arqueacao.final.automatico"
+                  :disabled="buscandoArqueacao.final"
                   class="w-full"
                 />
               </UFormField>

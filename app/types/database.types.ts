@@ -843,6 +843,78 @@ export interface Database {
         }
         Relationships: []
       }
+      tabelas_arqueacao: {
+        Row: {
+          id: string
+          tanque_id: string
+          versao: number
+          codigo_certificado: string | null
+          data_emissao: string | null
+          data_validade: string | null
+          unidade_origem: string
+          permite_interpolacao: boolean
+          ativa: boolean
+          observacoes: string | null
+          created_by: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          tanque_id: string
+          versao: number
+          codigo_certificado?: string | null
+          data_emissao?: string | null
+          data_validade?: string | null
+          unidade_origem?: string
+          permite_interpolacao?: boolean
+          ativa?: boolean
+          observacoes?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          tanque_id?: string
+          versao?: number
+          codigo_certificado?: string | null
+          data_emissao?: string | null
+          data_validade?: string | null
+          unidade_origem?: string
+          permite_interpolacao?: boolean
+          ativa?: boolean
+          observacoes?: string | null
+          created_by?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      pontos_arqueacao: {
+        Row: {
+          id: string
+          tabela_id: string
+          altura_mm: number
+          volume_l: number
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          tabela_id: string
+          altura_mm: number
+          volume_l: number
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          tabela_id?: string
+          altura_mm?: number
+          volume_l?: number
+          created_at?: string
+        }
+        Relationships: []
+      }
       ordens: {
         Row: {
           id: string
@@ -1980,6 +2052,33 @@ export interface Database {
       atualizar_status_ordem_circuito: {
         Args: { p_ordem_id: string, p_novo_status: string }
         Returns: string
+      }
+      salvar_tabela_arqueacao: {
+        Args: {
+          p_tabela_id: string | null
+          p_tanque_id: string
+          p_codigo_certificado: string | null
+          p_data_emissao: string | null
+          p_data_validade: string | null
+          p_unidade_origem: string
+          p_permite_interpolacao: boolean
+          p_ativa: boolean
+          p_observacoes: string | null
+          p_pontos: Json
+        }
+        Returns: string
+      }
+      consultar_volume_arqueacao: {
+        Args: { p_tanque_id: string, p_altura_mm: number }
+        Returns: {
+          tabela_id: string
+          versao: number
+          altura_inferior_mm: number
+          altura_superior_mm: number
+          volume_l: number
+          exato: boolean
+          interpolado: boolean
+        }[]
       }
     }
     Enums: Record<string, never>

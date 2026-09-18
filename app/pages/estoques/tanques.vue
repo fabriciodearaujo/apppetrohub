@@ -179,6 +179,13 @@ function ocupacao(t: Tanque) {
       </div>
       <div class="flex gap-2">
         <UButton
+          to="/estoques/arqueacao"
+          variant="soft"
+          icon="i-lucide-ruler"
+        >
+          Tabelas de arqueação
+        </UButton>
+        <UButton
           to="/sessoes/operacao"
           variant="ghost"
           color="neutral"

@@ -52,6 +52,7 @@ export const CARDS_CATALOGO: CardCatalogo[] = [
   { tipo: 'historico_cacl', titulo: 'Histórico CACL', sessao: 'Operação', descricao: 'Histórico de CACLs', icone: 'i-lucide-history', ordem: 20, rota: '/operacao/cacl' },
   { tipo: 'tabelas_conversao', titulo: 'Tabelas de conversão', sessao: 'Operação', descricao: 'TCV / TCD', icone: 'i-lucide-table', ordem: 30, rota: '/relatorios/downloads' },
   { tipo: 'tanques', titulo: 'Tanques', sessao: 'Operação', descricao: 'Gestão de tanques', icone: 'i-lucide-cylinder', ordem: 40, rota: '/estoques/tanques' },
+  { tipo: 'tabelas_arqueacao', titulo: 'Tabelas de arqueação', sessao: 'Operação', descricao: 'Curvas oficiais dos tanques', icone: 'i-lucide-ruler', ordem: 45, rota: '/estoques/arqueacao' },
   { tipo: 'estoque_por_tanque', titulo: 'Estoque por tanque', sessao: 'Operação', descricao: 'Saldo por tanque', icone: 'i-lucide-layers', ordem: 50, rota: '/estoques/por-tanque' },
   { tipo: 'estoque_produto', titulo: 'Estoque por produto', sessao: 'Operação', descricao: 'Saldo por produto', icone: 'i-lucide-droplets', ordem: 60, rota: '/estoques/geral' },
   { tipo: 'resultados', titulo: 'Resultados', sessao: 'Operação', descricao: 'Resultados operacionais', icone: 'i-lucide-chart-line', ordem: 70, rota: '/operacao/resultados' },

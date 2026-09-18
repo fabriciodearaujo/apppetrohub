@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
-import { montarLinhasFiscais, type LinhaFiscal, type MovFiscal } from '~/utils/estoqueFiscal'
+import { montarLinhasFiscais, normalizarMovFiscal, type LinhaFiscal, type MovFiscal } from '~/utils/estoqueFiscal'
 import { downloadCsv, stampFilename } from '~/utils/exportCsv'
 import { litros } from '~/utils/estoque'
 
@@ -21,6 +21,29 @@ const carregando = ref(false)
 const saldoIniAmb = ref(0)
 const saldoIniVinte = ref(0)
 const linhas = ref<LinhaFiscal[]>([])
+const apuracoes = ref<ApuracaoOperacao[]>([])
+const fiscalOpen = ref(false)
+const salvandoFiscal = ref(false)
+const fiscalEdit = reactive({ movimentacaoId: '', volume20: '' })
+
+type MovConsulta = MovFiscal & {
+  ordem_id: string | null
+  qtd_faturada_20: number | null
+  ordens?: { n_controle: number | null } | null
+}
+
+type ApuracaoOperacao = {
+  movimentacao_id: string
+  data: string
+  ordem: number | null
+  certificado: number | null
+  produto: string
+  placa: string
+  nota: string
+  contabil_20: number | null
+  fisico_20: number | null
+  diferenca: number | null
+}
 
 const { data: empresas } = await useAsyncData('cf-emp', async () => {
   const { data, error } = await client.from('empresas').select('id, nome, nome_dois, ativo').order('nome')
@@ -49,18 +72,42 @@ const totais = computed(() => {
   }
 })
 
+const totaisApuracao = computed(() => {
+  const diferencas = apuracoes.value
+    .map(item => item.diferenca)
+    .filter((valor): valor is number => valor != null)
+  return {
+    conciliadas: diferencas.length,
+    pendentes: apuracoes.value.length - diferencas.length,
+    sobras: diferencas.filter(valor => valor > 0).reduce((soma, valor) => soma + valor, 0),
+    perdas: Math.abs(diferencas.filter(valor => valor < 0).reduce((soma, valor) => soma + valor, 0)),
+    liquido: diferencas.reduce((soma, valor) => soma + valor, 0)
+  }
+})
+
+function resultadoApuracao(item: ApuracaoOperacao) {
+  if (item.contabil_20 == null) return { label: 'Volume fiscal pendente', color: 'warning' as const }
+  if (item.fisico_20 == null) return { label: 'Certificado pendente', color: 'neutral' as const }
+  if (item.diferenca == null || item.diferenca === 0) return { label: 'Conferido', color: 'success' as const }
+  return item.diferenca > 0
+    ? { label: 'Sobra', color: 'success' as const }
+    : { label: 'Perda', color: 'error' as const }
+}
+
 async function consultar() {
   carregando.value = true
   try {
     let q = client
       .from('movimentacoes')
       .select(`
-        id, tipo_op, tipo_mov_orig, tipo_mov_dest,
+        id, ordem_id, tipo_op, tipo_mov_orig, tipo_mov_dest,
+        qtd_faturada_20,
         entrada_amb, entrada_vinte, saida_amb, saida_vinte,
         data_mov, data_descarga, produto_id, cliente, nota_fiscal, placa,
         empresa_id, filial_id, filial_origem_id, filial_destino_id,
         terminal_orig_id, terminal_dest_id,
-        produtos ( nome, nome_dois )
+        produtos ( nome, nome_dois ),
+        ordens ( n_controle )
       `)
       .lte('data_mov', `${dataFim.value}T23:59:59.999`)
       .order('data_mov', { ascending: true })
@@ -72,15 +119,98 @@ async function consultar() {
     const { data, error } = await q
     if (error) throw error
 
-    const result = montarLinhasFiscais((data || []) as unknown as MovFiscal[], dataIni.value, dataFim.value)
+    const movimentos = (data || []) as unknown as MovConsulta[]
+    const result = montarLinhasFiscais(movimentos, dataIni.value, dataFim.value)
     saldoIniAmb.value = result.saldoInicialAmb
     saldoIniVinte.value = result.saldoInicialVinte
     linhas.value = result.linhas
+
+    const movimentosPeriodo = movimentos.filter((movimento) => {
+      const normalizado = normalizarMovFiscal(movimento)
+      return normalizado && normalizado.data >= dataIni.value && normalizado.data <= dataFim.value
+    })
+    const ids = movimentosPeriodo.map(item => item.id)
+    const analises: Array<{
+      movimentacao_id: string | null
+      numero_controle: number | null
+      origem_20c: number | null
+      destino_20c: number | null
+    }> = []
+    if (ids.length) {
+      for (let inicio = 0; inicio < ids.length; inicio += 100) {
+        const { data: certificados, error: certificadosError } = await client
+          .from('ordens_analises')
+          .select('movimentacao_id, numero_controle, origem_20c, destino_20c')
+          .in('movimentacao_id', ids.slice(inicio, inicio + 100))
+          .eq('status', 'concluida')
+        if (certificadosError) throw certificadosError
+        analises.push(...(certificados || []))
+      }
+    }
+    const analisePorMovimento = new Map(
+      analises.filter(item => item.movimentacao_id).map(item => [item.movimentacao_id!, item])
+    )
+    apuracoes.value = movimentosPeriodo.map((movimento) => {
+      const normalizado = normalizarMovFiscal(movimento)!
+      const analise = analisePorMovimento.get(movimento.id)
+      const fisico = normalizado.sentido === 'entrada'
+        ? analise?.destino_20c ?? null
+        : analise?.origem_20c ?? null
+      const contabil = movimento.qtd_faturada_20 == null ? null : Number(movimento.qtd_faturada_20)
+      const fisicoNumero = fisico == null ? null : Number(fisico)
+      return {
+        movimentacao_id: movimento.id,
+        data: normalizado.data,
+        ordem: movimento.ordens?.n_controle ?? null,
+        certificado: analise?.numero_controle ?? null,
+        produto: movimento.produtos?.nome_dois || movimento.produtos?.nome || '—',
+        placa: (movimento.placa || []).join(' / ') || '—',
+        nota: movimento.nota_fiscal || '—',
+        contabil_20: contabil,
+        fisico_20: fisicoNumero,
+        diferenca: contabil == null || fisicoNumero == null
+          ? null
+          : Number((fisicoNumero - contabil).toFixed(3))
+      }
+    }).sort((a, b) => b.data.localeCompare(a.data))
   } catch (e) {
     toast.add({ title: e instanceof Error ? e.message : 'Erro na consulta', color: 'error' })
     linhas.value = []
+    apuracoes.value = []
   } finally {
     carregando.value = false
+  }
+}
+
+function abrirVolumeFiscal(item: ApuracaoOperacao) {
+  fiscalEdit.movimentacaoId = item.movimentacao_id
+  fiscalEdit.volume20 = item.contabil_20 == null ? '' : String(item.contabil_20)
+  fiscalOpen.value = true
+}
+
+async function salvarVolumeFiscal() {
+  const volume = Number(fiscalEdit.volume20)
+  if (!Number.isFinite(volume) || volume <= 0) {
+    toast.add({ title: 'Informe um volume fiscal a 20 °C maior que zero.', color: 'warning' })
+    return
+  }
+  salvandoFiscal.value = true
+  try {
+    const { error } = await client.rpc('atualizar_volume_fiscal_20', {
+      p_movimentacao_id: fiscalEdit.movimentacaoId,
+      p_volume_20: volume
+    })
+    if (error) throw error
+    toast.add({ title: 'Volume fiscal a 20 °C atualizado.', color: 'success' })
+    fiscalOpen.value = false
+    await consultar()
+  } catch (error) {
+    toast.add({
+      title: error instanceof Error ? error.message : 'Não foi possível atualizar o volume fiscal.',
+      color: 'error'
+    })
+  } finally {
+    salvandoFiscal.value = false
   }
 }
 
@@ -115,7 +245,7 @@ onMounted(() => consultar())
           Contábil × físico
         </h1>
         <p class="text-sm text-muted mt-1">
-          Razão de movimentações com saldo corrente (ambiente e 20 °C).
+          Razão de movimentações com saldo corrente (ambiente e 20 °C).
         </p>
       </div>
       <div class="flex gap-2">
@@ -215,6 +345,163 @@ onMounted(() => consultar())
         </p>
       </UCard>
     </div>
+
+    <UCard>
+      <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 class="font-semibold">
+            Sobras e perdas por operação
+          </h2>
+          <p class="mt-1 text-sm text-muted">
+            Volume físico apurado a 20 °C menos o volume fiscal/de origem a 20 °C.
+          </p>
+        </div>
+        <UBadge
+          color="neutral"
+          variant="subtle"
+        >
+          {{ totaisApuracao.conciliadas }} conciliadas · {{ totaisApuracao.pendentes }} pendentes
+        </UBadge>
+      </div>
+
+      <div class="mb-5 grid gap-3 sm:grid-cols-3">
+        <div class="rounded-lg border border-default p-3">
+          <p class="text-xs text-muted">
+            Sobras
+          </p>
+          <p class="text-lg font-semibold tabular-nums text-success">
+            {{ litros(totaisApuracao.sobras) }} L
+          </p>
+        </div>
+        <div class="rounded-lg border border-default p-3">
+          <p class="text-xs text-muted">
+            Perdas
+          </p>
+          <p class="text-lg font-semibold tabular-nums text-error">
+            {{ litros(totaisApuracao.perdas) }} L
+          </p>
+        </div>
+        <div class="rounded-lg border border-default p-3">
+          <p class="text-xs text-muted">
+            Resultado líquido
+          </p>
+          <p
+            class="text-lg font-semibold tabular-nums"
+            :class="totaisApuracao.liquido > 0 ? 'text-success' : totaisApuracao.liquido < 0 ? 'text-error' : ''"
+          >
+            {{ litros(totaisApuracao.liquido) }} L
+          </p>
+        </div>
+      </div>
+
+      <div
+        v-if="carregando"
+        class="text-sm text-muted"
+      >
+        Carregando…
+      </div>
+      <div
+        v-else-if="!apuracoes.length"
+        class="text-sm text-muted"
+      >
+        Nenhuma operação encontrada no período.
+      </div>
+      <div
+        v-else
+        class="overflow-x-auto"
+      >
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b border-default text-left text-muted">
+              <th class="py-2 pr-3 font-medium">
+                Data
+              </th>
+              <th class="py-2 pr-3 font-medium">
+                Ordem / certificado
+              </th>
+              <th class="py-2 pr-3 font-medium">
+                Produto
+              </th>
+              <th class="py-2 pr-3 font-medium">
+                Placa / NF
+              </th>
+              <th class="py-2 pr-3 text-right font-medium">
+                Contábil 20 °C
+              </th>
+              <th class="py-2 pr-3 text-right font-medium">
+                Físico 20 °C
+              </th>
+              <th class="py-2 pr-3 text-right font-medium">
+                Diferença
+              </th>
+              <th class="py-2 font-medium">
+                Resultado
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="item in apuracoes"
+              :key="item.movimentacao_id"
+              class="border-b border-default/60"
+            >
+              <td class="py-2.5 pr-3">
+                {{ item.data.split('-').reverse().join('/') }}
+              </td>
+              <td class="py-2.5 pr-3 whitespace-nowrap">
+                #{{ item.ordem ?? '—' }} / #{{ item.certificado ?? '—' }}
+              </td>
+              <td class="py-2.5 pr-3">
+                {{ item.produto }}
+              </td>
+              <td class="py-2.5 pr-3">
+                <p>{{ item.placa }}</p>
+                <p class="text-xs text-muted">
+                  NF {{ item.nota }}
+                </p>
+              </td>
+              <td class="py-2.5 pr-3 text-right tabular-nums">
+                <UButton
+                  v-if="item.contabil_20 == null"
+                  size="xs"
+                  variant="soft"
+                  color="warning"
+                  @click="abrirVolumeFiscal(item)"
+                >
+                  Informar
+                </UButton>
+                <button
+                  v-else
+                  type="button"
+                  class="cursor-pointer underline decoration-dotted underline-offset-4"
+                  title="Editar volume fiscal"
+                  @click="abrirVolumeFiscal(item)"
+                >
+                  {{ litros(item.contabil_20) }} L
+                </button>
+              </td>
+              <td class="py-2.5 pr-3 text-right tabular-nums">
+                {{ item.fisico_20 == null ? '—' : `${litros(item.fisico_20)} L` }}
+              </td>
+              <td
+                class="py-2.5 pr-3 text-right font-semibold tabular-nums"
+                :class="item.diferenca == null ? 'text-muted' : item.diferenca > 0 ? 'text-success' : item.diferenca < 0 ? 'text-error' : ''"
+              >
+                {{ item.diferenca == null ? '—' : `${litros(item.diferenca)} L` }}
+              </td>
+              <td class="py-2.5">
+                <UBadge
+                  :color="resultadoApuracao(item).color"
+                  variant="subtle"
+                >
+                  {{ resultadoApuracao(item).label }}
+                </UBadge>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </UCard>
 
     <UCard>
       <div
@@ -319,5 +606,41 @@ onMounted(() => consultar())
         </table>
       </div>
     </UCard>
+
+    <UModal
+      v-model:open="fiscalOpen"
+      title="Volume fiscal a 20 °C"
+      description="Informe o volume constante na nota fiscal. Esta alteração não modifica o certificado nem o estoque físico."
+      :ui="{ content: 'sm:max-w-lg' }"
+    >
+      <template #body>
+        <UFormField
+          label="Volume fiscal/de origem a 20 °C (L)"
+          required
+        >
+          <LitrosInput
+            v-model="fiscalEdit.volume20"
+            class="w-full"
+          />
+        </UFormField>
+      </template>
+      <template #footer>
+        <div class="flex w-full justify-end gap-2">
+          <UButton
+            color="neutral"
+            variant="ghost"
+            @click="fiscalOpen = false"
+          >
+            Cancelar
+          </UButton>
+          <UButton
+            :loading="salvandoFiscal"
+            @click="salvarVolumeFiscal"
+          >
+            Salvar
+          </UButton>
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>

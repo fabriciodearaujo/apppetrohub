@@ -979,6 +979,7 @@ export interface Database {
           tipo_op: string
           produto_id: string | null
           qtd_faturada: number | null
+          qtd_faturada_20: number | null
           saida_amb: number | null
           entrada_amb: number | null
           saida_vinte: number | null
@@ -1025,6 +1026,7 @@ export interface Database {
           tipo_op: string
           produto_id?: string | null
           qtd_faturada?: number | null
+          qtd_faturada_20?: number | null
           saida_amb?: number | null
           entrada_amb?: number | null
           saida_vinte?: number | null
@@ -1071,6 +1073,7 @@ export interface Database {
           tipo_op?: string
           produto_id?: string | null
           qtd_faturada?: number | null
+          qtd_faturada_20?: number | null
           saida_amb?: number | null
           entrada_amb?: number | null
           saida_vinte?: number | null
@@ -2029,6 +2032,10 @@ export interface Database {
       }
       cancelar_cacl_reconciliado: {
         Args: { p_cacl_id: string }
+        Returns: undefined
+      }
+      atualizar_volume_fiscal_20: {
+        Args: { p_movimentacao_id: string, p_volume_20: number }
         Returns: undefined
       }
       cancelar_certificado: {

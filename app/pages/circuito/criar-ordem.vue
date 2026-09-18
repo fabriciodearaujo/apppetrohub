@@ -15,6 +15,7 @@ type Compartimento = {
   ativo: boolean
   produto_id: string | undefined
   quantidade_amb: string
+  quantidade_20: string
   cliente: string
 }
 
@@ -335,6 +336,7 @@ function novoCompartimento(capacidadeL: number): Compartimento {
     ativo: true,
     produto_id: undefined,
     quantidade_amb: String(capacidadeL),
+    quantidade_20: '',
     cliente: ''
   }
 }
@@ -511,6 +513,16 @@ async function salvar() {
       })
       return
     }
+    if (c.quantidade_20.trim()) {
+      const qVinte = Number(c.quantidade_20)
+      if (!Number.isFinite(qVinte) || qVinte <= 0) {
+        toast.add({
+          title: `Compartimento ${i + 1}: informe uma quantidade fiscal a 20 °C válida.`,
+          color: 'warning'
+        })
+        return
+      }
+    }
   }
 
   salvando.value = true
@@ -538,6 +550,7 @@ async function salvar() {
         numero: i + 1,
         capacidade_l: c.capacidadeL,
         quantidade_amb: Number(c.quantidade_amb),
+        quantidade_20: c.quantidade_20.trim() ? Number(c.quantidade_20) : null,
         produto_id: c.produto_id!,
         cliente: form.tipo_op === 'venda'
           ? c.cliente.trim() || form.destino.trim()
@@ -849,6 +862,16 @@ async function salvar() {
           >
             <LitrosInput
               v-model="c.quantidade_amb"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField
+            v-if="form.tipo_op === 'compra' || form.tipo_op === 'venda'"
+            label="Qtd fiscal a 20 °C (L)"
+            help="Valor da nota fiscal usado no confronto físico × contábil. Pode ser informado depois."
+          >
+            <LitrosInput
+              v-model="c.quantidade_20"
               class="w-full"
             />
           </UFormField>

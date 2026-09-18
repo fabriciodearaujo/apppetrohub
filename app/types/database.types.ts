@@ -853,6 +853,7 @@ export interface Database {
           data_validade: string | null
           unidade_origem: string
           permite_interpolacao: boolean
+          modo_interpolacao: string
           ativa: boolean
           observacoes: string | null
           created_by: string | null
@@ -868,6 +869,7 @@ export interface Database {
           data_validade?: string | null
           unidade_origem?: string
           permite_interpolacao?: boolean
+          modo_interpolacao?: string
           ativa?: boolean
           observacoes?: string | null
           created_by?: string | null
@@ -883,6 +885,7 @@ export interface Database {
           data_validade?: string | null
           unidade_origem?: string
           permite_interpolacao?: boolean
+          modo_interpolacao?: string
           ativa?: boolean
           observacoes?: string | null
           created_by?: string | null
@@ -2062,6 +2065,7 @@ export interface Database {
           p_data_validade: string | null
           p_unidade_origem: string
           p_permite_interpolacao: boolean
+          p_modo_interpolacao: string
           p_ativa: boolean
           p_observacoes: string | null
           p_pontos: Json

@@ -26,6 +26,7 @@ const form = reactive({
   data_validade: '',
   unidade_origem: 'mm',
   permite_interpolacao: true,
+  modo_interpolacao: 'linear',
   ativa: true,
   observacoes: ''
 })
@@ -80,6 +81,7 @@ function resetForm(tanqueId = '') {
     data_validade: '',
     unidade_origem: 'mm',
     permite_interpolacao: true,
+    modo_interpolacao: 'linear',
     ativa: true,
     observacoes: ''
   })
@@ -118,6 +120,7 @@ async function abrirTabela(tabela: Tabela, leitura = true) {
       data_validade: tabela.data_validade ?? '',
       unidade_origem: tabela.unidade_origem,
       permite_interpolacao: tabela.permite_interpolacao,
+      modo_interpolacao: tabela.modo_interpolacao,
       ativa: tabela.ativa,
       observacoes: tabela.observacoes ?? ''
     })
@@ -256,6 +259,7 @@ async function salvar() {
       p_data_validade: form.data_validade || null,
       p_unidade_origem: form.unidade_origem,
       p_permite_interpolacao: form.permite_interpolacao,
+      p_modo_interpolacao: form.modo_interpolacao,
       p_ativa: form.ativa,
       p_observacoes: form.observacoes.trim() || null,
       p_pontos: lista as unknown as Json
@@ -283,6 +287,7 @@ async function ativar(tabela: Tabela) {
       p_data_validade: tabela.data_validade,
       p_unidade_origem: tabela.unidade_origem,
       p_permite_interpolacao: tabela.permite_interpolacao,
+      p_modo_interpolacao: tabela.modo_interpolacao,
       p_ativa: true,
       p_observacoes: tabela.observacoes,
       p_pontos: lista as unknown as Json
@@ -330,10 +335,18 @@ async function consultar() {
         </p>
       </div>
       <div class="flex flex-wrap gap-2">
-        <UButton to="/sessoes/operacao" variant="ghost" color="neutral" icon="i-lucide-arrow-left">
+        <UButton
+          to="/sessoes/operacao"
+          variant="ghost"
+          color="neutral"
+          icon="i-lucide-arrow-left"
+        >
           Voltar
         </UButton>
-        <UButton icon="i-lucide-plus" @click="novaTabela">
+        <UButton
+          icon="i-lucide-plus"
+          @click="novaTabela"
+        >
           Nova tabela
         </UButton>
       </div>
@@ -350,27 +363,58 @@ async function consultar() {
     <UCard>
       <template #header>
         <div>
-          <h2 class="font-semibold">Consulta de conferência</h2>
-          <p class="text-sm text-muted">Teste uma altura usando a versão ativa do tanque.</p>
+          <h2 class="font-semibold">
+            Consulta de conferência
+          </h2>
+          <p class="text-sm text-muted">
+            Teste uma altura usando a versão ativa do tanque.
+          </p>
         </div>
       </template>
       <div class="grid gap-4 md:grid-cols-[minmax(0,1fr)_minmax(0,220px)_120px_auto] md:items-end">
         <UFormField label="Tanque">
-          <USelect v-model="consulta.tanque_id" :items="tanqueItems" value-key="value" label-key="label" class="w-full" />
+          <USelect
+            v-model="consulta.tanque_id"
+            :items="tanqueItems"
+            value-key="value"
+            label-key="label"
+            class="w-full"
+          />
         </UFormField>
         <UFormField label="Altura medida">
-          <UInput v-model="consulta.altura" inputmode="decimal" class="w-full" placeholder="Ex.: 1250" />
+          <UInput
+            v-model="consulta.altura"
+            inputmode="decimal"
+            class="w-full"
+            placeholder="Ex.: 1250"
+          />
         </UFormField>
         <UFormField label="Unidade">
-          <USelect v-model="consulta.unidade" :items="[{ label: 'mm', value: 'mm' }, { label: 'cm', value: 'cm' }]" value-key="value" class="w-full" />
+          <USelect
+            v-model="consulta.unidade"
+            :items="[{ label: 'mm', value: 'mm' }, { label: 'cm', value: 'cm' }]"
+            value-key="value"
+            class="w-full"
+          />
         </UFormField>
-        <UButton :loading="consulta.carregando" icon="i-lucide-search" @click="consultar">
+        <UButton
+          :loading="consulta.carregando"
+          icon="i-lucide-search"
+          @click="consultar"
+        >
           Consultar
         </UButton>
       </div>
-      <div v-if="resultadoConsulta" class="mt-4 rounded-lg border border-success/30 bg-success/5 p-4">
-        <p class="text-sm text-muted">Volume ambiente encontrado</p>
-        <p class="text-2xl font-semibold tabular-nums text-success">{{ litros(resultadoConsulta.volume_l) }} L</p>
+      <div
+        v-if="resultadoConsulta"
+        class="mt-4 rounded-lg border border-success/30 bg-success/5 p-4"
+      >
+        <p class="text-sm text-muted">
+          Volume ambiente encontrado
+        </p>
+        <p class="text-2xl font-semibold tabular-nums text-success">
+          {{ litros(resultadoConsulta.volume_l) }} L
+        </p>
         <p class="mt-1 text-xs text-muted">
           Versão {{ resultadoConsulta.versao }} ·
           {{ resultadoConsulta.exato ? 'ponto exato' : `interpolado entre ${resultadoConsulta.altura_inferior_mm} e ${resultadoConsulta.altura_superior_mm} mm` }}
@@ -379,7 +423,10 @@ async function consultar() {
     </UCard>
 
     <div class="flex flex-wrap items-end justify-between gap-3">
-      <UFormField label="Filtrar por tanque" class="w-full max-w-sm">
+      <UFormField
+        label="Filtrar por tanque"
+        class="w-full max-w-sm"
+      >
         <USelect
           v-model="filtroTanque"
           :items="[{ label: 'Todos os tanques', value: '' }, ...tanqueItems]"
@@ -388,48 +435,119 @@ async function consultar() {
           class="w-full"
         />
       </UFormField>
-      <p class="text-sm text-muted">{{ tabelasFiltradas.length }} versão(ões)</p>
+      <p class="text-sm text-muted">
+        {{ tabelasFiltradas.length }} versão(ões)
+      </p>
     </div>
 
-    <div v-if="pending" class="text-sm text-muted">Carregando…</div>
-    <div v-else class="overflow-hidden rounded-xl border border-default">
+    <div
+      v-if="pending"
+      class="text-sm text-muted"
+    >
+      Carregando…
+    </div>
+    <div
+      v-else
+      class="overflow-hidden rounded-xl border border-default"
+    >
       <div class="overflow-x-auto">
         <table class="w-full min-w-[900px] text-sm">
           <thead class="bg-elevated/70 text-left text-xs uppercase tracking-wide text-muted">
             <tr>
-              <th class="px-4 py-3">Tanque</th>
-              <th class="px-4 py-3">Versão</th>
-              <th class="px-4 py-3">Certificado</th>
-              <th class="px-4 py-3">Emissão</th>
-              <th class="px-4 py-3">Validade</th>
-              <th class="px-4 py-3">Interpolação</th>
-              <th class="px-4 py-3">Situação</th>
-              <th class="px-4 py-3 text-right">Ações</th>
+              <th class="px-4 py-3">
+                Tanque
+              </th>
+              <th class="px-4 py-3">
+                Versão
+              </th>
+              <th class="px-4 py-3">
+                Certificado
+              </th>
+              <th class="px-4 py-3">
+                Emissão
+              </th>
+              <th class="px-4 py-3">
+                Validade
+              </th>
+              <th class="px-4 py-3">
+                Interpolação
+              </th>
+              <th class="px-4 py-3">
+                Situação
+              </th>
+              <th class="px-4 py-3 text-right">
+                Ações
+              </th>
             </tr>
           </thead>
           <tbody class="divide-y divide-default">
-            <tr v-for="tabela in tabelasFiltradas" :key="tabela.id" class="bg-default hover:bg-elevated/30">
-              <td class="px-4 py-3 font-medium">{{ tanque(tabela.tanque_id)?.referencia || '—' }}</td>
-              <td class="px-4 py-3 tabular-nums">{{ tabela.versao }}</td>
-              <td class="px-4 py-3">{{ tabela.codigo_certificado || '—' }}</td>
-              <td class="px-4 py-3">{{ dataBr(tabela.data_emissao) }}</td>
-              <td class="px-4 py-3">{{ dataBr(tabela.data_validade) }}</td>
-              <td class="px-4 py-3">{{ tabela.permite_interpolacao ? 'Permitida' : 'Somente pontos exatos' }}</td>
+            <tr
+              v-for="tabela in tabelasFiltradas"
+              :key="tabela.id"
+              class="bg-default hover:bg-elevated/30"
+            >
+              <td class="px-4 py-3 font-medium">
+                {{ tanque(tabela.tanque_id)?.referencia || '—' }}
+              </td>
+              <td class="px-4 py-3 tabular-nums">
+                {{ tabela.versao }}
+              </td>
               <td class="px-4 py-3">
-                <UBadge :color="tabela.ativa ? 'success' : 'neutral'" variant="subtle">
+                {{ tabela.codigo_certificado || '—' }}
+              </td>
+              <td class="px-4 py-3">
+                {{ dataBr(tabela.data_emissao) }}
+              </td>
+              <td class="px-4 py-3">
+                {{ dataBr(tabela.data_validade) }}
+              </td>
+              <td class="px-4 py-3">
+                {{ !tabela.permite_interpolacao ? 'Somente pontos exatos' : tabela.modo_interpolacao === 'inmetro_mm' ? 'INMETRO por mm' : 'Linear' }}
+              </td>
+              <td class="px-4 py-3">
+                <UBadge
+                  :color="tabela.ativa ? 'success' : 'neutral'"
+                  variant="subtle"
+                >
                   {{ tabela.ativa ? 'Ativa' : 'Histórica' }}
                 </UBadge>
               </td>
               <td class="px-4 py-3">
                 <div class="flex justify-end gap-1">
-                  <UButton size="sm" variant="ghost" color="neutral" icon="i-lucide-eye" @click="abrirTabela(tabela)" />
-                  <UButton size="sm" variant="soft" icon="i-lucide-copy-plus" @click="novaVersao(tabela)">Nova versão</UButton>
-                  <UButton v-if="!tabela.ativa" size="sm" variant="ghost" color="success" @click="ativar(tabela)">Ativar</UButton>
+                  <UButton
+                    size="sm"
+                    variant="ghost"
+                    color="neutral"
+                    icon="i-lucide-eye"
+                    @click="abrirTabela(tabela)"
+                  />
+                  <UButton
+                    size="sm"
+                    variant="soft"
+                    icon="i-lucide-copy-plus"
+                    @click="novaVersao(tabela)"
+                  >
+                    Nova versão
+                  </UButton>
+                  <UButton
+                    v-if="!tabela.ativa"
+                    size="sm"
+                    variant="ghost"
+                    color="success"
+                    @click="ativar(tabela)"
+                  >
+                    Ativar
+                  </UButton>
                 </div>
               </td>
             </tr>
             <tr v-if="!tabelasFiltradas.length">
-              <td colspan="8" class="px-4 py-10 text-center text-muted">Nenhuma tabela de arqueação cadastrada.</td>
+              <td
+                colspan="8"
+                class="px-4 py-10 text-center text-muted"
+              >
+                Nenhuma tabela de arqueação cadastrada.
+              </td>
             </tr>
           </tbody>
         </table>
@@ -445,11 +563,27 @@ async function consultar() {
       <template #body>
         <div class="flex flex-col gap-5">
           <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            <UFormField label="Tanque" required class="lg:col-span-2">
-              <USelect v-model="form.tanque_id" :disabled="somenteLeitura" :items="tanqueItems" value-key="value" label-key="label" class="w-full" />
+            <UFormField
+              label="Tanque"
+              required
+              class="lg:col-span-2"
+            >
+              <USelect
+                v-model="form.tanque_id"
+                :disabled="somenteLeitura"
+                :items="tanqueItems"
+                value-key="value"
+                label-key="label"
+                class="w-full"
+              />
             </UFormField>
             <UFormField label="Certificado / identificação">
-              <UInput v-model="form.codigo_certificado" :disabled="somenteLeitura" class="w-full" placeholder="Ex.: CERT-2026-001" />
+              <UInput
+                v-model="form.codigo_certificado"
+                :disabled="somenteLeitura"
+                class="w-full"
+                placeholder="Ex.: CERT-2026-001"
+              />
             </UFormField>
             <UFormField label="Unidade do arquivo">
               <USelect
@@ -461,64 +595,159 @@ async function consultar() {
               />
             </UFormField>
             <UFormField label="Data de emissão">
-              <UInput v-model="form.data_emissao" :disabled="somenteLeitura" type="date" class="w-full" />
+              <UInput
+                v-model="form.data_emissao"
+                :disabled="somenteLeitura"
+                type="date"
+                class="w-full"
+              />
             </UFormField>
             <UFormField label="Validade">
-              <UInput v-model="form.data_validade" :disabled="somenteLeitura" type="date" class="w-full" />
+              <UInput
+                v-model="form.data_validade"
+                :disabled="somenteLeitura"
+                type="date"
+                class="w-full"
+              />
             </UFormField>
             <div class="flex items-center pt-6">
-              <UCheckbox v-model="form.permite_interpolacao" :disabled="somenteLeitura" label="Permitir interpolação linear" />
+              <UCheckbox
+                v-model="form.permite_interpolacao"
+                :disabled="somenteLeitura"
+                label="Permitir interpolação entre pontos"
+              />
             </div>
+            <UFormField label="Método de interpolação">
+              <USelect
+                v-model="form.modo_interpolacao"
+                :disabled="somenteLeitura || !form.permite_interpolacao"
+                :items="[
+                  { label: 'Linear decimal', value: 'linear' },
+                  { label: 'Tabela INMETRO por mm', value: 'inmetro_mm' }
+                ]"
+                value-key="value"
+                class="w-full"
+              />
+            </UFormField>
             <div class="flex items-center pt-6">
-              <UCheckbox v-model="form.ativa" :disabled="somenteLeitura" label="Ativar ao salvar" />
+              <UCheckbox
+                v-model="form.ativa"
+                :disabled="somenteLeitura"
+                label="Ativar ao salvar"
+              />
             </div>
           </div>
 
           <UFormField label="Observações">
-            <UTextarea v-model="form.observacoes" :disabled="somenteLeitura" class="w-full" :rows="2" />
+            <UTextarea
+              v-model="form.observacoes"
+              :disabled="somenteLeitura"
+              class="w-full"
+              :rows="2"
+            />
           </UFormField>
 
-          <div v-if="!somenteLeitura" class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-default bg-elevated/30 p-3">
+          <div
+            v-if="!somenteLeitura"
+            class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-default bg-elevated/30 p-3"
+          >
             <div>
-              <p class="font-medium">Importar Excel ou CSV</p>
-              <p class="text-xs text-muted">O sistema procura colunas com “altura/nível” e “volume/litros”. Confira a unidade antes de salvar.</p>
+              <p class="font-medium">
+                Importar Excel ou CSV
+              </p>
+              <p class="text-xs text-muted">
+                O sistema procura colunas com “altura/nível” e “volume/litros”. Confira a unidade antes de salvar.
+              </p>
             </div>
             <label class="inline-flex cursor-pointer items-center gap-2 rounded-md bg-primary px-3 py-2 text-sm font-medium text-inverted hover:bg-primary/90">
-              <UIcon name="i-lucide-file-up" class="size-4" />
+              <UIcon
+                name="i-lucide-file-up"
+                class="size-4"
+              />
               {{ importando ? 'Importando…' : 'Selecionar arquivo' }}
-              <input type="file" accept=".xlsx,.xls,.csv" class="hidden" :disabled="importando" @change="importarArquivo">
+              <input
+                type="file"
+                accept=".xlsx,.xls,.csv"
+                class="hidden"
+                :disabled="importando"
+                @change="importarArquivo"
+              >
             </label>
           </div>
 
           <div class="overflow-hidden rounded-lg border border-default">
             <div class="flex items-center justify-between gap-3 border-b border-default bg-elevated/50 px-4 py-3">
               <div>
-                <h3 class="font-semibold">Pontos da curva</h3>
-                <p class="text-xs text-muted">{{ pontos.length }} pontos · altura em {{ form.unidade_origem }} · volume ambiente em litros</p>
+                <h3 class="font-semibold">
+                  Pontos da curva
+                </h3>
+                <p class="text-xs text-muted">
+                  {{ pontos.length }} pontos · altura em {{ form.unidade_origem }} · volume ambiente em litros
+                </p>
               </div>
-              <UButton v-if="!somenteLeitura" size="sm" variant="soft" icon="i-lucide-plus" @click="adicionarPonto">Adicionar linha</UButton>
+              <UButton
+                v-if="!somenteLeitura"
+                size="sm"
+                variant="soft"
+                icon="i-lucide-plus"
+                @click="adicionarPonto"
+              >
+                Adicionar linha
+              </UButton>
             </div>
             <div class="max-h-[42vh] overflow-auto">
               <table class="w-full min-w-[620px] text-sm">
                 <thead class="sticky top-0 z-10 bg-elevated text-left text-xs uppercase text-muted">
                   <tr>
-                    <th class="w-20 px-4 py-2">Linha</th>
-                    <th class="px-4 py-2">Altura ({{ form.unidade_origem }})</th>
-                    <th class="px-4 py-2">Volume ambiente (L)</th>
-                    <th v-if="!somenteLeitura" class="w-16 px-4 py-2" />
+                    <th class="w-20 px-4 py-2">
+                      Linha
+                    </th>
+                    <th class="px-4 py-2">
+                      Altura ({{ form.unidade_origem }})
+                    </th>
+                    <th class="px-4 py-2">
+                      Volume ambiente (L)
+                    </th>
+                    <th
+                      v-if="!somenteLeitura"
+                      class="w-16 px-4 py-2"
+                    />
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-default">
-                  <tr v-for="(ponto, indice) in pontos" :key="ponto.chave">
-                    <td class="px-4 py-2 text-muted tabular-nums">{{ indice + 1 }}</td>
-                    <td class="px-4 py-2">
-                      <UInput v-model="ponto.altura" :disabled="somenteLeitura" inputmode="decimal" class="w-full" />
+                  <tr
+                    v-for="(ponto, indice) in pontos"
+                    :key="ponto.chave"
+                  >
+                    <td class="px-4 py-2 text-muted tabular-nums">
+                      {{ indice + 1 }}
                     </td>
                     <td class="px-4 py-2">
-                      <LitrosInput v-model="ponto.volume" :disabled="somenteLeitura" class="w-full" />
+                      <UInput
+                        v-model="ponto.altura"
+                        :disabled="somenteLeitura"
+                        inputmode="decimal"
+                        class="w-full"
+                      />
                     </td>
-                    <td v-if="!somenteLeitura" class="px-4 py-2">
-                      <UButton variant="ghost" color="error" icon="i-lucide-trash-2" aria-label="Remover ponto" @click="removerPonto(indice)" />
+                    <td class="px-4 py-2">
+                      <LitrosInput
+                        v-model="ponto.volume"
+                        :disabled="somenteLeitura"
+                        class="w-full"
+                      />
+                    </td>
+                    <td
+                      v-if="!somenteLeitura"
+                      class="px-4 py-2"
+                    >
+                      <UButton
+                        variant="ghost"
+                        color="error"
+                        icon="i-lucide-trash-2"
+                        aria-label="Remover ponto"
+                        @click="removerPonto(indice)"
+                      />
                     </td>
                   </tr>
                 </tbody>
@@ -529,8 +758,21 @@ async function consultar() {
       </template>
       <template #footer>
         <div class="flex w-full justify-end gap-2">
-          <UButton variant="ghost" color="neutral" @click="modalAberto = false">{{ somenteLeitura ? 'Fechar' : 'Cancelar' }}</UButton>
-          <UButton v-if="!somenteLeitura" :loading="salvando" icon="i-lucide-save" @click="salvar">Salvar nova versão</UButton>
+          <UButton
+            variant="ghost"
+            color="neutral"
+            @click="modalAberto = false"
+          >
+            {{ somenteLeitura ? 'Fechar' : 'Cancelar' }}
+          </UButton>
+          <UButton
+            v-if="!somenteLeitura"
+            :loading="salvando"
+            icon="i-lucide-save"
+            @click="salvar"
+          >
+            Salvar nova versão
+          </UButton>
         </div>
       </template>
     </UModal>

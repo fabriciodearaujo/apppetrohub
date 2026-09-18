@@ -94,18 +94,19 @@ const { data: produtos } = await useAsyncData('op-cacl-prod', async () => {
 })
 
 async function buscarFcv(fase: 'inicial' | 'final') {
-  const temp = numOrNull(fase === 'inicial' ? form.temperatura_amostra_inicial : form.temperatura_amostra_final)
+  const tempAmostra = numOrNull(fase === 'inicial' ? form.temperatura_amostra_inicial : form.temperatura_amostra_final)
+  const tempTanque = numOrNull(fase === 'inicial' ? form.temperatura_tanque_inicial : form.temperatura_tanque_final)
   const dens = numOrNull(fase === 'inicial' ? form.densidade_observada_inicial : form.densidade_observada_final)
-  if (temp == null || dens == null) {
-    toast.add({ title: 'Informe temperatura da amostra e densidade observada.', color: 'warning' })
+  if (tempAmostra == null || tempTanque == null || dens == null) {
+    toast.add({ title: 'Informe temperatura do tanque, temperatura da amostra e densidade observada.', color: 'warning' })
     return
   }
   buscandoFcv.value = fase
   try {
     const prod = produtos.value?.find(x => x.id === form.produto_id)
     const r = isAlcoolProduto(prod)
-      ? await lookupAlcool(temp, dens)
-      : await lookupPetroleo(temp, dens)
+      ? await lookupAlcool(tempAmostra, dens, tempTanque)
+      : await lookupPetroleo(tempAmostra, dens, tempTanque)
     if (fase === 'inicial') {
       form.densidade_20_inicial = String(r.dens20)
       form.fator_correcao_inicial = String(r.fcv)

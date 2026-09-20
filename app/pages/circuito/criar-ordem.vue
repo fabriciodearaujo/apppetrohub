@@ -105,14 +105,8 @@ const { data: produtos } = await useAsyncData('circ-ordem-prod', async () => {
   return data
 })
 
-const idsReboquesVinculados = computed(() => new Set(
-  (conjuntos.value ?? []).flatMap(conjunto => [
-    conjunto.reboque_um_id,
-    conjunto.reboque_dois_id
-  ]).filter((id): id is string => Boolean(id))
-))
 const ehReboque = (veiculo: NonNullable<typeof veiculos.value>[number]) =>
-  idsReboquesVinculados.value.has(veiculo.id) || cadastroEhReboque(veiculo)
+  cadastroEhReboque(veiculo)
 const PREFIXO_PLACA_AVULSA = 'avulso:'
 const veiculoItems = computed(() => {
   const cadastrados = (veiculos.value ?? [])
@@ -128,9 +122,9 @@ function idCadastrado(valor: string | undefined) {
   return valor?.startsWith(PREFIXO_PLACA_AVULSA) ? undefined : valor
 }
 
-function itensReboque(idOutro: string | undefined, placaAvulsa: string) {
+function itensReboque(idAtual: string | undefined, idOutro: string | undefined, placaAvulsa: string) {
   const cadastrados = (veiculos.value ?? [])
-    .filter(v => ehReboque(v) && v.id !== idCadastrado(idOutro))
+    .filter(v => (ehReboque(v) || v.id === idCadastrado(idAtual)) && v.id !== idCadastrado(idOutro))
     .map(v => ({ label: v.placa, value: v.id }))
   if (!placaAvulsa) return cadastrados
   return [
@@ -140,10 +134,10 @@ function itensReboque(idOutro: string | undefined, placaAvulsa: string) {
 }
 
 const reboqueUmItems = computed(() =>
-  itensReboque(reboqueDoisId.value, placaReboqueUmAvulsa.value)
+  itensReboque(reboqueUmId.value, reboqueDoisId.value, placaReboqueUmAvulsa.value)
 )
 const reboqueDoisItems = computed(() =>
-  itensReboque(reboqueUmId.value, placaReboqueDoisAvulsa.value)
+  itensReboque(reboqueDoisId.value, reboqueUmId.value, placaReboqueDoisAvulsa.value)
 )
 const terminalItems = computed(() =>
   (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id }))
@@ -214,6 +208,15 @@ const placasSelecionadas = computed(() => {
     return true
   })
 })
+
+function capacidadesDoReboque(posicao: 1 | 2) {
+  const cadastrado = posicao === 1 ? reboqueUm.value : reboqueDois.value
+  if (cadastrado) return m3ParaLitros(cadastrado.tanques || [])
+  const informadas = posicao === 1
+    ? capacidadesReboqueUmAvulso.value
+    : capacidadesReboqueDoisAvulso.value
+  return informadas.map(Number).filter(capacidade => Number.isFinite(capacidade) && capacidade > 0)
+}
 
 function usarPlacaNaoCadastrada(valor: string) {
   const placa = normalizarPlaca(valor)
@@ -527,7 +530,7 @@ async function salvar() {
 
   salvando.value = true
   try {
-    const { data: ordens, error } = await client.rpc('criar_ordens_por_alocacao', {
+    const { data: ordens, error } = await client.rpc('criar_ordens_e_cadastrar_frota', {
       p_ordem: {
         sentido: form.sentido,
         tipo_op: form.tipo_op,
@@ -545,6 +548,19 @@ async function salvar() {
         motorista_id: conjuntoSelecionado.value?.motorista_id || null,
         transportadora_id: veiculo.value?.transportadora_id || null,
         descricao: `ordem circuito (${form.tipo_op})`
+      },
+      p_frota: {
+        cavalo_placa: placaCavalo.value,
+        motorista_id: conjuntoSelecionado.value?.motorista_id || null,
+        transportadora_id: veiculo.value?.transportadora_id || null,
+        reboques: [
+          placaReboqueUm.value
+            ? { placa: placaReboqueUm.value, capacidades_l: capacidadesDoReboque(1) }
+            : null,
+          placaReboqueDois.value
+            ? { placa: placaReboqueDois.value, capacidades_l: capacidadesDoReboque(2) }
+            : null
+        ].filter(Boolean)
       },
       p_compartimentos: preenchidos.value.map(({ c, i }) => ({
         numero: i + 1,
@@ -630,7 +646,7 @@ async function salvar() {
         </UFormField>
         <UFormField
           label="Veículo / cavalo"
-          help="Se a placa não estiver cadastrada, digite-a e escolha “Usar placa”."
+          help="Se a placa não estiver cadastrada, ela será incluída automaticamente na Gestão de Frota ao criar a ordem."
           required
         >
           <UInputMenu
@@ -650,7 +666,7 @@ async function salvar() {
         </UFormField>
         <UFormField
           label="Reboque 1"
-          help="Aceita placa não cadastrada ou a mesma placa do veículo quando for truck/veículo rígido."
+          help="Placas e compartimentos novos serão cadastrados automaticamente. Aceita a mesma placa do veículo quando for truck/veículo rígido."
         >
           <UInputMenu
             :model-value="reboqueUmId"
@@ -752,6 +768,7 @@ async function salvar() {
           </h2>
           <p class="mt-1 text-sm text-muted">
             Informe a capacidade de cada compartimento para montar a ordem corretamente.
+            Ao criar a ordem, o reboque e o conjunto também serão salvos na Gestão de Frota.
           </p>
         </div>
 

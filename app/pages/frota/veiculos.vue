@@ -83,15 +83,8 @@ function motoristaById(id: string | null | undefined) {
   return motoristas.value?.find(m => m.id === id)?.nome || '—'
 }
 
-const idsReboquesVinculados = computed(() => new Set(
-  (conjuntos.value ?? []).flatMap(conjunto => [
-    conjunto.reboque_um_id,
-    conjunto.reboque_dois_id
-  ]).filter((id): id is string => Boolean(id))
-))
-
 function ehReboque(veiculo: Veiculo) {
-  return idsReboquesVinculados.value.has(veiculo.id) || cadastroEhReboque(veiculo)
+  return cadastroEhReboque(veiculo)
 }
 
 function descricaoReboque(id: string | null | undefined) {

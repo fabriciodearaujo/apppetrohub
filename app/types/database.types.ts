@@ -1944,6 +1944,15 @@ export interface Database {
           movimentacao_id: string
         }[]
       }
+      criar_ordens_e_cadastrar_frota: {
+        Args: { p_ordem: Json, p_compartimentos: Json, p_frota: Json }
+        Returns: {
+          ordem_id: string
+          n_controle: number
+          produto_id: string
+          movimentacao_id: string
+        }[]
+      }
       salvar_composicao_produto: {
         Args: {
           p_produto_id: string

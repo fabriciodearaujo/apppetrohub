@@ -75,7 +75,11 @@ function melt(rows, { valueAs }) {
   const out = []
   for (let r = headerIdx + 1; r < rows.length; r++) {
     const row = rows[r] || []
-    const temp = Number(row[0])
+    const tempRaw = row[0]
+    // Number(null) e Number('') resultam em zero. Sem esta barreira, linhas de
+    // continuação sem temperatura contaminam a TCD com registros artificiais a 0 °C.
+    if (tempRaw == null || tempRaw === '') continue
+    const temp = Number(tempRaw)
     if (!Number.isFinite(temp)) continue
     for (let c = 1; c < maxCols; c++) {
       const densRaw = densByCol[c]

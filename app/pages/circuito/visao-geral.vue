@@ -57,6 +57,8 @@ const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined
 const dataFiltro = ref(new Date().toISOString().slice(0, 10))
 const busca = ref('')
 const avancando = ref<string | null>(null)
+const selecionadas = ref<string[]>([])
+const processandoLote = ref(false)
 
 const { data: terminais } = await useAsyncData('circ-vg-term', async () => {
   const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
@@ -136,6 +138,73 @@ const colunas = computed(() =>
     ordens: filtradas.value.filter(o => String(statusOrdemCircuito(o) || '1') === s.value)
   }))
 )
+
+const ordensSelecionadas = computed(() => {
+  const ids = new Set(selecionadas.value)
+  return (data.value ?? []).filter(ordem => ids.has(ordem.id))
+})
+
+const selecionaveisVisiveis = computed(() =>
+  filtradas.value.filter(ordem => Number(statusOrdemCircuito(ordem) || '1') < 4)
+)
+
+const todasVisiveisSelecionadas = computed(() =>
+  Boolean(selecionaveisVisiveis.value.length)
+  && selecionaveisVisiveis.value.every(ordem => selecionadas.value.includes(ordem.id))
+)
+
+const podeVoltarSelecionadas = computed(() =>
+  Boolean(ordensSelecionadas.value.length)
+  && ordensSelecionadas.value.every((ordem) => {
+    const status = statusOrdemCircuito(ordem)
+    return status === '2' || status === '3'
+  })
+)
+
+function alterarSelecao(id: string, selecionada: unknown) {
+  const ids = new Set(selecionadas.value)
+  if (selecionada === true) ids.add(id)
+  else ids.delete(id)
+  selecionadas.value = [...ids]
+}
+
+function alternarTodasVisiveis() {
+  const ids = new Set(selecionadas.value)
+  if (todasVisiveisSelecionadas.value) {
+    for (const ordem of selecionaveisVisiveis.value) ids.delete(ordem.id)
+  } else {
+    for (const ordem of selecionaveisVisiveis.value) ids.add(ordem.id)
+  }
+  selecionadas.value = [...ids]
+}
+
+async function atualizarSelecionadas(acao: 'avancar' | 'programado') {
+  if (!selecionadas.value.length) return
+  processandoLote.value = true
+  try {
+    const ids = [...selecionadas.value]
+    const { data: total, error } = await client.rpc('atualizar_status_ordens_circuito', {
+      p_ordem_ids: ids,
+      p_acao: acao
+    })
+    if (error) throw error
+    toast.add({
+      title: acao === 'avancar'
+        ? `${total ?? ids.length} ordens avançadas`
+        : `${total ?? ids.length} ordens voltaram para Programado`,
+      color: 'success'
+    })
+    selecionadas.value = []
+    await refresh()
+  } catch (e) {
+    toast.add({
+      title: e instanceof Error ? e.message : 'Não foi possível atualizar as ordens selecionadas.',
+      color: 'error'
+    })
+  } finally {
+    processandoLote.value = false
+  }
+}
 
 async function avancar(o: OrdemRow) {
   const atual = Number(statusOrdemCircuito(o) || '1')
@@ -262,6 +331,61 @@ async function voltarFila(o: OrdemRow) {
       </div>
     </UCard>
 
+    <UCard>
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <UButton
+            size="sm"
+            variant="soft"
+            color="neutral"
+            icon="i-lucide-list-checks"
+            :disabled="!selecionaveisVisiveis.length || processandoLote"
+            @click="alternarTodasVisiveis"
+          >
+            {{ todasVisiveisSelecionadas ? 'Desmarcar visíveis' : 'Selecionar visíveis' }}
+          </UButton>
+          <UBadge
+            color="primary"
+            variant="subtle"
+          >
+            {{ selecionadas.length }} selecionada{{ selecionadas.length === 1 ? '' : 's' }}
+          </UBadge>
+          <UButton
+            v-if="selecionadas.length"
+            size="sm"
+            variant="ghost"
+            color="neutral"
+            :disabled="processandoLote"
+            @click="selecionadas = []"
+          >
+            Limpar
+          </UButton>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <UButton
+            v-if="podeVoltarSelecionadas"
+            size="sm"
+            variant="soft"
+            color="neutral"
+            icon="i-lucide-undo-2"
+            :loading="processandoLote"
+            @click="atualizarSelecionadas('programado')"
+          >
+            Voltar para Programado
+          </UButton>
+          <UButton
+            size="sm"
+            icon="i-lucide-chevrons-right"
+            :disabled="!selecionadas.length"
+            :loading="processandoLote"
+            @click="atualizarSelecionadas('avancar')"
+          >
+            Avançar selecionadas
+          </UButton>
+        </div>
+      </div>
+    </UCard>
+
     <div
       v-if="pending"
       class="text-sm text-muted"
@@ -302,12 +426,21 @@ async function voltarFila(o: OrdemRow) {
           class="rounded-lg border border-default bg-default p-3 flex flex-col gap-2"
         >
           <div class="flex items-start justify-between gap-2">
-            <NuxtLink
-              :to="`/circuito/ordem/${o.id}`"
-              class="text-sm font-semibold hover:text-primary"
-            >
-              #{{ o.n_controle ?? '—' }}
-            </NuxtLink>
+            <div class="flex items-center gap-2">
+              <UCheckbox
+                v-if="Number(statusOrdemCircuito(o) || '1') < 4"
+                :model-value="selecionadas.includes(o.id)"
+                :disabled="processandoLote"
+                :aria-label="`Selecionar ordem #${o.n_controle ?? ''}`"
+                @update:model-value="alterarSelecao(o.id, $event)"
+              />
+              <NuxtLink
+                :to="`/circuito/ordem/${o.id}`"
+                class="text-sm font-semibold hover:text-primary"
+              >
+                #{{ o.n_controle ?? '—' }}
+              </NuxtLink>
+            </div>
             <span class="text-[11px] text-muted uppercase">
               {{ o.tipo }}
             </span>
@@ -335,6 +468,7 @@ async function voltarFila(o: OrdemRow) {
               v-if="Number(statusOrdemCircuito(o) || '1') < 4"
               size="xs"
               :loading="avancando === o.id"
+              :disabled="processandoLote"
               @click="avancar(o)"
             >
               {{ Number(statusOrdemCircuito(o) || '1') === 3 ? 'Liberar' : 'Avançar' }}

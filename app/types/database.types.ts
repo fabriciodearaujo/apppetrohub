@@ -2069,9 +2069,13 @@ export interface Database {
         Returns: undefined
       }
       atualizar_status_ordem_circuito: {
-        Args: { p_ordem_id: string, p_novo_status: string }
-        Returns: string
-      }
+          Args: { p_ordem_id: string, p_novo_status: string }
+          Returns: string
+        }
+      atualizar_status_ordens_circuito: {
+          Args: { p_ordem_ids: string[], p_acao?: string }
+          Returns: number
+        }
       salvar_tabela_arqueacao: {
         Args: {
           p_tabela_id: string | null

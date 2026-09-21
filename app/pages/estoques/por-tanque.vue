@@ -121,7 +121,7 @@ const totais = computed(() => (tanques.value ?? []).reduce((acc, item) => {
   const saldo = saldoDoTanque(item.id).final
   acc.estoque += saldo
   acc.capacidade += Number(item.capacidade) || 0
-  acc.disponivel += Math.max(saldo - Number(item.lastro || 0), 0)
+  acc.disponivel += Math.max(saldo, 0)
   return acc
 }, { estoque: 0, capacidade: 0, disponivel: 0 }))
 
@@ -156,7 +156,7 @@ function percentualOcupado(item: Tanque) {
 }
 
 function estoqueDisponivel(item: Tanque) {
-  return Math.max(saldoDoTanque(item.id).final - Number(item.lastro || 0), 0)
+  return Math.max(saldoDoTanque(item.id).final, 0)
 }
 
 function espacoLivre(item: Tanque) {

@@ -1,182 +1,173 @@
 # Petrohub
 
-Reescrita greenfield do Base-X em **Nuxt 4** + **Nuxt UI** + **Pinia** + **@nuxtjs/supabase**.
+Sistema operacional para bases de combustíveis, desenvolvido em Nuxt e integrado ao Supabase. O projeto reúne cadastros, gestão de frota, circuito de ordens, laboratório, certificados, estoques por tanque, CACL, arqueação, conversão de volumes e rotinas administrativas.
 
-Infra antiga do Flutter **não** é reutilizada. Use um projeto Supabase novo.
+O Petrohub foi criado como uma aplicação nova; não depende da infraestrutura Flutter legada. Cada instalação deve utilizar um projeto Supabase configurado pelas migrations deste repositório.
 
-## Pré-requisitos
+## Stack atual
 
-1. Node.js 20+
-2. Projeto Supabase novo criado
-3. Rodar no SQL Editor, nesta ordem:
-   - [`supabase/migrations/001_initial_schema.sql`](supabase/migrations/001_initial_schema.sql)
-   - [`supabase/migrations/002_seed_cards_e_acl_admin.sql`](supabase/migrations/002_seed_cards_e_acl_admin.sql)
-   - [`supabase/migrations/003_frota.sql`](supabase/migrations/003_frota.sql)
-   - [`supabase/migrations/004_suporte_lab_downloads.sql`](supabase/migrations/004_suporte_lab_downloads.sql)
-   - [`supabase/migrations/005_estoques.sql`](supabase/migrations/005_estoques.sql)
-   - [`supabase/migrations/006_vendas_circuito.sql`](supabase/migrations/006_vendas_circuito.sql)
-   - [`supabase/migrations/007_operacao_critica.sql`](supabase/migrations/007_operacao_critica.sql)
-   - [`supabase/migrations/008_estoques_avancados.sql`](supabase/migrations/008_estoques_avancados.sql)
-   - [`supabase/migrations/009_operacao_auxiliar.sql`](supabase/migrations/009_operacao_auxiliar.sql)
-   - [`supabase/migrations/010_contratos_financeiro.sql`](supabase/migrations/010_contratos_financeiro.sql)
-   - [`supabase/migrations/011_corp_modulos.sql`](supabase/migrations/011_corp_modulos.sql)
-   - [`supabase/migrations/012_tabelas_conversao_rateio.sql`](supabase/migrations/012_tabelas_conversao_rateio.sql)
-   - [`supabase/migrations/013_tcd_alcool_e_tcv_chave.sql`](supabase/migrations/013_tcd_alcool_e_tcv_chave.sql)
-   - [`supabase/migrations/014_produto_aditivo.sql`](supabase/migrations/014_produto_aditivo.sql)
-   - [`supabase/migrations/015_cards_descricao_em_breve.sql`](supabase/migrations/015_cards_descricao_em_breve.sql)
-   - [`supabase/migrations/016_hardening_usuarios.sql`](supabase/migrations/016_hardening_usuarios.sql)
-   - [`supabase/migrations/017_regras_conta_e_cadastro.sql`](supabase/migrations/017_regras_conta_e_cadastro.sql)
-   - [`supabase/migrations/018_rls_operacional.sql`](supabase/migrations/018_rls_operacional.sql)
-   - [`supabase/migrations/019_cadastros_base.sql`](supabase/migrations/019_cadastros_base.sql)
-   - [`supabase/migrations/020_escopo_sem_terminal.sql`](supabase/migrations/020_escopo_sem_terminal.sql)
-   - [`supabase/migrations/021_movimentacoes_medicao_declarada.sql`](supabase/migrations/021_movimentacoes_medicao_declarada.sql)
-   - [`supabase/migrations/022_seed_frota_importada.sql`](supabase/migrations/022_seed_frota_importada.sql) — transportadoras, motoristas, veículos e conjuntos importados
-   - [`supabase/migrations/023_seta_certificado_descarga.sql`](supabase/migrations/023_seta_certificado_descarga.sql) — ajuste da seta na emissão do certificado de descarga
-   - [`supabase/migrations/024_certificado_por_compartimento.sql`](supabase/migrations/024_certificado_por_compartimento.sql) — emissão de certificado por compartimento
-   - [`supabase/seed_tcv_tcd.sql`](supabase/seed_tcv_tcd.sql) — dados oficiais TCV/TCD (substitui qualquer seed amostral)
+- Nuxt 4.5.x e Vue 3, com Composition API e TypeScript
+- Nuxt UI 4.10.0 e Tailwind CSS 4.3
+- Pinia 3
+- Supabase por meio do módulo oficial `@nuxtjs/supabase`
+- ESLint e `vue-tsc` para validação estática
 
-## Setup
+## Requisitos
+
+- Node.js 22 recomendado
+- npm compatível com a versão do Node.js
+- Um projeto Supabase
+- Supabase CLI para aplicar as migrations por linha de comando
+
+## Instalação
+
+Instale exatamente as dependências registradas no `package-lock.json`:
 
 ```bash
-cp .env.example .env
-# preencha NUXT_PUBLIC_SUPABASE_URL, NUXT_PUBLIC_SUPABASE_KEY e NUXT_SUPABASE_SECRET_KEY
-npm install
+npm ci
+```
+
+Crie um arquivo `.env` local na raiz. O repositório não fornece um `.env.example`; use estas chaves como referência:
+
+```dotenv
+NUXT_PUBLIC_SUPABASE_URL=https://SEU-PROJETO.supabase.co
+NUXT_PUBLIC_SUPABASE_KEY=SUA_CHAVE_PUBLICA
+NUXT_SUPABASE_SECRET_KEY=SUA_CHAVE_SECRETA
+NUXT_PUBLIC_APP_URL=http://localhost:3000
+```
+
+`NUXT_SUPABASE_SECRET_KEY` é utilizada somente pelas rotas administrativas em `server/api`. Ela nunca deve ser exposta no navegador nem adicionada ao Git.
+
+No Supabase, configure em **Authentication > URL Configuration**:
+
+- Site URL: `http://localhost:3000`
+- Redirect URLs: `http://localhost:3000/confirm` e `http://localhost:3000/redefinir-senha`
+
+## Preparação do banco
+
+`supabase/migrations/` contém o histórico oficial e cumulativo do schema. Não selecione migrations isoladas e não remova arquivos já aplicados. Para preparar um projeto novo:
+
+```bash
+npx supabase login
+npx supabase link --project-ref SEU_PROJECT_REF
+npx supabase db push --include-all
+```
+
+Depois das migrations, aplique [`supabase/seed_tcv_tcd.sql`](supabase/seed_tcv_tcd.sql) pelo SQL Editor ou por um cliente PostgreSQL. Esse seed carrega os dados de consulta das tabelas TCD/TCV usados nas conversões de volume.
+
+Para criar o primeiro administrador:
+
+1. Crie o usuário em **Supabase Authentication > Users**.
+2. Adapte e execute [`supabase/seed_admin_example.sql`](supabase/seed_admin_example.sql), usando o mesmo UUID e `nivel = 3`.
+
+Os arquivos abaixo são opcionais e não fazem parte da preparação mínima:
+
+- [`supabase/seed_demo.sql`](supabase/seed_demo.sql): dados demonstrativos.
+- [`supabase/seed_estoques_exemplo.sql`](supabase/seed_estoques_exemplo.sql): exemplo de saldos de estoque.
+- [`supabase/IMPORTACAO_FROTA.md`](supabase/IMPORTACAO_FROTA.md): histórico e critérios da importação inicial da frota.
+
+Não aplique seeds de demonstração em produção sem revisar os dados e os efeitos de limpeza descritos no próprio arquivo.
+
+## Desenvolvimento e validação
+
+```bash
+# servidor local
+npm run dev
+
+# lint
+npm run lint
+
+# TypeScript/Vue
+npm run typecheck
+
+# testes unitários disponíveis
+node --test tests/*.test.mjs
+
+# build de produção
+npm run build
+
+# visualizar a build localmente
+npm run preview
+```
+
+Os arquivos SQL em `tests/` são testes de fumaça para funções do banco. Eles devem ser executados deliberadamente em um banco de desenvolvimento compatível; usam transação e `ROLLBACK`, mas não são acionados pelo script de testes JavaScript.
+
+## Executar a aplicação
+
+Com o banco e o `.env` configurados:
+
+```bash
 npm run dev
 ```
 
-`NUXT_SUPABASE_SECRET_KEY` é a *secret key* do projeto (Project Settings → API Keys). Ela
-nunca vai para o browser e é usada só pelas rotas em `server/api` que precisam de privilégio
-administrativo: criação de usuários, aprovação de cadastros e troca de senha.
+A aplicação fica disponível, por padrão, em `http://localhost:3000`.
 
-No Supabase Auth → URL Configuration:
+## Tabelas TCD/TCV
 
-- Site URL: `http://localhost:3000`
-- Redirect URLs: `http://localhost:3000/confirm`, `http://localhost:3000/redefinir-senha`
-
-## Seeds opcionais
-
-Após as migrations e o usuário admin:
-
-- [`supabase/seed_admin_example.sql`](supabase/seed_admin_example.sql) — linha em `usuarios` com `nivel = 3`
-- [`supabase/seed_demo.sql`](supabase/seed_demo.sql) — terminais, empresas, tanques, frota, preço e estoque inicial
-- [`supabase/seed_estoques_exemplo.sql`](supabase/seed_estoques_exemplo.sql) — tanque mínimo
-
-Os critérios da importação de frota e os vínculos cavalo–reboque que precisam de
-confirmação manual estão em [`supabase/IMPORTACAO_FROTA.md`](supabase/IMPORTACAO_FROTA.md).
-
-### Regenerar TCV/TCD a partir das planilhas
+As fontes processadas ficam em `supabase/seed_data/`, e o resultado versionado fica em `supabase/seed_tcv_tcd.sql`. Para regenerar os arquivos a partir das planilhas de origem:
 
 ```bash
-node scripts/import-tabelas-conversao.mjs "C:/Users/allan/Downloads/tabelas"
+node scripts/import-tabelas-conversao.mjs "<pasta-das-planilhas>"
 ```
 
-Gera `supabase/seed_data/*.csv` e `supabase/seed_tcv_tcd.sql` (TRUNCATE + INSERT). Excel no Storage/S3 continua só para download; o lookup usa as tabelas Postgres.
+O importador recria os CSVs e o SQL de carga. Revise o diff e valide os testes de conversão antes de substituir dados em qualquer banco. O lookup da aplicação utiliza as tabelas PostgreSQL; planilhas ou arquivos disponibilizados para download não participam diretamente do cálculo.
 
-Várias telas de relatório exportam **CSV** (separador `;`, BOM UTF-8 para Excel).
+## Estrutura principal
 
-## Rotas
-
-| Rota | Função |
+| Caminho | Responsabilidade |
 |---|---|
-| `/login` | Login |
-| `/cadastro` | Solicita acesso |
-| `/esqueci-senha` | E-mail de recovery |
-| `/redefinir-senha` | Nova senha via link do e-mail |
-| `/alterar-senha` | Alterar senha (logado) |
-| `/escolher-senha` | Troca obrigatória de senha temporária |
-| `/` | Início (favoritos) |
-| `/sessoes/[slug]` | Cards da sessão |
-| `/modulos/[tipo]` | Placeholder do módulo |
-| `/configuracoes/usuarios` | Usuários + solicitações pendentes (admin) |
-| `/configuracoes/controle-acesso` | ACL de cards (admin) |
-| `/configuracoes/cadastros` | Empresas, terminais, filiais e produtos (admin) |
-| `/frota/transportadoras` | CRUD transportadoras |
-| `/frota/veiculos` | Veículos + conjuntos |
-| `/frota/motoristas` | CRUD motoristas |
-| `/frota/documentacao` | Datas de documentos por placa |
-| `/suporte` | FAQ + abrir solicitação |
-| `/suporte/fila` | Fila admin |
-| `/laboratorio/temp-densidade` | Medições temp/dens |
-| `/relatorios/downloads` | Arquivos TCV/TCD |
-| `/estoques/geral` | Estoque por produto (RPC) |
-| `/estoques/tanques` | Cadastro + saldo tanques |
-| `/estoques/por-tanque` | Ledger diário + avulsa |
-| `/estoques/transferencias` | Transferências / consumo |
-| `/estoques/compacto` | Compacto final do dia |
-| `/estoques/descargas` | Controle de descargas |
-| `/estoques/contabil-fisico` | Contábil × físico |
-| `/estoques/por-empresa` | Atalho razão por empresa |
-| `/vendas/programacao` | Programação de vendas |
-| `/vendas/nova` | Nova venda (por compartimento) |
-| `/vendas/saidas` | Relatório de saídas |
-| `/circuito/visao-geral` | Kanban do circuito |
-| `/circuito/criar-ordem` | Criar ordem + NF |
-| `/operacao/cacl` | Histórico / emitir CACL |
-| `/operacao/certificados` | Certificados origem/destino |
-| `/operacao/bombeios` | Bombeios + medições + rateio |
-| `/operacao/presets` | Registro de presets |
-| `/operacao/resultados` | Resultados por tanque |
-| `/operacao/aditivo` | Controle de aditivo |
-| `/operacao/calculadora` | Calculadora (estimativa) |
-| `/operacao/alocacao` | Tanques × CACL do dia |
-| `/almoxarifado/frascos` | Frascos de amostra |
-| `/contratos/[tipo]` | Contratos (etanol/particulares/refinarias) |
-| `/suprimentos/precos` | Tabela de preços refinaria |
-| `/financeiro/conta-corrente` | Conta-corrente refinarias |
-| `/laboratorio/conformidade` | Análise de conformidade |
-| `/juridico/processos` | Processos jurídicos |
-| `/juridico/documentos` | Documentos jurídicos |
-| `/rh/colaboradores` | Colaboradores |
-| `/rh/treinamentos` | Treinamentos / NRs |
-| `/manutencao/ativos` | Ativos |
-| `/manutencao/ordens` | Ordens de serviço |
-| `/compliance/checklists` | Checklists |
-| `/compliance/nao-conformidades` | Não conformidades |
-| `/circuito/ordem/[id]` | Detalhe da ordem |
-| `/circuito/radar` | Radar por estágio |
-| `/circuito/acompanhamento/[status]` | Lista do estágio |
-| `/operacao/cacl/[id]` | Visualização / impressão CACL |
-| `/perfil` | Perfil |
+| `app/pages/` | Páginas e rotas da aplicação |
+| `app/components/` | Componentes Vue reutilizáveis |
+| `app/composables/` | Estado e regras reutilizáveis no cliente |
+| `app/stores/` | Stores Pinia |
+| `app/utils/` | Utilitários do frontend |
+| `server/api/` | Endpoints executados no servidor Nuxt |
+| `server/utils/` | Autorização e utilitários do backend Nuxt |
+| `supabase/migrations/` | Histórico oficial do schema, funções, views, triggers e RLS |
+| `supabase/seed_data/` | Dados-fonte versionados para TCD/TCV |
+| `scripts/` | Importadores e ferramentas reutilizáveis do projeto |
+| `tests/` | Testes JavaScript e testes de fumaça SQL |
+| `public/` | Arquivos estáticos da interface |
 
-## Convenções
+## Funcionalidades e áreas
 
-- Sempre `useSupabaseClient()` / `useSupabaseUser()`
-- `useSupabaseUser()` devolve as **claims do JWT**, não o `User`: o id do usuário é `sub`.
-  Use `useAuthUserId()` (`app/composables/useAuthUserId.ts`) em vez de acessar `.id`.
-- Sessão em `stores/auth.ts`
-- Catálogo de módulos em `utils/modulos.ts` + `composables/useModulos.ts`
-- Sessões com `somenteAdmin: true` em `SESSOES_MENU` ficam fora do menu e das rotas de
-  quem não é nível 3; as páginas correspondentes usam `middleware: ['auth', 'admin']`
-- Rotas em `server/api` que precisam de privilégio usam `requireUser` / `requireAdmin`
-  (`server/utils/requireAdmin.ts`); o nível vem sempre do banco, nunca do payload
+- Autenticação, recuperação de senha, aprovação de cadastros e controle de acesso por cards.
+- Cadastros de empresas, terminais, produtos e suas composições.
+- Gestão de transportadoras, motoristas, veículos, reboques e conjuntos.
+- Criação e acompanhamento de ordens de compra, venda, carga, descarga e transferência.
+- Medições laboratoriais, conversão a 20 °C e emissão de certificados.
+- Estoque geral e por tanque, movimentações, transferências e confronto físico × contábil.
+- CACL, resultados por tanque, arqueação e tabelas TCD/TCV.
+- Programação de vendas, relatórios e módulos administrativos auxiliares.
+
+As rotas mais importantes estão agrupadas em:
+
+- `/circuito/*`: criação, acompanhamento e detalhe de ordens.
+- `/laboratorio/*`: medições e conformidade.
+- `/operacao/*`: CACL, certificados, bombeios, resultados, calculadora e alocação.
+- `/estoques/*`: estoque geral, por tanque, arqueação, transferências e físico × contábil.
+- `/frota/*`: cadastros e documentação da frota.
+- `/configuracoes/*`: usuários, acesso e cadastros administrativos.
+
+## Convenções de autenticação e Supabase
+
+- No frontend, use somente `useSupabaseClient()` e `useSupabaseUser()`; não instancie o cliente Supabase diretamente.
+- `useSupabaseUser()` expõe as claims do JWT. Para obter o UUID, use `useAuthUserId()` em `app/composables/useAuthUserId.ts`.
+- A sessão da aplicação fica em `app/stores/auth.ts`.
+- O catálogo de módulos fica em `app/utils/modulos.ts` e `app/composables/useModulos.ts`.
+- Páginas administrativas usam os middlewares de autenticação e administração.
+- Rotas privilegiadas em `server/api` validam o usuário por utilitários de `server/utils/`; o nível de acesso é lido do banco, não do payload enviado pelo cliente.
 
 ## Autorização no banco
 
-A partir da [migration 018](supabase/migrations/018_rls_operacional.sql) as tabelas
-operacionais deixaram de aceitar escrita de qualquer autenticado:
+As tabelas operacionais usam Row Level Security. Em linhas gerais:
 
-- **Leitura**: exige `usuario_ativo()` e escopo de terminal. Usuário sem `terminal_id`
-  (não-admin) não vê dados operacionais; linha sem terminal continua visível a quem
-  tem vínculo de terminal.
-- **Escrita**: exige, além disso, `pode_escrever_tabela('<tabela>')`, que confere se o
-  usuário tem algum card liberado mapeado para aquela tabela em `public.card_tabela`.
+- a leitura exige usuário ativo e respeita o escopo de terminal;
+- a escrita também verifica o acesso do usuário à tabela pelo mapeamento de cards;
+- o vínculo card → tabela é mantido em `public.card_tabela`.
 
-O mapa card → tabela é dado, não código: para ajustar quem escreve onde, edite
-`public.card_tabela` em vez de reescrever policies.
+Permissões funcionais devem ser administradas em `/configuracoes/controle-acesso`. Ao criar um ambiente novo, revise especialmente os cards dos módulos administrativos antes de liberar o uso aos operadores.
 
-### Passo manual após a migration 018
+## Primeiro acesso e usuários seguintes
 
-Os cards de Jurídico, RH, Manutenção, Compliance e o Radar do circuito passam a existir
-no banco, mas nascem sem permissão para ninguém. Libere-os em
-`/configuracoes/controle-acesso` para quem precisa deles; caso contrário esses usuários
-veem as telas em modo leitura e recebem erro ao salvar.
-
-## Primeiro usuário admin
-
-1. Auth → Users → Add user  
-2. Inserir em `public.usuarios` com o mesmo `id` e `nivel = 3` (ver `supabase/seed_admin_example.sql`)
-
-Os usuários seguintes podem ser criados pela própria aplicação em
-`/configuracoes/usuarios` (botão **Novo usuário** ou aprovação de uma solicitação
-pendente vinda de `/cadastro`). A conta nasce com senha temporária e a troca é
-exigida no primeiro acesso.
+Depois do primeiro administrador, novos usuários podem ser criados ou aprovados em `/configuracoes/usuarios`. Contas criadas com senha temporária são direcionadas para a troca obrigatória no primeiro acesso.

@@ -129,7 +129,11 @@ async function consultar() {
       const normalizado = normalizarMovFiscal(movimento)
       return normalizado && normalizado.data >= dataIni.value && normalizado.data <= dataFim.value
     })
-    const ids = movimentosPeriodo.map(item => item.id)
+    const descargasPeriodo = movimentosPeriodo.filter((movimento) => {
+      const normalizado = normalizarMovFiscal(movimento)
+      return movimento.tipo_op === 'compra' && normalizado?.sentido === 'entrada'
+    })
+    const ids = descargasPeriodo.map(item => item.id)
     const analises: Array<{
       movimentacao_id: string | null
       numero_controle: number | null
@@ -150,12 +154,10 @@ async function consultar() {
     const analisePorMovimento = new Map(
       analises.filter(item => item.movimentacao_id).map(item => [item.movimentacao_id!, item])
     )
-    apuracoes.value = movimentosPeriodo.map((movimento) => {
+    apuracoes.value = descargasPeriodo.map((movimento) => {
       const normalizado = normalizarMovFiscal(movimento)!
       const analise = analisePorMovimento.get(movimento.id)
-      const fisico = normalizado.sentido === 'entrada'
-        ? analise?.destino_20c ?? null
-        : analise?.origem_20c ?? null
+      const fisico = analise?.destino_20c ?? null
       const contabil = movimento.qtd_faturada_20 == null ? null : Number(movimento.qtd_faturada_20)
       const fisicoNumero = fisico == null ? null : Number(fisico)
       return {
@@ -350,10 +352,10 @@ onMounted(() => consultar())
       <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h2 class="font-semibold">
-            Sobras e perdas por operação
+            Sobras e perdas de descargas
           </h2>
           <p class="mt-1 text-sm text-muted">
-            Volume físico apurado a 20 °C menos o volume fiscal/de origem a 20 °C.
+            Volume recebido a 20 °C menos o volume fiscal informado na nota da descarga.
           </p>
         </div>
         <UBadge
@@ -404,7 +406,7 @@ onMounted(() => consultar())
         v-else-if="!apuracoes.length"
         class="text-sm text-muted"
       >
-        Nenhuma operação encontrada no período.
+        Nenhuma descarga encontrada no período.
       </div>
       <div
         v-else
@@ -610,12 +612,12 @@ onMounted(() => consultar())
     <UModal
       v-model:open="fiscalOpen"
       title="Volume fiscal a 20 °C"
-      description="Informe o volume constante na nota fiscal. Esta alteração não modifica o certificado nem o estoque físico."
+      description="Informe o volume da descarga constante na nota fiscal. Esta alteração não modifica o certificado nem o estoque físico."
       :ui="{ content: 'sm:max-w-lg' }"
     >
       <template #body>
         <UFormField
-          label="Volume fiscal/de origem a 20 °C (L)"
+          label="Volume fiscal da descarga a 20 °C (L)"
           required
         >
           <LitrosInput

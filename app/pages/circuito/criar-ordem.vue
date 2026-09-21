@@ -516,7 +516,7 @@ async function salvar() {
       })
       return
     }
-    if (c.quantidade_20.trim()) {
+    if (form.tipo_op === 'compra' && c.quantidade_20.trim()) {
       const qVinte = Number(c.quantidade_20)
       if (!Number.isFinite(qVinte) || qVinte <= 0) {
         toast.add({
@@ -566,7 +566,9 @@ async function salvar() {
         numero: i + 1,
         capacidade_l: c.capacidadeL,
         quantidade_amb: Number(c.quantidade_amb),
-        quantidade_20: c.quantidade_20.trim() ? Number(c.quantidade_20) : null,
+        quantidade_20: form.tipo_op === 'compra' && c.quantidade_20.trim()
+          ? Number(c.quantidade_20)
+          : null,
         produto_id: c.produto_id!,
         cliente: form.tipo_op === 'venda'
           ? c.cliente.trim() || form.destino.trim()
@@ -883,9 +885,9 @@ async function salvar() {
             />
           </UFormField>
           <UFormField
-            v-if="form.tipo_op === 'compra' || form.tipo_op === 'venda'"
+            v-if="form.tipo_op === 'compra'"
             label="Qtd fiscal a 20 °C (L)"
-            help="Valor da nota fiscal usado no confronto físico × contábil. Pode ser informado depois."
+            help="Volume a 20 °C informado na nota fiscal da descarga. Pode ser informado depois."
           >
             <LitrosInput
               v-model="c.quantidade_20"

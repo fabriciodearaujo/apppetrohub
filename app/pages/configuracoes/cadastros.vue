@@ -198,6 +198,7 @@ const form = reactive({
   nome_dois: '',
   nome_abrev: '',
   cidade: '',
+  modo_produtos_compostos: 'produto_misturado' as 'produto_misturado' | 'componentes_separados',
   terminal_id: undefined as string | undefined,
   codigo: '',
   aditivo: false,
@@ -253,6 +254,7 @@ function limpar() {
     nome_dois: '',
     nome_abrev: '',
     cidade: '',
+    modo_produtos_compostos: 'produto_misturado',
     terminal_id: undefined,
     codigo: '',
     aditivo: false,
@@ -293,6 +295,9 @@ function editar(id: string) {
       nome: t.nome,
       nome_dois: t.nome_dois || '',
       cidade: t.cidade || '',
+      modo_produtos_compostos: t.modo_produtos_compostos === 'componentes_separados'
+        ? 'componentes_separados'
+        : 'produto_misturado',
       ativo: t.ativo
     })
   } else if (aba.value === 'filiais') {
@@ -367,6 +372,7 @@ async function gravar() {
       nome,
       nome_dois: texto(form.nome_dois),
       cidade: texto(form.cidade),
+      modo_produtos_compostos: form.modo_produtos_compostos,
       ativo: form.ativo
     }
     const { error } = form.id
@@ -718,6 +724,23 @@ async function alternarAtivo(linha: Linha) {
           >
             <UInput
               v-model="form.cidade"
+              class="w-full"
+            />
+          </UFormField>
+
+          <UFormField
+            v-if="aba === 'terminais'"
+            label="Estoque de produtos compostos"
+            help="Define se a base armazena o produto final pronto ou forma a mistura durante o carregamento."
+          >
+            <USelect
+              v-model="form.modo_produtos_compostos"
+              :items="[
+                { label: 'Componentes separados', value: 'componentes_separados' },
+                { label: 'Produto já misturado', value: 'produto_misturado' }
+              ]"
+              value-key="value"
+              label-key="label"
               class="w-full"
             />
           </UFormField>

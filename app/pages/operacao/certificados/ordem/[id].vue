@@ -34,6 +34,15 @@ type ComponenteEstoque = {
   percentual: number
   ordem: number
   tanque_id: string | undefined
+  medicao_laboratorio_id: string | null
+  fator_correcao: number | null
+  densidade_20c: number | null
+  volume_ambiente: number | null
+  volume_20: number | null
+  medicao_data_hora: string | null
+  medicao_validade_ate: string | null
+  medicao_carregando: boolean
+  medicao_erro: string | null
 }
 
 type Apuracao = {
@@ -94,6 +103,19 @@ const { data, pending, refresh } = await useAsyncData(
       .eq('id', ordemId.value)
       .single()
     if (ordemError) throw ordemError
+
+    const terminalIds = [...new Set([
+      ordem.terminal_id,
+      ordem.terminal_id_orig,
+      ordem.terminal_id_dest
+    ].filter((id): id is string => Boolean(id)))]
+    const { data: terminaisConfiguracao, error: terminaisConfiguracaoError } = terminalIds.length
+      ? await client
+          .from('terminais')
+          .select('id, modo_produtos_compostos')
+          .in('id', terminalIds)
+      : { data: [], error: null }
+    if (terminaisConfiguracaoError) throw terminaisConfiguracaoError
 
     const { data: movimentos, error: movimentosError } = await client
       .from('movimentacoes')
@@ -192,6 +214,7 @@ const { data, pending, refresh } = await useAsyncData(
 
     return {
       ordem,
+      terminaisConfiguracao: terminaisConfiguracao ?? [],
       movimentos: (movimentos ?? []) as unknown as Movimento[],
       analises: (analises ?? []) as Analise[],
       tanques: tanques ?? [],
@@ -231,6 +254,11 @@ function componentesSnapshot(valor: unknown): Array<{
   percentual?: number
   ordem?: number
   tanque_id?: string
+  medicao_laboratorio_id?: string
+  fator_correcao?: number
+  densidade_20c?: number
+  volume_ambiente?: number
+  volume_20?: number
 }> {
   if (!Array.isArray(valor)) return []
   return valor.filter(item => item && typeof item === 'object') as Array<{
@@ -239,7 +267,25 @@ function componentesSnapshot(valor: unknown): Array<{
     percentual?: number
     ordem?: number
     tanque_id?: string
+    medicao_laboratorio_id?: string
+    fator_correcao?: number
+    densidade_20c?: number
+    volume_ambiente?: number
+    volume_20?: number
   }>
+}
+
+function terminalOrigemId(movimento: Movimento) {
+  return movimento.terminal_orig_id
+    || data.value?.ordem.terminal_id_orig
+    || data.value?.ordem.terminal_id
+    || null
+}
+
+function componentesSeparados(movimento: Movimento) {
+  const terminalId = terminalOrigemId(movimento)
+  return data.value?.terminaisConfiguracao.find(item => item.id === terminalId)?.modo_produtos_compostos
+    === 'componentes_separados'
 }
 
 function composicaoVigente(produtoId: string | null, dataReferencia = new Date().toISOString().slice(0, 10)) {
@@ -284,15 +330,33 @@ function criarApuracoes() {
           produto_nome: nomeProdutoComponente(item.produto_id || ''),
           percentual: Number(item.percentual || 0),
           ordem: Number(item.ordem || indice + 1),
-          tanque_id: item.tanque_id
+          tanque_id: item.tanque_id,
+          medicao_laboratorio_id: item.medicao_laboratorio_id || null,
+          fator_correcao: item.fator_correcao == null ? null : Number(item.fator_correcao),
+          densidade_20c: item.densidade_20c == null ? null : Number(item.densidade_20c),
+          volume_ambiente: item.volume_ambiente == null ? null : Number(item.volume_ambiente),
+          volume_20: item.volume_20 == null ? null : Number(item.volume_20),
+          medicao_data_hora: null,
+          medicao_validade_ate: null,
+          medicao_carregando: false,
+          medicao_erro: null
         }))
-      : (composicao?.itens ?? []).map((item, indice) => ({
+      : (composicao && componentesSeparados(movimento) ? composicao.itens : []).map((item, indice) => ({
           composicao_id: composicao!.id,
           produto_id: item.componente_produto_id,
           produto_nome: nomeProdutoComponente(item.componente_produto_id),
           percentual: Number(item.percentual),
           ordem: item.ordem || indice + 1,
-          tanque_id: undefined
+          tanque_id: undefined,
+          medicao_laboratorio_id: null,
+          fator_correcao: null,
+          densidade_20c: null,
+          volume_ambiente: null,
+          volume_20: null,
+          medicao_data_hora: null,
+          medicao_validade_ate: null,
+          medicao_carregando: false,
+          medicao_erro: null
         }))
     return {
       movimento,
@@ -338,6 +402,7 @@ function criarApuracoes() {
 
   for (const apuracao of apuracoes.value) {
     if (!apuracao.analise && !analiseNaOrdem(apuracao)) void carregarMedicao(apuracao)
+    if (!apuracao.analise && apuracao.componentes_estoque.length) void carregarMedicoesComponentes(apuracao)
   }
 }
 
@@ -401,11 +466,67 @@ function tanqueItemsComponente(apuracao: Apuracao, produtoId: string) {
 }
 
 function volumeComponente(apuracao: Apuracao, componente: ComponenteEstoque, vinte = false) {
-  const total = vinte ? volumeApurado20(apuracao) : volumeOrigem(apuracao)
-  if (total == null) return null
-  return vinte
-    ? Math.round(total * componente.percentual / 100)
-    : Number((total * componente.percentual / 100).toFixed(3))
+  if (vinte && componente.volume_20 != null) return componente.volume_20
+  if (!vinte && componente.volume_ambiente != null) return componente.volume_ambiente
+  const ambiente = Number((volumeOrigem(apuracao) * componente.percentual / 100).toFixed(3))
+  if (!vinte) return ambiente
+  return componente.fator_correcao == null
+    ? null
+    : Math.round(volume20FromAmb(ambiente, componente.fator_correcao))
+}
+
+async function carregarMedicoesComponentes(apuracao: Apuracao, avisar = false) {
+  if (apuracao.analise || !apuracao.componentes_estoque.length) return
+  const terminalId = terminalOrigemId(apuracao.movimento)
+  if (!terminalId) return
+  const momento = new Date().toISOString()
+
+  await Promise.all(apuracao.componentes_estoque.map(async (componente) => {
+    componente.medicao_carregando = true
+    componente.medicao_erro = null
+    try {
+      const { data: medicao, error } = await client
+        .from('temp_e_dens')
+        .select('id, fator_correcao, densidade_20c, data_hora_medicao, validade_ate')
+        .eq('terminal_id', terminalId)
+        .eq('produto_id', componente.produto_id)
+        .eq('escopo', 'horaria')
+        .eq('etapa', 'origem')
+        .eq('status', 'aprovada')
+        .lte('data_hora_medicao', momento)
+        .gte('validade_ate', momento)
+        .order('data_hora_medicao', { ascending: false })
+        .limit(1)
+        .maybeSingle()
+      if (error) throw error
+      if (!medicao) {
+        componente.medicao_laboratorio_id = null
+        componente.fator_correcao = null
+        componente.densidade_20c = null
+        componente.medicao_data_hora = null
+        componente.medicao_validade_ate = null
+        componente.medicao_erro = `Registre uma medição horária de ${componente.produto_nome}.`
+        return
+      }
+      componente.medicao_laboratorio_id = medicao.id
+      componente.fator_correcao = Number(medicao.fator_correcao)
+      componente.densidade_20c = Number(medicao.densidade_20c)
+      componente.medicao_data_hora = medicao.data_hora_medicao
+      componente.medicao_validade_ate = medicao.validade_ate
+    } catch (error) {
+      componente.medicao_erro = mensagemDeErro(error, `Não foi possível buscar a medição de ${componente.produto_nome}.`)
+    } finally {
+      componente.medicao_carregando = false
+    }
+  }))
+
+  if (avisar) {
+    const faltantes = apuracao.componentes_estoque.filter(item => !item.medicao_laboratorio_id)
+    toast.add({
+      title: faltantes.length ? 'Ainda faltam medições dos componentes.' : 'Medições dos componentes atualizadas.',
+      color: faltantes.length ? 'warning' : 'success'
+    })
+  }
 }
 
 function tanqueNome(tanqueId: string | null | undefined) {
@@ -616,6 +737,11 @@ async function emitir(apuracao: Apuracao) {
     toast.add({ title: `Selecione o tanque de ${componenteSemTanque.produto_nome}.`, color: 'warning' })
     return
   }
+  const componenteSemMedicao = apuracao.componentes_estoque.find(item => !item.medicao_laboratorio_id || item.fator_correcao == null)
+  if (componenteSemMedicao) {
+    toast.add({ title: `Registre a medição horária de ${componenteSemMedicao.produto_nome}.`, color: 'warning' })
+    return
+  }
   if (!apuracao.componentes_estoque.length && !apuracao.tanque_id) {
     toast.add({ title: `Selecione o tanque de ${destino(apuracao) ? 'destino' : 'origem'}.`, color: 'warning' })
     return
@@ -651,7 +777,10 @@ async function emitir(apuracao: Apuracao) {
       produto_id: componente.produto_id,
       percentual: componente.percentual,
       ordem: componente.ordem,
-      tanque_id: componente.tanque_id
+      tanque_id: componente.tanque_id,
+      medicao_laboratorio_id: componente.medicao_laboratorio_id,
+      fator_correcao: componente.fator_correcao,
+      densidade_20c: componente.densidade_20c
     }))
     const tanquePrincipal = componentesEstoque[0]?.tanque_id || apuracao.tanque_id
     const { data: certificado, error } = await client
@@ -859,15 +988,27 @@ async function aoCancelarCertificado() {
                 Baixa física por componente
               </p>
               <p class="text-xs text-muted">
-                O certificado permanece único, mas cada produto será retirado do seu próprio tanque.
+                O certificado permanece único. Cada componente usa sua medição horária e seu próprio FCV.
               </p>
             </div>
-            <UBadge
-              color="primary"
-              variant="subtle"
-            >
-              Produto composto
-            </UBadge>
+            <div class="flex items-center gap-2">
+              <UBadge
+                color="primary"
+                variant="subtle"
+              >
+                Componentes separados
+              </UBadge>
+              <UButton
+                v-if="!apuracao.analise"
+                icon="i-lucide-refresh-cw"
+                color="neutral"
+                variant="soft"
+                size="xs"
+                @click="carregarMedicoesComponentes(apuracao, true)"
+              >
+                Atualizar medições
+              </UButton>
+            </div>
           </div>
           <div class="grid gap-3 lg:grid-cols-2">
             <div
@@ -884,7 +1025,21 @@ async function aoCancelarCertificado() {
                     {{ litros(volumeComponente(apuracao, componente)) }} L ambiente
                     · {{ litros(volumeComponente(apuracao, componente, true)) }} L a 20 °C
                   </p>
+                  <p
+                    v-if="componente.fator_correcao != null"
+                    class="mt-1 text-xs text-muted"
+                  >
+                    FCV {{ componente.fator_correcao.toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 }) }}
+                    <template v-if="componente.medicao_data_hora">
+                      · medição de {{ new Date(componente.medicao_data_hora).toLocaleString('pt-BR') }}
+                    </template>
+                  </p>
                 </div>
+                <UIcon
+                  v-if="componente.medicao_carregando"
+                  name="i-lucide-loader-circle"
+                  class="size-4 animate-spin text-muted"
+                />
               </div>
               <UFormField
                 label="Tanque de origem"
@@ -904,6 +1059,12 @@ async function aoCancelarCertificado() {
                 class="mt-2 text-xs text-error"
               >
                 Nenhum tanque em operação deste componente foi encontrado no terminal de origem.
+              </p>
+              <p
+                v-if="componente.medicao_erro"
+                class="mt-2 text-xs text-warning"
+              >
+                {{ componente.medicao_erro }}
               </p>
             </div>
           </div>

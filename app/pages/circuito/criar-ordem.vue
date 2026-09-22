@@ -15,7 +15,6 @@ type Compartimento = {
   ativo: boolean
   produto_id: string | undefined
   quantidade_amb: string
-  quantidade_20: string
   cliente: string
 }
 
@@ -29,6 +28,7 @@ const placaReboqueDoisAvulsa = ref('')
 const capacidadesReboqueUmAvulso = ref<string[]>([])
 const capacidadesReboqueDoisAvulso = ref<string[]>([])
 const compartimentos = ref<Compartimento[]>([])
+const quantidadesFiscais20 = ref<Record<string, string>>({})
 
 const form = reactive({
   sentido: 'entrada' as 'entrada' | 'saida',
@@ -339,7 +339,6 @@ function novoCompartimento(capacidadeL: number): Compartimento {
     ativo: true,
     produto_id: undefined,
     quantidade_amb: String(capacidadeL),
-    quantidade_20: '',
     cliente: ''
   }
 }
@@ -516,11 +515,21 @@ async function salvar() {
       })
       return
     }
-    if (form.tipo_op === 'compra' && c.quantidade_20.trim()) {
-      const qVinte = Number(c.quantidade_20)
+  }
+  if (form.tipo_op === 'compra') {
+    for (const grupo of gruposPorProduto.value) {
+      const quantidadeFiscal = quantidadesFiscais20.value[grupo.produtoId]?.trim() || ''
+      if (!quantidadeFiscal) {
+        toast.add({
+          title: `${grupo.nome}: informe o volume fiscal total a 20 °C.`,
+          color: 'warning'
+        })
+        return
+      }
+      const qVinte = Number(quantidadeFiscal)
       if (!Number.isFinite(qVinte) || qVinte <= 0) {
         toast.add({
-          title: `Compartimento ${i + 1}: informe uma quantidade fiscal a 20 °C válida.`,
+          title: `${grupo.nome}: informe um volume fiscal total a 20 °C válido.`,
           color: 'warning'
         })
         return
@@ -530,6 +539,25 @@ async function salvar() {
 
   salvando.value = true
   try {
+    const produtosComFiscalAtribuido = new Set<string>()
+    const compartimentosPayload = preenchidos.value.map(({ c, i }) => {
+      let quantidade20: number | null = null
+      if (form.tipo_op === 'compra' && !produtosComFiscalAtribuido.has(c.produto_id!)) {
+        produtosComFiscalAtribuido.add(c.produto_id!)
+        const valorFiscal = quantidadesFiscais20.value[c.produto_id!]?.trim() || ''
+        quantidade20 = valorFiscal ? Number(valorFiscal) : null
+      }
+      return {
+        numero: i + 1,
+        capacidade_l: c.capacidadeL,
+        quantidade_amb: Number(c.quantidade_amb),
+        quantidade_20: quantidade20,
+        produto_id: c.produto_id!,
+        cliente: form.tipo_op === 'venda'
+          ? c.cliente.trim() || form.destino.trim()
+          : null
+      }
+    })
     const { data: ordens, error } = await client.rpc('criar_ordens_e_cadastrar_frota', {
       p_ordem: {
         sentido: form.sentido,
@@ -562,18 +590,7 @@ async function salvar() {
             : null
         ].filter(Boolean)
       },
-      p_compartimentos: preenchidos.value.map(({ c, i }) => ({
-        numero: i + 1,
-        capacidade_l: c.capacidadeL,
-        quantidade_amb: Number(c.quantidade_amb),
-        quantidade_20: form.tipo_op === 'compra' && c.quantidade_20.trim()
-          ? Number(c.quantidade_20)
-          : null,
-        produto_id: c.produto_id!,
-        cliente: form.tipo_op === 'venda'
-          ? c.cliente.trim() || form.destino.trim()
-          : null
-      }))
+      p_compartimentos: compartimentosPayload
     })
     if (error) throw error
 
@@ -885,16 +902,6 @@ async function salvar() {
             />
           </UFormField>
           <UFormField
-            v-if="form.tipo_op === 'compra'"
-            label="Qtd fiscal a 20 °C (L)"
-            help="Volume a 20 °C informado na nota fiscal da descarga. Pode ser informado depois."
-          >
-            <LitrosInput
-              v-model="c.quantidade_20"
-              class="w-full"
-            />
-          </UFormField>
-          <UFormField
             v-if="form.tipo_op === 'venda'"
             label="Cliente desta boca"
             :help="form.destino.trim() ? `Em branco usa: ${form.destino.trim()}` : undefined"
@@ -925,6 +932,25 @@ async function salvar() {
         · compartimento{{ grupo.numeros.length > 1 ? 's' : '' }}
         {{ grupo.numeros.join(' e ') }} · {{ grupo.quantidade.toLocaleString('pt-BR') }} L
       </p>
+      <div
+        v-if="form.tipo_op === 'compra'"
+        class="mt-4 grid gap-4 md:grid-cols-2"
+      >
+        <UFormField
+          v-for="grupo in gruposPorProduto"
+          :key="`fiscal-${grupo.chave}`"
+          :label="`Volume fiscal total a 20 °C — ${grupo.nome} (L)`"
+          required
+          :help="grupo.numeros.length > 1
+            ? `Valor total da nota para os compartimentos ${grupo.numeros.join(' e ')}. Não repita por compartimento.`
+            : `Valor da nota para o compartimento ${grupo.numeros[0]}.`"
+        >
+          <LitrosInput
+            v-model="quantidadesFiscais20[grupo.produtoId]"
+            class="w-full"
+          />
+        </UFormField>
+      </div>
       <p
         v-if="gruposPorProduto.length > 1"
         class="mt-2 text-xs text-muted"

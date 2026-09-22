@@ -42,6 +42,7 @@ export interface Database {
           nome: string
           nome_dois: string | null
           cidade: string | null
+          modo_produtos_compostos: string
           ativo: boolean
           created_at: string
         }
@@ -50,6 +51,7 @@ export interface Database {
           nome: string
           nome_dois?: string | null
           cidade?: string | null
+          modo_produtos_compostos?: string
           ativo?: boolean
           created_at?: string
         }
@@ -58,6 +60,7 @@ export interface Database {
           nome?: string
           nome_dois?: string | null
           cidade?: string | null
+          modo_produtos_compostos?: string
           ativo?: boolean
           created_at?: string
         }
@@ -1428,6 +1431,7 @@ export interface Database {
           motivo_cancelamento: string | null
           medicao_laboratorio_id: string | null
           componentes_estoque: Json
+          modo_estoque_composto: string | null
           created_at: string
         }
         Insert: {
@@ -1471,6 +1475,7 @@ export interface Database {
           motivo_cancelamento?: string | null
           medicao_laboratorio_id?: string | null
           componentes_estoque?: Json
+          modo_estoque_composto?: string | null
           created_at?: string
         }
         Update: {
@@ -1514,6 +1519,7 @@ export interface Database {
           motivo_cancelamento?: string | null
           medicao_laboratorio_id?: string | null
           componentes_estoque?: Json
+          modo_estoque_composto?: string | null
           created_at?: string
         }
         Relationships: []
@@ -2069,13 +2075,13 @@ export interface Database {
         Returns: undefined
       }
       atualizar_status_ordem_circuito: {
-          Args: { p_ordem_id: string, p_novo_status: string }
-          Returns: string
-        }
+        Args: { p_ordem_id: string, p_novo_status: string }
+        Returns: string
+      }
       atualizar_status_ordens_circuito: {
-          Args: { p_ordem_ids: string[], p_acao?: string }
-          Returns: number
-        }
+        Args: { p_ordem_ids: string[], p_acao?: string }
+        Returns: number
+      }
       salvar_tabela_arqueacao: {
         Args: {
           p_tabela_id: string | null

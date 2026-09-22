@@ -91,7 +91,10 @@ function recalcularVolumeDescarga() {
 }
 
 const { data: terminais } = await useAsyncData('op-cert-term', async () => {
-  const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
+  const { data, error } = await client
+    .from('terminais')
+    .select('id, nome, ativo, modo_produtos_compostos')
+    .order('nome')
   if (error) throw error
   return data
 })
@@ -220,8 +223,13 @@ function nomeProdutoComponente(produtoId: string) {
   const produto = composicoesEstoque.value?.produtos.find(item => item.id === produtoId)
   return produto?.nome_dois || produto?.nome || 'Componente'
 }
+function usaComponentesSeparados(terminal: string | null | undefined) {
+  return terminais.value?.find(item => item.id === terminal)?.modo_produtos_compostos === 'componentes_separados'
+}
 function configurarComponentesEstoque(m: NonNullable<typeof movsPendentes.value>[number]) {
-  const composicao = movimentoDestino(m) ? null : composicaoVigente(m.produto_id)
+  const composicao = movimentoDestino(m) || !usaComponentesSeparados(form.terminal_id)
+    ? null
+    : composicaoVigente(m.produto_id)
   componentesEstoque.value = (composicao?.itens ?? []).map((item, indice) => {
     const opcoes = tanqueItemsComponente(item.componente_produto_id)
     return {
@@ -517,6 +525,8 @@ watch(() => form.produto_id, (id) => {
 })
 
 watch([() => form.terminal_id, () => form.tipo_analise], () => {
+  const movimento = movimentacaoSelecionada.value
+  if (movimento) configurarComponentesEstoque(movimento)
   if (componentesEstoque.value.length) {
     sincronizarTanquesComponentes()
     return

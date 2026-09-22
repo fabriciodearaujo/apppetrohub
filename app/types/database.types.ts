@@ -471,6 +471,8 @@ export interface Database {
           ativo: boolean
           tabela_alcool: boolean
           coeficiente_expansao_cacl: number | null
+          coeficiente_expansao_saida: number | null
+          metodo_media_temperatura_saida: string
           aditivo: boolean
           permite_compra: boolean
           permite_venda: boolean
@@ -486,6 +488,8 @@ export interface Database {
           ativo?: boolean
           tabela_alcool?: boolean
           coeficiente_expansao_cacl?: number | null
+          coeficiente_expansao_saida?: number | null
+          metodo_media_temperatura_saida?: string
           aditivo?: boolean
           permite_compra?: boolean
           permite_venda?: boolean
@@ -501,6 +505,8 @@ export interface Database {
           ativo?: boolean
           tabela_alcool?: boolean
           coeficiente_expansao_cacl?: number | null
+          coeficiente_expansao_saida?: number | null
+          metodo_media_temperatura_saida?: string
           aditivo?: boolean
           permite_compra?: boolean
           permite_venda?: boolean
@@ -1392,6 +1398,72 @@ export interface Database {
         }
         Relationships: []
       }
+      fechamentos_conversao_saida: {
+        Row: {
+          id: string
+          cacl_id: string
+          terminal_id: string
+          tanque_id: string
+          produto_id: string
+          data: string
+          periodo_inicio: string
+          periodo_fim: string
+          temperatura_media: number
+          coeficiente: number
+          fator_correcao: number
+          total_ambiente: number
+          total_20_anterior: number
+          total_20_oficial: number
+          quantidade_movimentacoes: number
+          produtos_fonte: string[]
+          medicoes_fonte: string[]
+          metodo_media: string
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          cacl_id: string
+          terminal_id: string
+          tanque_id: string
+          produto_id: string
+          data: string
+          periodo_inicio: string
+          periodo_fim: string
+          temperatura_media: number
+          coeficiente: number
+          fator_correcao: number
+          total_ambiente: number
+          total_20_anterior: number
+          total_20_oficial: number
+          quantidade_movimentacoes: number
+          produtos_fonte: string[]
+          medicoes_fonte: string[]
+          metodo_media: string
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          cacl_id?: string
+          terminal_id?: string
+          tanque_id?: string
+          produto_id?: string
+          data?: string
+          periodo_inicio?: string
+          periodo_fim?: string
+          temperatura_media?: number
+          coeficiente?: number
+          fator_correcao?: number
+          total_ambiente?: number
+          total_20_anterior?: number
+          total_20_oficial?: number
+          quantidade_movimentacoes?: number
+          produtos_fonte?: string[]
+          medicoes_fonte?: string[]
+          metodo_media?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       ordens_analises: {
         Row: {
           id: string
@@ -2055,6 +2127,10 @@ export interface Database {
       calcular_fcv_cacl: {
         Args: { p_produto_id: string, p_temperatura_tanque: number }
         Returns: { fcv: number, coeficiente: number }[]
+      }
+      reconciliar_saidas_diarias_oficiais: {
+        Args: { p_cacl_id: string }
+        Returns: number
       }
       atualizar_volume_fiscal_20: {
         Args: { p_movimentacao_id: string, p_volume_20: number }

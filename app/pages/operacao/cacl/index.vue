@@ -443,7 +443,7 @@ async function salvar(emitir = false) {
   }
   if (emitir) {
     if (!form.horario_inicial || !form.horario_final || !dataAbertura.value) {
-      toast.add({ title: 'Informe a data e os horários do fechamento e da abertura seguinte.', color: 'warning' })
+      toast.add({ title: 'Informe a data e os horários da abertura e do fechamento.', color: 'warning' })
       return
     }
     const volumes = [
@@ -526,7 +526,7 @@ function nomeTanque(id: string | null) {
           Histórico CACL
         </h1>
         <p class="text-sm text-muted mt-1">
-          Fechamento de um dia, abertura do seguinte e sobra/perda da virada.
+          Abertura, movimentações e fechamento físico do dia.
         </p>
       </div>
       <div class="flex gap-2">
@@ -758,7 +758,7 @@ function nomeTanque(id: string | null) {
 
           <div>
             <h3 class="text-sm font-semibold mb-2">
-              Fechamento de {{ dataBr(form.data) }}
+              Abertura de {{ dataBr(form.data) }}
             </h3>
             <div class="grid gap-3 sm:grid-cols-2">
               <UFormField label="Horário">
@@ -854,7 +854,7 @@ function nomeTanque(id: string | null) {
 
           <div>
             <h3 class="text-sm font-semibold mb-2">
-              Abertura de {{ dataBr(dataAbertura) }}
+              Fechamento de {{ dataBr(form.data) }} · referência para {{ dataBr(dataAbertura) }}
             </h3>
             <div class="grid gap-3 sm:grid-cols-2">
               <UFormField label="Horário">
@@ -952,7 +952,7 @@ function nomeTanque(id: string | null) {
             <div>Variação ambiente: <span class="font-medium tabular-nums">{{ derivados.amb != null ? litros(derivados.amb) : '—' }}</span></div>
             <div>Variação a 20°C: <span class="font-medium tabular-nums">{{ derivados.v20 != null ? litros(derivados.v20) : '—' }}</span></div>
             <div class="text-muted">
-              A sobra/perda considera também as movimentações entre as leituras e será calculada ao emitir.
+              A sobra/perda compara o fechamento físico com a abertura física e as movimentações ocorridas entre as leituras.
             </div>
           </div>
 

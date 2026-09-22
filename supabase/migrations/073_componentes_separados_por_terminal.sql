@@ -154,7 +154,10 @@ begin
     end if;
 
     v_volume_amb := round(v_total_amb * v_componente.percentual / 100, 3);
-    v_volume_20 := round(v_volume_amb * v_medicao.fator_correcao);
+    -- Preserva a precisão do cálculo no livro. A interface arredonda apenas
+    -- o total exibido; arredondar cada certificado para litros inteiros faz
+    -- pequenas diferenças se acumularem no fechamento diário.
+    v_volume_20 := round(v_volume_amb * v_medicao.fator_correcao, 3);
 
     select coalesce(sum(mt.entrada_amb - mt.saida_amb), 0),
            coalesce(sum(mt.entrada_vinte - mt.saida_vinte), 0)
@@ -363,7 +366,7 @@ begin
         v_parte_20 := (v_item->>'volume_20')::numeric - v_distribuido_20;
       elsif v_total_referencia > 0 then
         v_parte_amb := round((v_item->>'volume_ambiente')::numeric * v_referencia / v_total_referencia, 3);
-        v_parte_20 := round((v_item->>'volume_20')::numeric * v_referencia / v_total_referencia);
+        v_parte_20 := round((v_item->>'volume_20')::numeric * v_referencia / v_total_referencia, 3);
       else
         v_parte_amb := 0; v_parte_20 := 0;
       end if;

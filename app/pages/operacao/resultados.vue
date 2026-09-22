@@ -2,7 +2,7 @@
 import type { Database } from '~/types/database.types'
 import { downloadCsv, stampFilename } from '~/utils/exportCsv'
 import { litros } from '~/utils/estoque'
-import { dataBr, deslocarDiaISO } from '~/utils/operacao'
+import { dataBr } from '~/utils/operacao'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -64,7 +64,7 @@ async function consultar() {
   try {
     const { data: fechamentos, error } = await client
       .from('cacl')
-      .select('id, data, tanque_id, produto_id, volume_20_inicial, estoque_fechamento_esperado_20, resultado_dia_20, entradas_dia_20, saidas_dia_20')
+      .select('id, data, tanque_id, produto_id, volume_20_inicial, volume_20_final, estoque_fechamento_esperado_20, resultado_dia_20, entradas_dia_20, saidas_dia_20')
       .eq('terminal_id', terminalId.value)
       .eq('status', 'emitido')
       .not('data_abertura', 'is', null)
@@ -75,37 +75,18 @@ async function consultar() {
     if (error) throw error
 
     const idsTanques = [...new Set((fechamentos ?? []).map(c => c.tanque_id).filter(Boolean))] as string[]
-    const inicioAnterior = deslocarDiaISO(dataIni.value, -1)
-
-    const [{ data: tanques, error: tanqueError }, { data: aberturas, error: aberturaError }] = await Promise.all([
-      idsTanques.length
-        ? client.from('tanques').select('id, referencia').in('id', idsTanques)
-        : Promise.resolve({ data: [], error: null }),
-      idsTanques.length
-        ? client
-            .from('cacl')
-            .select('tanque_id, data_abertura, volume_20_final')
-            .eq('terminal_id', terminalId.value)
-            .eq('status', 'emitido')
-            .not('data_abertura', 'is', null)
-            .gte('data', inicioAnterior)
-            .lt('data', dataFim.value)
-            .in('tanque_id', idsTanques)
-        : Promise.resolve({ data: [], error: null })
-    ])
+    const { data: tanques, error: tanqueError } = idsTanques.length
+      ? await client.from('tanques').select('id, referencia').in('id', idsTanques)
+      : { data: [], error: null }
     if (tanqueError) throw tanqueError
-    if (aberturaError) throw aberturaError
 
     const tanqueMap = new Map((tanques ?? []).map(t => [t.id, t.referencia]))
-    const aberturaMap = new Map((aberturas ?? []).map(c => [`${c.tanque_id}:${c.data_abertura}`, Number(c.volume_20_final)]))
-
     linhas.value = (fechamentos ?? []).map((c) => {
       const entradas = Number(c.entradas_dia_20 ?? 0)
       const saidas = Number(c.saidas_dia_20 ?? 0)
       const esperado = Number(c.estoque_fechamento_esperado_20 ?? 0)
-      const aberturaAnterior = aberturaMap.get(`${c.tanque_id}:${c.data}`)
-      const abertura = aberturaAnterior ?? esperado - entradas + saidas
-      const fechamento = Number(c.volume_20_inicial ?? 0)
+      const abertura = Number(c.volume_20_inicial ?? 0)
+      const fechamento = Number(c.volume_20_final ?? 0)
       const produto = produtos.value?.find(p => p.id === c.produto_id)
       return {
         cacl_id: c.id,

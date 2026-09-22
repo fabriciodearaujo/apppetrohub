@@ -472,7 +472,7 @@ function volumeComponente(apuracao: Apuracao, componente: ComponenteEstoque, vin
   if (!vinte) return ambiente
   return componente.fator_correcao == null
     ? null
-    : Math.round(volume20FromAmb(ambiente, componente.fator_correcao))
+    : Number(volume20FromAmb(ambiente, componente.fator_correcao).toFixed(3))
 }
 
 async function carregarMedicoesComponentes(apuracao: Apuracao, avisar = false) {

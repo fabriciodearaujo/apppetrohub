@@ -134,7 +134,7 @@ function n(v: number | null | undefined) {
       <div class="grid gap-4 sm:grid-cols-2 mb-6">
         <div class="rounded-lg border border-default p-4">
           <h2 class="font-semibold text-sm mb-3">
-            {{ data.cacl.data_abertura ? `Fechamento de ${dataBr(data.cacl.data)}` : 'Medição inicial (legado)' }}
+            {{ data.cacl.data_abertura ? `Abertura de ${dataBr(data.cacl.data)}` : 'Medição inicial (legado)' }}
           </h2>
           <dl class="text-sm space-y-1.5">
             <div class="flex justify-between">
@@ -183,7 +183,7 @@ function n(v: number | null | undefined) {
         </div>
         <div class="rounded-lg border border-default p-4">
           <h2 class="font-semibold text-sm mb-3">
-            {{ data.cacl.data_abertura ? `Abertura de ${dataBr(data.cacl.data_abertura)}` : 'Medição final (legado)' }}
+            {{ data.cacl.data_abertura ? `Fechamento de ${dataBr(data.cacl.data)} · referência para ${dataBr(data.cacl.data_abertura)}` : 'Medição final (legado)' }}
           </h2>
           <dl class="text-sm space-y-1.5">
             <div class="flex justify-between">
@@ -235,7 +235,7 @@ function n(v: number | null | undefined) {
       <div class="rounded-lg border border-default p-4 grid gap-2 sm:grid-cols-3 text-sm">
         <div>
           <p class="text-xs text-muted">
-            {{ data.cacl.data_abertura ? 'Sobra/perda da virada a 20°C' : 'Sobra/perda (cálculo legado)' }}
+            {{ data.cacl.data_abertura ? 'Sobra/perda do dia a 20°C' : 'Sobra/perda (cálculo legado)' }}
           </p>
           <p class="font-semibold tabular-nums">
             {{ litros(data.cacl.sobra_perda) }}
@@ -251,7 +251,7 @@ function n(v: number | null | undefined) {
         </div>
         <div>
           <p class="text-xs text-muted">
-            Movimentações na virada (entrada / saída)
+            Movimentações do dia (entrada / saída)
           </p>
           <p class="font-semibold tabular-nums">
             {{ litros(data.cacl.total_entradas) }} / {{ litros(data.cacl.total_saidas) }} L

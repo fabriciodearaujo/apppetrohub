@@ -9,7 +9,7 @@ import {
   labelStatusCacl,
   numOrNull
 } from '~/utils/operacao'
-import { isAlcoolProduto, volume20FromAmb } from '~/utils/conversao'
+import { isAlcoolProduto, volume20CaclFromAmb } from '~/utils/conversao'
 import { litros } from '~/utils/estoque'
 
 definePageMeta({ middleware: ['auth'] })
@@ -18,7 +18,7 @@ const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
 const confirmDialog = useConfirmDialog()
-const { lookupAlcool, lookupPetroleo } = useConversao()
+const { lookupCacl } = useConversao()
 const buscandoFcv = ref<'inicial' | 'final' | null>(null)
 const buscandoArqueacao = reactive<Record<FaseMedicao, boolean>>({ inicial: false, final: false })
 
@@ -104,21 +104,26 @@ async function buscarFcv(fase: 'inicial' | 'final') {
   buscandoFcv.value = fase
   try {
     const prod = produtos.value?.find(x => x.id === form.produto_id)
-    const r = isAlcoolProduto(prod)
-      ? await lookupAlcool(tempAmostra, dens, tempTanque)
-      : await lookupPetroleo(tempAmostra, dens, tempTanque)
+    if (!prod || !form.produto_id) throw new Error('Selecione o produto do CACL.')
+    const r = await lookupCacl(
+      form.produto_id,
+      tempAmostra,
+      dens,
+      tempTanque,
+      isAlcoolProduto(prod)
+    )
     if (fase === 'inicial') {
       form.densidade_20_inicial = String(r.dens20)
       form.fator_correcao_inicial = String(r.fcv)
       const amb = numOrNull(form.volume_ambiente_inicial)
-      if (amb != null) form.volume_20_inicial = String(volume20FromAmb(amb, r.fcv))
+      if (amb != null) form.volume_20_inicial = String(volume20CaclFromAmb(amb, r.fcv))
     } else {
       form.densidade_20_final = String(r.dens20)
       form.fator_correcao_final = String(r.fcv)
       const amb = numOrNull(form.volume_ambiente_final)
-      if (amb != null) form.volume_20_final = String(volume20FromAmb(amb, r.fcv))
+      if (amb != null) form.volume_20_final = String(volume20CaclFromAmb(amb, r.fcv))
     }
-    toast.add({ title: `FCV ${r.fcv} · dens20 ${r.dens20} (${r.fonte})`, color: 'success' })
+    toast.add({ title: `FCV ${r.fcv} · coef. ${r.coeficiente} · dens20 ${r.dens20} (${r.fonte})`, color: 'success' })
   } catch (e) {
     toast.add({ title: e instanceof Error ? e.message : 'Erro no lookup', color: 'error' })
   } finally {
@@ -270,7 +275,7 @@ function recalcularVolume20(fase: 'inicial' | 'final') {
   const ambiente = numOrNull(fase === 'inicial' ? form.volume_ambiente_inicial : form.volume_ambiente_final)
   const fcv = numOrNull(fase === 'inicial' ? form.fator_correcao_inicial : form.fator_correcao_final)
   const volume20 = ambiente != null && fcv != null
-    ? String(volume20FromAmb(ambiente, fcv))
+    ? String(volume20CaclFromAmb(ambiente, fcv))
     : ''
 
   if (fase === 'inicial') form.volume_20_inicial = volume20

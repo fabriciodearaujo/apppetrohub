@@ -25,3 +25,12 @@ export function isAlcoolProduto(produto: { tabela_alcool?: boolean | null } | nu
 export function volume20FromAmb(volAmb: number, fcv: number) {
   return Number((volAmb * fcv).toFixed(3))
 }
+
+/**
+ * O CACL segue a convenção operacional da planilha oficial da base:
+ * primeiro arredonda a arqueação para litros inteiros e, depois de aplicar
+ * o FCV, arredonda novamente o volume corrigido para litros inteiros.
+ */
+export function volume20CaclFromAmb(volAmb: number, fcv: number) {
+  return Math.round(Math.round(volAmb) * fcv)
+}

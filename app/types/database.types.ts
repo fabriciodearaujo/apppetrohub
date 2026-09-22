@@ -470,6 +470,7 @@ export interface Database {
           codigo: string | null
           ativo: boolean
           tabela_alcool: boolean
+          coeficiente_expansao_cacl: number | null
           aditivo: boolean
           permite_compra: boolean
           permite_venda: boolean
@@ -484,6 +485,7 @@ export interface Database {
           codigo?: string | null
           ativo?: boolean
           tabela_alcool?: boolean
+          coeficiente_expansao_cacl?: number | null
           aditivo?: boolean
           permite_compra?: boolean
           permite_venda?: boolean
@@ -498,6 +500,7 @@ export interface Database {
           codigo?: string | null
           ativo?: boolean
           tabela_alcool?: boolean
+          coeficiente_expansao_cacl?: number | null
           aditivo?: boolean
           permite_compra?: boolean
           permite_venda?: boolean
@@ -2048,6 +2051,10 @@ export interface Database {
       cancelar_cacl_reconciliado: {
         Args: { p_cacl_id: string }
         Returns: undefined
+      }
+      calcular_fcv_cacl: {
+        Args: { p_produto_id: string, p_temperatura_tanque: number }
+        Returns: { fcv: number, coeficiente: number }[]
       }
       atualizar_volume_fiscal_20: {
         Args: { p_movimentacao_id: string, p_volume_20: number }

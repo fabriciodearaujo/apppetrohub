@@ -402,7 +402,8 @@ function criarApuracoes() {
 
   for (const apuracao of apuracoes.value) {
     if (!apuracao.analise && !analiseNaOrdem(apuracao)) void carregarMedicao(apuracao)
-    if (!apuracao.analise && apuracao.componentes_estoque.length) void carregarMedicoesComponentes(apuracao)
+    if (!apuracao.analise && apuracao.componentes_estoque.length
+      && data.value?.ordem.tipo !== 'venda') void carregarMedicoesComponentes(apuracao)
   }
 }
 
@@ -629,6 +630,15 @@ async function carregarMedicao(apuracao: Apuracao, avisar = false) {
       apuracao.temperatura_ct = ''
       apuracao.densidade_20c = ''
       apuracao.fator_correcao = ''
+      if (data.value?.ordem.tipo === 'venda') {
+        for (const componente of apuracao.componentes_estoque) {
+          componente.medicao_laboratorio_id = null
+          componente.fator_correcao = null
+          componente.densidade_20c = null
+          componente.medicao_data_hora = null
+          componente.medicao_validade_ate = null
+        }
+      }
       apuracao.medicao_erro = destino(apuracao) || apuracao.multiplos_compartimentos
         ? 'Nenhuma medição por caminhão válida foi encontrada para estes compartimentos.'
         : 'Nenhuma medição horária válida foi encontrada para esta venda.'
@@ -644,6 +654,16 @@ async function carregarMedicao(apuracao: Apuracao, avisar = false) {
     apuracao.temperatura_ct = String(medicao.temp_ct)
     apuracao.densidade_20c = densidadeExibicao(medicao.densidade_20c)
     apuracao.fator_correcao = String(medicao.fator_correcao)
+    if (data.value?.ordem.tipo === 'venda') {
+      for (const componente of apuracao.componentes_estoque) {
+        componente.medicao_laboratorio_id = medicao.id
+        componente.fator_correcao = Number(medicao.fator_correcao)
+        componente.densidade_20c = null
+        componente.medicao_data_hora = medicao.data_hora_medicao
+        componente.medicao_validade_ate = medicao.validade_ate
+        componente.medicao_erro = null
+      }
+    }
   } catch (error) {
     apuracao.medicao_erro = mensagemDeErro(error, 'Não foi possível buscar a medição do laboratório.')
     if (avisar) toast.add({ title: apuracao.medicao_erro, color: 'error' })
@@ -737,7 +757,9 @@ async function emitir(apuracao: Apuracao) {
     toast.add({ title: `Selecione o tanque de ${componenteSemTanque.produto_nome}.`, color: 'warning' })
     return
   }
-  const componenteSemMedicao = apuracao.componentes_estoque.find(item => !item.medicao_laboratorio_id || item.fator_correcao == null)
+  const componenteSemMedicao = data.value?.ordem.tipo === 'venda'
+    ? null
+    : apuracao.componentes_estoque.find(item => !item.medicao_laboratorio_id || item.fator_correcao == null)
   if (componenteSemMedicao) {
     toast.add({ title: `Registre a medição horária de ${componenteSemMedicao.produto_nome}.`, color: 'warning' })
     return
@@ -988,7 +1010,9 @@ async function aoCancelarCertificado() {
                 Baixa física por componente
               </p>
               <p class="text-xs text-muted">
-                O certificado permanece único. Cada componente usa sua medição horária e seu próprio FCV.
+                {{ data?.ordem.tipo === 'venda'
+                  ? 'A medição do produto vendido gera a baixa inicial dos componentes. O CACL consolida os volumes oficiais a 20 °C.'
+                  : 'O certificado permanece único. Cada componente usa sua medição horária e seu próprio FCV.' }}
               </p>
             </div>
             <div class="flex items-center gap-2">
@@ -1004,9 +1028,9 @@ async function aoCancelarCertificado() {
                 color="neutral"
                 variant="soft"
                 size="xs"
-                @click="carregarMedicoesComponentes(apuracao, true)"
+                @click="data?.ordem.tipo === 'venda' ? carregarMedicao(apuracao, true) : carregarMedicoesComponentes(apuracao, true)"
               >
-                Atualizar medições
+                {{ data?.ordem.tipo === 'venda' ? 'Atualizar medição' : 'Atualizar medições' }}
               </UButton>
             </div>
           </div>

@@ -24,6 +24,38 @@ begin
     raise exception 'TCV petróleo: esperado 0.9951, obtido %', v_valor;
   end if;
 
+  -- B100: a análise observada resulta em 878,4 kg/m³ a 20 °C.
+  select densid_vinte into v_valor
+  from public.lookup_tcd_petroleo(31.5, 871);
+
+  if v_valor is distinct from 878.4 then
+    raise exception 'TCD petróleo/B100: esperado 878.4, obtido %', v_valor;
+  end if;
+
+  -- A densidade 878,4 arredonda para a última coluna válida, 878.
+  select fcv into v_valor
+  from public.lookup_tcv_petroleo(32, 878.4);
+
+  if v_valor is distinct from 0.9909 then
+    raise exception 'TCV petróleo/B100: esperado 0.9909, obtido %', v_valor;
+  end if;
+
+  -- A coluna arredondada 880 não existe: não aceitar valor realmente fora.
+  v_bloqueou := false;
+  begin
+    perform * from public.lookup_tcv_petroleo(32, 879.1);
+  exception when others then
+    if sqlerrm like 'Densidade % fora da TCV de petróleo%' then
+      v_bloqueou := true;
+    else
+      raise;
+    end if;
+  end;
+
+  if not v_bloqueou then
+    raise exception 'TCV petróleo aceitou densidade fora da última coluna.';
+  end if;
+
   -- Caso operacional de etanol já conferido com a planilha da base.
   select densid_vinte into v_valor
   from public.lookup_tcd_alcool(22.5, 806);

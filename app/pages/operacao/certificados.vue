@@ -136,13 +136,14 @@ const { data: movsPendentes, refresh: refreshMovs } = await useAsyncData(
     if (error) throw error
     const ordemIds = [...new Set((data ?? []).map(item => item.ordem_id).filter((id): id is string => Boolean(id)))]
     const { data: ordens, error: ordensError } = ordemIds.length
-      ? await client.from('ordens').select('id, tipo').in('id', ordemIds)
+      ? await client.from('ordens').select('id, tipo, data_ordem').in('id', ordemIds)
       : { data: [], error: null }
     if (ordensError) throw ordensError
-    const tipoPorOrdem = new Map((ordens ?? []).map(ordem => [ordem.id, ordem.tipo]))
+    const ordemPorId = new Map((ordens ?? []).map(ordem => [ordem.id, ordem]))
     return (data ?? []).map(movimento => ({
       ...movimento,
-      ordem_tipo: movimento.ordem_id ? tipoPorOrdem.get(movimento.ordem_id) ?? null : null
+      ordem_tipo: movimento.ordem_id ? ordemPorId.get(movimento.ordem_id)?.tipo ?? null : null,
+      ordem_data: movimento.ordem_id ? ordemPorId.get(movimento.ordem_id)?.data_ordem ?? null : null
     }))
   },
   { watch: [terminalId] }
@@ -782,6 +783,10 @@ async function emitir() {
     toast.add({ title: `Certificado #${row.numero_controle ?? ''} emitido`, color: 'success' })
     open.value = false
     await Promise.all([refresh(), refreshMovs()])
+    await navigateTo({
+      path: '/circuito/visao-geral',
+      query: mov?.ordem_data ? { data: mov.ordem_data } : {}
+    })
   } catch (e) {
     toast.add({ title: mensagemDeErro(e, 'Erro ao emitir'), color: 'error' })
   } finally {

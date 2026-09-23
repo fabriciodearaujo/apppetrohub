@@ -13,6 +13,7 @@ definePageMeta({ middleware: ['auth'] })
 const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
+const route = useRoute()
 
 type MovJoin = {
   id: string
@@ -54,7 +55,10 @@ type OrdemRow = {
 }
 
 const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
-const dataFiltro = ref(new Date().toISOString().slice(0, 10))
+const dataRetorno = typeof route.query.data === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.data)
+  ? route.query.data
+  : null
+const dataFiltro = ref(dataRetorno || new Date().toISOString().slice(0, 10))
 const busca = ref('')
 const avancando = ref<string | null>(null)
 const selecionadas = ref<string[]>([])

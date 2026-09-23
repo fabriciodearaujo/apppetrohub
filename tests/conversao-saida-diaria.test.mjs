@@ -36,3 +36,16 @@ test('converte o total consolidado, não cada certificado isoladamente', () => {
   assert.equal(individual, 52)
   assert.notEqual(individual, consolidado)
 })
+
+test('prévia de 22/09 usa a mesma conversão do CACL sem contar S-500 sem saída no B100', () => {
+  const mediaS10 = mediaUmaCasa([33, 31.5])
+  const mediaB100 = mediaUmaCasa([mediaS10])
+
+  assert.equal(mediaS10, 32.3)
+  assert.equal(mediaB100, 32.3)
+  assert.equal(volume20(5_100, 28.5, 0.0011025), 5_053)
+  assert.equal(volume20(2_400, 28.5, 0.001122), 2_377)
+  assert.equal(volume20(2_500, 31.5, 0.001118), 2_468)
+  assert.equal(volume20(1_500, mediaB100, 0.0008006), 1_485)
+  assert.equal(volume20(8_500, mediaS10, 0.0008006), 8_417)
+})

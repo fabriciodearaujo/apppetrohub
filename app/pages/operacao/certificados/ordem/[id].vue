@@ -770,6 +770,7 @@ async function emitir(apuracao: Apuracao) {
   }
 
   apuracao.salvando = true
+  let emitido = false
   try {
     let existenteQuery = client
       .from('ordens_analises')
@@ -848,11 +849,20 @@ async function emitir(apuracao: Apuracao) {
     if (error) throw error
 
     apuracao.analise = certificado as Analise
+    emitido = true
     toast.add({ title: `Certificado #${certificado.numero_controle ?? ''} emitido`, color: 'success' })
   } catch (error) {
     toast.add({ title: mensagemDeErro(error, 'Erro ao emitir certificado'), color: 'error' })
   } finally {
     apuracao.salvando = false
+  }
+
+  if (emitido && apuracoes.value.every(item => item.analise)) {
+    const dataOrdem = data.value?.ordem.data_ordem
+    await navigateTo({
+      path: '/circuito/visao-geral',
+      query: dataOrdem ? { data: dataOrdem } : {}
+    })
   }
 }
 

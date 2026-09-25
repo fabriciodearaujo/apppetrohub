@@ -23,6 +23,18 @@ type Linha = {
   resultado: number
 }
 
+type ResumoTanque = {
+  mes: string
+  tanque: string
+  produto: string
+  entradas: number
+  saidas: number
+  sobra: number
+  perda: number
+  liquido: number
+  dias: number
+}
+
 const dataIni = ref(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10))
 const dataFim = ref(new Date().toISOString().slice(0, 10))
 const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
@@ -49,6 +61,29 @@ const totais = computed(() => ({
   perda: linhas.value.reduce((s, l) => s + Math.max(-l.resultado, 0), 0),
   liquido: linhas.value.reduce((s, l) => s + l.resultado, 0)
 }))
+const resumoMensal = computed<ResumoTanque[]>(() => {
+  const grupos = new Map<string, ResumoTanque>()
+  for (const linha of linhas.value) {
+    const mes = linha.data.slice(0, 7)
+    const chave = `${mes}|${linha.tanque}|${linha.produto}`
+    const grupo = grupos.get(chave) || {
+      mes, tanque: linha.tanque, produto: linha.produto,
+      entradas: 0, saidas: 0, sobra: 0, perda: 0, liquido: 0, dias: 0
+    }
+    grupo.entradas += linha.entradas
+    grupo.saidas += linha.saidas
+    grupo.sobra += Math.max(linha.resultado, 0)
+    grupo.perda += Math.max(-linha.resultado, 0)
+    grupo.liquido += linha.resultado
+    grupo.dias++
+    grupos.set(chave, grupo)
+  }
+  return [...grupos.values()].sort((a, b) => b.mes.localeCompare(a.mes) || a.tanque.localeCompare(b.tanque))
+})
+
+function percentual(diferenca: number, base: number) {
+  return base > 0 ? `${(diferenca / base * 100).toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}%` : '—'
+}
 
 async function consultar() {
   if (!terminalId.value) {
@@ -62,26 +97,35 @@ async function consultar() {
 
   carregando.value = true
   try {
-    const { data: fechamentos, error } = await client
-      .from('cacl')
-      .select('id, data, tanque_id, produto_id, volume_20_inicial, volume_20_final, estoque_fechamento_esperado_20, resultado_dia_20, entradas_dia_20, saidas_dia_20')
-      .eq('terminal_id', terminalId.value)
-      .eq('status', 'emitido')
-      .not('data_abertura', 'is', null)
-      .not('resultado_dia_20', 'is', null)
-      .gte('data', dataIni.value)
-      .lte('data', dataFim.value)
-      .order('data', { ascending: false })
-    if (error) throw error
+    const fechamentos: Array<Pick<Database['public']['Tables']['cacl']['Row'],
+      'id' | 'data' | 'tanque_id' | 'produto_id' | 'volume_20_inicial' | 'volume_20_final'
+      | 'estoque_fechamento_esperado_20' | 'resultado_dia_20' | 'entradas_dia_20' | 'saidas_dia_20'>> = []
+    for (let pagina = 0; ; pagina++) {
+      const { data, error } = await client
+        .from('cacl')
+        .select('id, data, tanque_id, produto_id, volume_20_inicial, volume_20_final, estoque_fechamento_esperado_20, resultado_dia_20, entradas_dia_20, saidas_dia_20')
+        .eq('terminal_id', terminalId.value)
+        .eq('status', 'emitido')
+        .not('data_abertura', 'is', null)
+        .not('resultado_dia_20', 'is', null)
+        .gte('data', dataIni.value)
+        .lte('data', dataFim.value)
+        .order('data', { ascending: false })
+        .order('id', { ascending: false })
+        .range(pagina * 1000, pagina * 1000 + 999)
+      if (error) throw error
+      fechamentos.push(...(data || []))
+      if (!data || data.length < 1000) break
+    }
 
-    const idsTanques = [...new Set((fechamentos ?? []).map(c => c.tanque_id).filter(Boolean))] as string[]
+    const idsTanques = [...new Set(fechamentos.map(c => c.tanque_id).filter(Boolean))] as string[]
     const { data: tanques, error: tanqueError } = idsTanques.length
       ? await client.from('tanques').select('id, referencia').in('id', idsTanques)
       : { data: [], error: null }
     if (tanqueError) throw tanqueError
 
     const tanqueMap = new Map((tanques ?? []).map(t => [t.id, t.referencia]))
-    linhas.value = (fechamentos ?? []).map((c) => {
+    linhas.value = fechamentos.map((c) => {
       const entradas = Number(c.entradas_dia_20 ?? 0)
       const saidas = Number(c.saidas_dia_20 ?? 0)
       const esperado = Number(c.estoque_fechamento_esperado_20 ?? 0)
@@ -117,6 +161,18 @@ function exportar() {
   )
 }
 
+function exportarMensal() {
+  downloadCsv(
+    stampFilename('sobras-perdas-tanques-mensal'),
+    ['Mes', 'Tanque', 'Produto', 'Entradas_20', 'Saidas_20', 'Sobras_20', 'Perdas_20', 'Liquido_20', 'Indice_percentual'],
+    resumoMensal.value.map(item => [
+      item.mes, item.tanque, item.produto, item.entradas, item.saidas,
+      item.sobra, item.perda, item.liquido,
+      item.saidas > 0 ? item.liquido / item.saidas * 100 : null
+    ])
+  )
+}
+
 onMounted(() => {
   if (!terminalId.value && terminais.value?.[0]) terminalId.value = terminais.value[0].id
   if (terminalId.value) consultar()
@@ -128,13 +184,21 @@ onMounted(() => {
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-semibold">
-          Resultados diários
+          Sobras e perdas dos tanques
         </h1>
         <p class="text-sm text-muted mt-1">
           Abertura + entradas − saídas confrontadas com o fechamento físico do tanque, a 20°C.
         </p>
       </div>
       <div class="flex gap-2">
+        <UButton
+          to="/estoques/contabil-fisico"
+          variant="soft"
+          color="neutral"
+          icon="i-lucide-arrow-left-right"
+        >
+          Descargas e vendas
+        </UButton>
         <UButton
           to="/sessoes/operacao"
           variant="ghost"
@@ -147,13 +211,95 @@ onMounted(() => {
           variant="soft"
           color="neutral"
           icon="i-lucide-download"
+          :disabled="!resumoMensal.length"
+          @click="exportarMensal"
+        >
+          CSV mensal
+        </UButton>
+        <UButton
+          variant="soft"
+          color="neutral"
+          icon="i-lucide-download"
           :disabled="!linhas.length"
           @click="exportar"
         >
-          CSV
+          CSV diário
         </UButton>
       </div>
     </div>
+
+    <UCard v-if="resumoMensal.length">
+      <h2 class="mb-2 font-semibold">
+        Resumo mensal por tanque e produto
+      </h2>
+      <p class="mb-4 text-sm text-muted">
+        Sobra/perda = fechamento medido − (abertura + entradas − saídas), a 20 °C. Índice = resultado líquido ÷ saídas a 20 °C; sem saídas, o índice fica indisponível. Sobras e perdas são somadas separadamente.
+      </p>
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b border-default text-left text-muted">
+              <th class="py-2 pr-3 font-medium">
+                Mês
+              </th><th class="py-2 pr-3 font-medium">
+                Tanque
+              </th><th class="py-2 pr-3 font-medium">
+                Produto
+              </th>
+              <th class="py-2 pr-3 text-right font-medium">
+                Entradas 20 °C
+              </th><th class="py-2 pr-3 text-right font-medium">
+                Saídas 20 °C
+              </th>
+              <th class="py-2 pr-3 text-right font-medium">
+                Sobras
+              </th><th class="py-2 pr-3 text-right font-medium">
+                Perdas
+              </th>
+              <th class="py-2 pr-3 text-right font-medium">
+                Líquido
+              </th><th class="py-2 font-medium text-right">
+                Índice
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="item in resumoMensal"
+              :key="`${item.mes}-${item.tanque}-${item.produto}`"
+              class="border-b border-default/60"
+            >
+              <td class="py-2 pr-3">
+                {{ item.mes.slice(5) }}/{{ item.mes.slice(0, 4) }}
+              </td>
+              <td class="py-2 pr-3">
+                {{ item.tanque }}
+              </td><td class="py-2 pr-3">
+                {{ item.produto }}
+              </td>
+              <td class="py-2 pr-3 text-right tabular-nums">
+                {{ litros(item.entradas) }} L
+              </td>
+              <td class="py-2 pr-3 text-right tabular-nums">
+                {{ litros(item.saidas) }} L
+              </td>
+              <td class="py-2 pr-3 text-right tabular-nums text-success">
+                {{ litros(item.sobra) }} L
+              </td>
+              <td class="py-2 pr-3 text-right tabular-nums text-error">
+                {{ litros(item.perda) }} L
+              </td>
+              <td class="py-2 pr-3 text-right tabular-nums">
+                {{ litros(item.liquido) }} L
+              </td>
+              <td class="py-2 text-right tabular-nums">
+                {{ percentual(item.liquido, item.saidas) }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </UCard>
 
     <UAlert
       color="info"
@@ -286,7 +432,12 @@ onMounted(() => {
               <td class="py-2.5 pr-3">
                 {{ dataBr(l.data) }}
               </td><td class="py-2.5 pr-3 font-medium">
-                {{ l.tanque }}
+                <NuxtLink
+                  :to="`/operacao/cacl/${l.cacl_id}`"
+                  class="underline decoration-dotted underline-offset-4"
+                >
+                  {{ l.tanque }}
+                </NuxtLink>
               </td><td class="py-2.5 pr-3">
                 {{ l.produto }}
               </td>

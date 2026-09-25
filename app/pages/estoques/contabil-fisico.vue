@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
-import { montarLinhasFiscais, normalizarMovFiscal, type LinhaFiscal, type MovFiscal } from '~/utils/estoqueFiscal'
+import { montarLinhasFiscais, type LinhaFiscal, type MovFiscal } from '~/utils/estoqueFiscal'
 import { downloadCsv, stampFilename } from '~/utils/exportCsv'
 import { litros } from '~/utils/estoque'
 
@@ -11,23 +11,26 @@ const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
 
-const dataIni = ref(new Date().toISOString().slice(0, 10))
+const dataIni = ref(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10))
 const dataFim = ref(new Date().toISOString().slice(0, 10))
 const empresaId = ref<string | undefined>(
   (route.query.empresa as string) || auth.usuario?.empresaId || undefined
 )
+const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
 const produtoId = ref<string | undefined>()
 const carregando = ref(false)
 const saldoIniAmb = ref(0)
 const saldoIniVinte = ref(0)
 const linhas = ref<LinhaFiscal[]>([])
 const apuracoes = ref<ApuracaoOperacao[]>([])
+const devolucoes = ref<DevolucaoArmazenagem[]>([])
 const fiscalOpen = ref(false)
 const salvandoFiscal = ref(false)
 const fiscalEdit = reactive({ movimentacaoId: '', volume20: '' })
 
 type MovConsulta = MovFiscal & {
   ordem_id: string | null
+  data_carga: string | null
   qtd_faturada_20: number | null
   ordens?: { n_controle: number | null } | null
 }
@@ -38,12 +41,69 @@ type ApuracaoOperacao = {
   ordem: number | null
   certificado: number | null
   produto: string
+  produto_id: string | null
+  base: string
   placa: string
   nota: string
   contabil_20: number | null
   fisico_20: number | null
   diferenca: number | null
 }
+
+type DevolucaoArmazenagem = {
+  chave: string
+  data: string
+  ordem: number | null
+  produto: string
+  produto_id: string | null
+  base: string
+  cliente: string
+  ambiente: number | null
+  vinte: number | null
+  residuo: number | null
+  consolidado: boolean
+}
+
+type Resumo = {
+  mes: string
+  baseNome: string
+  produto: string
+  base: number
+  diferenca: number
+  pendentes: number
+  quantidade: number
+}
+
+function percentual(diferenca: number, base: number) {
+  return base > 0 ? `${(diferenca / base * 100).toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 })}%` : '—'
+}
+
+function resumir<T>(itens: T[], obter: (item: T) => { data: string, produto: string, baseNome: string, base: number | null, diferenca: number | null }): Resumo[] {
+  const grupos = new Map<string, Resumo>()
+  for (const item of itens) {
+    const { data, produto, baseNome, base, diferenca } = obter(item)
+    const mes = data.slice(0, 7)
+    const chave = `${mes}|${baseNome}|${produto}`
+    const grupo = grupos.get(chave) || { mes, baseNome, produto, base: 0, diferenca: 0, pendentes: 0, quantidade: 0 }
+    grupo.quantidade++
+    if (base == null || diferenca == null) grupo.pendentes++
+    else {
+      grupo.base += base
+      grupo.diferenca += diferenca
+    }
+    grupos.set(chave, grupo)
+  }
+  return [...grupos.values()].sort((a, b) => b.mes.localeCompare(a.mes) || a.baseNome.localeCompare(b.baseNome) || a.produto.localeCompare(b.produto))
+}
+
+const resumoDescargas = computed(() => resumir(apuracoes.value, item => ({
+  data: item.data, produto: item.produto, baseNome: item.base, base: item.fisico_20, diferenca: item.diferenca
+})))
+const resumoDevolucoes = computed(() => resumir(devolucoes.value, item => ({
+  data: item.data, produto: item.produto, baseNome: item.base,
+  base: item.consolidado ? item.ambiente : null,
+  diferenca: item.consolidado ? item.residuo : null
+})))
 
 const { data: empresas } = await useAsyncData('cf-emp', async () => {
   const { data, error } = await client.from('empresas').select('id, nome, nome_dois, ativo').order('nome')
@@ -57,8 +117,18 @@ const { data: produtos } = await useAsyncData('cf-prod', async () => {
   return data
 })
 
+const { data: terminais } = await useAsyncData('cf-term', async () => {
+  const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
+  if (error) throw error
+  return data
+})
+
 const empresaItems = computed(() => (empresas.value ?? []).filter(e => e.ativo).map(e => ({ label: e.nome_dois || e.nome, value: e.id })))
 const produtoItems = computed(() => (produtos.value ?? []).filter(p => p.ativo).map(p => ({ label: p.nome_dois || p.nome, value: p.id })))
+const terminalItems = computed(() => (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id })))
+function nomeTerminal(id: string | null) {
+  return terminais.value?.find(t => t.id === id)?.nome || '—'
+}
 
 const totais = computed(() => {
   const list = linhas.value
@@ -95,43 +165,55 @@ function resultadoApuracao(item: ApuracaoOperacao) {
 }
 
 async function consultar() {
+  if (!dataIni.value || !dataFim.value || dataIni.value > dataFim.value) {
+    toast.add({ title: 'Informe um período válido.', color: 'warning' })
+    return
+  }
   carregando.value = true
   try {
-    let q = client
-      .from('movimentacoes')
-      .select(`
+    const movimentos: MovConsulta[] = []
+    for (let pagina = 0; ; pagina++) {
+      let q = client
+        .from('movimentacoes')
+        .select(`
         id, ordem_id, tipo_op, tipo_mov_orig, tipo_mov_dest,
         qtd_faturada_20,
         entrada_amb, entrada_vinte, saida_amb, saida_vinte,
-        data_mov, data_descarga, produto_id, cliente, nota_fiscal, placa,
+        data_mov, data_carga, data_descarga, produto_id, cliente, nota_fiscal, placa,
         empresa_id, filial_id, filial_origem_id, filial_destino_id,
         terminal_orig_id, terminal_dest_id,
         produtos ( nome, nome_dois ),
         ordens ( n_controle )
       `)
-      .lte('data_mov', `${dataFim.value}T23:59:59.999`)
-      .order('data_mov', { ascending: true })
-      .limit(2000)
+        .lte('data_mov', `${dataFim.value}T23:59:59.999`)
+        .order('data_mov', { ascending: true })
+        .order('id', { ascending: true })
+        .range(pagina * 1000, pagina * 1000 + 999)
 
-    if (empresaId.value) q = q.eq('empresa_id', empresaId.value)
-    if (produtoId.value) q = q.eq('produto_id', produtoId.value)
+      if (empresaId.value) q = q.eq('empresa_id', empresaId.value)
+      if (produtoId.value) q = q.eq('produto_id', produtoId.value)
 
-    const { data, error } = await q
-    if (error) throw error
+      const { data, error } = await q
+      if (error) throw error
+      movimentos.push(...(data || []) as unknown as MovConsulta[])
+      if (!data || data.length < 1000) break
+    }
 
-    const movimentos = (data || []) as unknown as MovConsulta[]
-    const result = montarLinhasFiscais(movimentos, dataIni.value, dataFim.value)
+    const movimentosEscopo = terminalId.value
+      ? movimentos.filter(movimento => movimento.tipo_op === 'venda'
+          ? movimento.terminal_orig_id === terminalId.value
+          : movimento.tipo_op === 'compra'
+            ? movimento.terminal_dest_id === terminalId.value
+            : movimento.terminal_orig_id === terminalId.value || movimento.terminal_dest_id === terminalId.value)
+      : movimentos
+    const result = montarLinhasFiscais(movimentosEscopo, dataIni.value, dataFim.value)
     saldoIniAmb.value = result.saldoInicialAmb
     saldoIniVinte.value = result.saldoInicialVinte
     linhas.value = result.linhas
 
-    const movimentosPeriodo = movimentos.filter((movimento) => {
-      const normalizado = normalizarMovFiscal(movimento)
-      return normalizado && normalizado.data >= dataIni.value && normalizado.data <= dataFim.value
-    })
-    const descargasPeriodo = movimentosPeriodo.filter((movimento) => {
-      const normalizado = normalizarMovFiscal(movimento)
-      return movimento.tipo_op === 'compra' && normalizado?.sentido === 'entrada'
+    const descargasPeriodo = movimentosEscopo.filter((movimento) => {
+      const data = (movimento.data_descarga || movimento.data_mov).slice(0, 10)
+      return movimento.tipo_op === 'compra' && data >= dataIni.value && data <= dataFim.value
     })
     const ids = descargasPeriodo.map(item => item.id)
     const analises: Array<{
@@ -155,17 +237,18 @@ async function consultar() {
       analises.filter(item => item.movimentacao_id).map(item => [item.movimentacao_id!, item])
     )
     apuracoes.value = descargasPeriodo.map((movimento) => {
-      const normalizado = normalizarMovFiscal(movimento)!
       const analise = analisePorMovimento.get(movimento.id)
       const fisico = analise?.destino_20c ?? null
       const contabil = movimento.qtd_faturada_20 == null ? null : Number(movimento.qtd_faturada_20)
       const fisicoNumero = fisico == null ? null : Number(fisico)
       return {
         movimentacao_id: movimento.id,
-        data: normalizado.data,
+        data: (movimento.data_descarga || movimento.data_mov).slice(0, 10),
         ordem: movimento.ordens?.n_controle ?? null,
         certificado: analise?.numero_controle ?? null,
         produto: movimento.produtos?.nome_dois || movimento.produtos?.nome || '—',
+        produto_id: movimento.produto_id,
+        base: nomeTerminal(movimento.terminal_dest_id),
         placa: (movimento.placa || []).join(' / ') || '—',
         nota: movimento.nota_fiscal || '—',
         contabil_20: contabil,
@@ -175,10 +258,88 @@ async function consultar() {
           : Number((fisicoNumero - contabil).toFixed(3))
       }
     }).sort((a, b) => b.data.localeCompare(a.data))
+
+    const vendas = movimentosEscopo.filter((movimento) => {
+      const data = (movimento.data_carga || movimento.data_mov).slice(0, 10)
+      return movimento.tipo_op === 'venda' && data >= dataIni.value && data <= dataFim.value
+    })
+    const saidasTanque: Database['public']['Tables']['movimentacoes_tanque']['Row'][] = []
+    for (let inicio = 0; inicio < vendas.length; inicio += 100) {
+      const lote = vendas.slice(inicio, inicio + 100).map(item => item.id)
+      for (let pagina = 0; ; pagina++) {
+        const { data, error } = await client.from('movimentacoes_tanque')
+          .select('*')
+          .in('movimentacao_id', lote)
+          .is('cacl_id', null)
+          .gt('saida_amb', 0)
+          .order('id')
+          .range(pagina * 1000, pagina * 1000 + 999)
+        if (error) throw error
+        saidasTanque.push(...(data || []))
+        if (!data || data.length < 1000) break
+      }
+    }
+    const saidasPorMovimento = new Map<string, typeof saidasTanque>()
+    for (const saida of saidasTanque) {
+      if (!saida.movimentacao_id) continue
+      const lista = saidasPorMovimento.get(saida.movimentacao_id) || []
+      lista.push(saida)
+      saidasPorMovimento.set(saida.movimentacao_id, lista)
+    }
+    const fechamentos: Database['public']['Tables']['fechamentos_conversao_saida']['Row'][] = []
+    if (vendas.length) {
+      for (let pagina = 0; ; pagina++) {
+        const { data, error } = await client.from('fechamentos_conversao_saida')
+          .select('*')
+          .gte('data', dataIni.value)
+          .lte('data', dataFim.value)
+          .order('id')
+          .range(pagina * 1000, pagina * 1000 + 999)
+        if (error) throw error
+        fechamentos.push(...(data || []))
+        if (!data || data.length < 1000) break
+      }
+    }
+    const grupos = new Map<string, { movimentos: MovConsulta[], saidas: typeof saidasTanque }>()
+    for (const venda of vendas) {
+      const chave = `${venda.ordem_id || venda.id}|${venda.produto_id || ''}`
+      const grupo = grupos.get(chave) || { movimentos: [], saidas: [] }
+      grupo.movimentos.push(venda)
+      grupo.saidas.push(...(saidasPorMovimento.get(venda.id) || []))
+      grupos.set(chave, grupo)
+    }
+    devolucoes.value = [...grupos.entries()].map(([chave, grupo]) => {
+      const movimento = grupo.movimentos[0]!
+      const consolidado = grupo.saidas.length > 0 && grupo.saidas.every(saida => fechamentos.some(fechamento =>
+        fechamento.tanque_id === saida.tanque_id
+        && saida.data_mov > fechamento.periodo_inicio
+        && saida.data_mov <= fechamento.periodo_fim
+      ))
+      const ambiente = grupo.saidas.length
+        ? grupo.saidas.reduce((soma, saida) => soma + Number(saida.saida_amb), 0)
+        : null
+      const vinte = grupo.saidas.length
+        ? grupo.saidas.reduce((soma, saida) => soma + Number(saida.saida_vinte), 0)
+        : null
+      return {
+        chave,
+        data: (grupo.saidas[0]?.data_mov || movimento.data_carga || movimento.data_mov).slice(0, 10),
+        ordem: movimento.ordens?.n_controle ?? null,
+        produto: movimento.produtos?.nome_dois || movimento.produtos?.nome || '—',
+        produto_id: movimento.produto_id,
+        base: nomeTerminal(grupo.saidas[0]?.terminal_id || movimento.terminal_orig_id),
+        cliente: movimento.cliente || '—',
+        ambiente,
+        vinte,
+        residuo: ambiente == null || vinte == null ? null : Number((ambiente - vinte).toFixed(3)),
+        consolidado
+      }
+    }).sort((a, b) => b.data.localeCompare(a.data) || (a.ordem || 0) - (b.ordem || 0))
   } catch (e) {
     toast.add({ title: e instanceof Error ? e.message : 'Erro na consulta', color: 'error' })
     linhas.value = []
     apuracoes.value = []
+    devolucoes.value = []
   } finally {
     carregando.value = false
   }
@@ -236,6 +397,25 @@ function exportar() {
   )
 }
 
+function exportarResultados() {
+  downloadCsv(
+    stampFilename('sobras_perdas_operacoes'),
+    ['Tipo', 'Data', 'Base', 'Ordem', 'Produto', 'Cliente', 'Referencia_litros', 'Apurado_20_litros', 'Diferenca_litros', 'Status'],
+    [
+      ...apuracoes.value.map(item => [
+        'descarga', item.data, item.base, item.ordem, item.produto, item.placa,
+        item.contabil_20, item.fisico_20, item.diferenca,
+        item.diferenca == null ? 'pendente' : 'conciliada'
+      ]),
+      ...devolucoes.value.map(item => [
+        'devolucao_armazenagem', item.data, item.base, item.ordem, item.produto, item.cliente,
+        item.ambiente, item.vinte, item.residuo,
+        item.consolidado ? 'consolidada' : 'provisoria'
+      ])
+    ]
+  )
+}
+
 onMounted(() => consultar())
 </script>
 
@@ -247,10 +427,18 @@ onMounted(() => consultar())
           Contábil × físico
         </h1>
         <p class="text-sm text-muted mt-1">
-          Razão de movimentações com saldo corrente (ambiente e 20 °C).
+          Descargas e devolução de armazenagem por venda, com consolidação mensal por produto. O resultado físico do tanque fica no CACL.
         </p>
       </div>
       <div class="flex gap-2">
+        <UButton
+          to="/operacao/resultados"
+          variant="soft"
+          color="neutral"
+          icon="i-lucide-chart-column"
+        >
+          Resultado dos tanques
+        </UButton>
         <UButton
           to="/sessoes/estoques"
           variant="ghost"
@@ -263,16 +451,25 @@ onMounted(() => consultar())
           variant="soft"
           color="neutral"
           icon="i-lucide-download"
+          :disabled="!apuracoes.length && !devolucoes.length"
+          @click="exportarResultados"
+        >
+          CSV resultados
+        </UButton>
+        <UButton
+          variant="soft"
+          color="neutral"
+          icon="i-lucide-download"
           :disabled="!linhas.length"
           @click="exportar"
         >
-          CSV
+          CSV razão
         </UButton>
       </div>
     </div>
 
     <UCard>
-      <div class="grid gap-3 md:grid-cols-5 items-end">
+      <div class="grid gap-3 md:grid-cols-6 items-end">
         <UFormField label="De">
           <UInput
             v-model="dataIni"
@@ -291,6 +488,14 @@ onMounted(() => consultar())
           <USelect
             v-model="empresaId"
             :items="empresaItems"
+            placeholder="Todas"
+            class="w-full"
+          />
+        </UFormField>
+        <UFormField label="Base / terminal">
+          <USelect
+            v-model="terminalId"
+            :items="terminalItems"
             placeholder="Todas"
             class="w-full"
           />
@@ -397,6 +602,75 @@ onMounted(() => consultar())
       </div>
 
       <div
+        v-if="resumoDescargas.length"
+        class="mb-5 overflow-x-auto"
+      >
+        <h3 class="mb-2 font-medium">
+          Resumo mensal das descargas
+        </h3>
+        <p class="mb-3 text-xs text-muted">
+          Diferença = recebido a 20 °C − NF a 20 °C. Percentual = soma das diferenças ÷ soma do recebido a 20 °C, apenas das descargas conciliadas.
+        </p>
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b border-default text-left text-muted">
+              <th class="py-2 pr-3 font-medium">
+                Mês
+              </th><th class="py-2 pr-3 font-medium">
+                Base
+              </th><th class="py-2 pr-3 font-medium">
+                Produto
+              </th>
+              <th class="py-2 pr-3 text-right font-medium">
+                Recebido 20 °C
+              </th>
+              <th class="py-2 pr-3 text-right font-medium">
+                Sobra/perda
+              </th>
+              <th class="py-2 pr-3 text-right font-medium">
+                Índice
+              </th>
+              <th class="py-2 text-right font-medium">
+                Pendentes
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="item in resumoDescargas"
+              :key="`${item.mes}-${item.baseNome}-${item.produto}`"
+              class="border-b border-default/60"
+            >
+              <td class="py-2 pr-3">
+                {{ item.mes.slice(5) }}/{{ item.mes.slice(0, 4) }}
+              </td>
+              <td class="py-2 pr-3">
+                {{ item.baseNome }}
+              </td>
+              <td class="py-2 pr-3">
+                {{ item.produto }}
+              </td>
+              <td class="py-2 pr-3 text-right tabular-nums">
+                {{ litros(item.base) }} L
+              </td>
+              <td
+                class="py-2 pr-3 text-right tabular-nums"
+                :class="item.diferenca > 0 ? 'text-success' : item.diferenca < 0 ? 'text-error' : ''"
+              >
+                {{ litros(item.diferenca) }} L
+              </td>
+              <td class="py-2 pr-3 text-right tabular-nums">
+                {{ percentual(item.diferenca, item.base) }}
+              </td>
+              <td class="py-2 text-right tabular-nums">
+                {{ item.pendentes }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div
         v-if="carregando"
         class="text-sm text-muted"
       >
@@ -497,6 +771,170 @@ onMounted(() => consultar())
                   variant="subtle"
                 >
                   {{ resultadoApuracao(item).label }}
+                </UBadge>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </UCard>
+
+    <UCard>
+      <div class="mb-4">
+        <h2 class="font-semibold">
+          Devolução de armazenagem · vendas
+        </h2>
+        <p class="mt-1 text-sm text-muted">
+          Resíduo operacional da planilha: litros carregados ambiente − saída convertida a 20 °C. Não é sobra física do tanque.
+        </p>
+      </div>
+      <div
+        v-if="resumoDevolucoes.length"
+        class="mb-5 overflow-x-auto"
+      >
+        <h3 class="mb-2 font-medium">
+          Resumo mensal por base e produto
+        </h3>
+        <p class="mb-3 text-xs text-muted">
+          Índice = soma dos resíduos ÷ soma dos litros carregados ambiente. Apenas saídas consolidadas pelo CACL entram no resumo.
+        </p>
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b border-default text-left text-muted">
+              <th class="py-2 pr-3 font-medium">
+                Mês
+              </th><th class="py-2 pr-3 font-medium">
+                Base
+              </th><th class="py-2 pr-3 font-medium">
+                Produto
+              </th>
+              <th class="py-2 pr-3 text-right font-medium">
+                Carregado ambiente
+              </th>
+              <th class="py-2 pr-3 text-right font-medium">
+                Resíduo
+              </th>
+              <th class="py-2 pr-3 text-right font-medium">
+                Índice
+              </th>
+              <th class="py-2 text-right font-medium">
+                Pendentes
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="item in resumoDevolucoes"
+              :key="`${item.mes}-${item.baseNome}-${item.produto}`"
+              class="border-b border-default/60"
+            >
+              <td class="py-2 pr-3">
+                {{ item.mes.slice(5) }}/{{ item.mes.slice(0, 4) }}
+              </td>
+              <td class="py-2 pr-3">
+                {{ item.baseNome }}
+              </td>
+              <td class="py-2 pr-3">
+                {{ item.produto }}
+              </td>
+              <td class="py-2 pr-3 text-right tabular-nums">
+                {{ litros(item.base) }} L
+              </td>
+              <td class="py-2 pr-3 text-right tabular-nums">
+                {{ litros(item.diferenca) }} L
+              </td>
+              <td class="py-2 pr-3 text-right tabular-nums">
+                {{ percentual(item.diferenca, item.base) }}
+              </td>
+              <td class="py-2 text-right tabular-nums">
+                {{ item.pendentes }}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div
+        v-if="carregando"
+        class="text-sm text-muted"
+      >
+        Carregando…
+      </div>
+      <div
+        v-else-if="!devolucoes.length"
+        class="text-sm text-muted"
+      >
+        Nenhuma venda encontrada no período.
+      </div>
+      <div
+        v-else
+        class="overflow-x-auto"
+      >
+        <table class="w-full text-sm">
+          <thead>
+            <tr class="border-b border-default text-left text-muted">
+              <th class="py-2 pr-3 font-medium">
+                Data
+              </th><th class="py-2 pr-3 font-medium">
+                Ordem
+              </th>
+              <th class="py-2 pr-3 font-medium">
+                Produto
+              </th><th class="py-2 pr-3 font-medium">
+                Cliente
+              </th>
+              <th class="py-2 pr-3 text-right font-medium">
+                Carregado ambiente
+              </th>
+              <th class="py-2 pr-3 text-right font-medium">
+                Saída 20 °C
+              </th>
+              <th class="py-2 pr-3 text-right font-medium">
+                Resíduo
+              </th>
+              <th class="py-2 pr-3 text-right font-medium">
+                Índice
+              </th>
+              <th class="py-2 font-medium">
+                Estado
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr
+              v-for="item in devolucoes"
+              :key="item.chave"
+              class="border-b border-default/60"
+            >
+              <td class="py-2.5 pr-3">
+                {{ item.data.split('-').reverse().join('/') }}
+              </td>
+              <td class="py-2.5 pr-3">
+                #{{ item.ordem ?? '—' }}
+              </td>
+              <td class="py-2.5 pr-3">
+                {{ item.produto }}
+              </td>
+              <td class="py-2.5 pr-3">
+                {{ item.cliente }}
+              </td>
+              <td class="py-2.5 pr-3 text-right tabular-nums">
+                {{ item.ambiente == null ? '—' : `${litros(item.ambiente)} L` }}
+              </td>
+              <td class="py-2.5 pr-3 text-right tabular-nums">
+                {{ item.vinte == null ? '—' : `${litros(item.vinte)} L` }}
+              </td>
+              <td class="py-2.5 pr-3 text-right tabular-nums font-semibold">
+                {{ item.residuo == null ? '—' : `${litros(item.residuo)} L` }}
+              </td>
+              <td class="py-2.5 pr-3 text-right tabular-nums">
+                {{ item.residuo == null || item.ambiente == null ? '—' : percentual(item.residuo, item.ambiente) }}
+              </td>
+              <td class="py-2.5">
+                <UBadge
+                  :color="item.consolidado ? 'success' : 'warning'"
+                  variant="subtle"
+                >
+                  {{ item.consolidado ? 'CACL emitido' : item.ambiente == null ? 'Certificado pendente' : 'Provisório' }}
                 </UBadge>
               </td>
             </tr>

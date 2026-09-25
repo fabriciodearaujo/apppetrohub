@@ -40,7 +40,7 @@ export function useConversao() {
     const grau = tcv[0].grau_alcol_gl == null ? null : Number(tcv[0].grau_alcol_gl)
     const fonte = `${tcd.fonte} + ${tcv[0].fonte}`
 
-    return { dens20, fcv, grau, fonte }
+    return { dens20, densidadeTabela: Number(tcv[0].densid_vinte), fcv, grau, fonte }
   }
 
   async function lookupPetroleo(temp: number, densObs: number, tempFcv = temp) {
@@ -59,6 +59,26 @@ export function useConversao() {
       dens20,
       fcv,
       fonte: `${tcd.fonte} + ${tcv[0].fonte}`
+    }
+  }
+
+  /** Consulta detalhada da mesma TCV usada pelo Laboratório, sem gravar medição. */
+  async function lookupPetroleoDetalhado(temp: number, densObs: number, tempFcv: number) {
+    const tcd = await lookupDens20Petroleo(temp, densObs)
+    const { data: tcv, error } = await client.rpc('lookup_tcv_petroleo_detalhe', {
+      p_temp: tempFcv,
+      p_dens20: tcd.dens20
+    })
+    if (error) throw new Error(error.message)
+    const linha = tcv?.[0]
+    if (linha?.fcv == null || linha.densid_vinte == null) {
+      throw new Error('A TCV de petróleo não cobre os dados informados.')
+    }
+    return {
+      dens20: tcd.dens20,
+      densidadeTabela: Number(linha.densid_vinte),
+      fcv: Number(linha.fcv),
+      fonte: `${tcd.fonte} + ${linha.fonte}`
     }
   }
 
@@ -87,5 +107,5 @@ export function useConversao() {
     }
   }
 
-  return { lookupAlcool, lookupPetroleo, lookupCacl }
+  return { lookupAlcool, lookupPetroleo, lookupPetroleoDetalhado, lookupCacl }
 }

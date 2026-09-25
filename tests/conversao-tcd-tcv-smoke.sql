@@ -4,6 +4,8 @@ begin;
 do $$
 declare
   v_valor numeric;
+  v_densidade_tcv numeric;
+  v_fcv_legado numeric;
   v_bloqueou boolean := false;
 begin
   -- Exemplo da Tabela I/ANP: 0,7852 g/mL a 26 °C interpola para
@@ -22,6 +24,27 @@ begin
 
   if v_valor is distinct from 0.9951 then
     raise exception 'TCV petróleo: esperado 0.9951, obtido %', v_valor;
+  end if;
+
+  -- Calculadora de Correção: a consulta detalhada devolve a coluna usada,
+  -- mas o lookup do Laboratório continua retornando o mesmo FCV.
+  select densid_vinte into v_valor
+  from public.lookup_tcd_petroleo(29.5, 713);
+  if v_valor is distinct from 720.9 then
+    raise exception 'TCD gasolina: esperado 720.9, obtido %', v_valor;
+  end if;
+
+  select d.fcv, d.densid_vinte into v_valor, v_densidade_tcv
+  from public.lookup_tcv_petroleo_detalhe(33, 720.9) d;
+  select fcv into v_fcv_legado
+  from public.lookup_tcv_petroleo(33, 720.9);
+  if v_valor is distinct from 0.9847 or v_densidade_tcv is distinct from 720
+    or v_fcv_legado is distinct from v_valor then
+    raise exception 'TCV gasolina: FCV %, coluna %, FCV laboratório %',
+      v_valor, v_densidade_tcv, v_fcv_legado;
+  end if;
+  if round(62350 * v_valor, 3) is distinct from 61396.045 then
+    raise exception 'Volume a 20 °C da calculadora não confere.';
   end if;
 
   -- B100: a análise observada resulta em 878,4 kg/m³ a 20 °C.
@@ -73,6 +96,7 @@ begin
 
   -- O algoritmo antigo devolvia a linha mais próxima até fora da tabela.
   -- Agora esse cenário deve falhar explicitamente.
+  v_bloqueou := false;
   begin
     perform * from public.lookup_tcd_petroleo(10, 785);
   exception when others then

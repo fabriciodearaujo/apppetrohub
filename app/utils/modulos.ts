@@ -92,6 +92,7 @@ export const CARDS_CATALOGO: CardCatalogo[] = [
 
   // Lab / Fin / Almox
   { tipo: 'temp_dens_media', titulo: 'Temp. / dens. média', sessao: 'Laboratório', descricao: 'Médias de temperatura e densidade', icone: 'i-lucide-thermometer', ordem: 10, rota: '/laboratorio/temp-densidade' },
+  { tipo: 'calculadora_correcao', titulo: 'Calculadora de Correção', sessao: 'Laboratório', descricao: 'Consulta rápida de densidade e FCV a 20 °C', icone: 'i-lucide-calculator', ordem: 15, rota: '/laboratorio/calculadora-correcao' },
   { tipo: 'analise_conformidade', titulo: 'Análise de conformidade', sessao: 'Laboratório', descricao: 'Conformidade de amostras', icone: 'i-lucide-badge-check', ordem: 20, rota: '/laboratorio/conformidade' },
   { tipo: 'conta_corrente_refinarias', titulo: 'Conta-corrente refinarias', sessao: 'Financeiro', descricao: 'Lançamentos e saldo', icone: 'i-lucide-landmark', ordem: 10, rota: '/financeiro/conta-corrente' },
   { tipo: 'frascos_amostra', titulo: 'Frascos de amostra', sessao: 'Almoxarifado', descricao: 'Controle de frascos', icone: 'i-lucide-test-tube', ordem: 10, rota: '/almoxarifado/frascos' },

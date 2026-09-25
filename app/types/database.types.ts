@@ -2111,6 +2111,10 @@ export interface Database {
         Args: { p_temp: number, p_dens20: number }
         Returns: { fcv: number, fonte: string }[]
       }
+      lookup_tcv_petroleo_detalhe: {
+        Args: { p_temp: number, p_dens20: number }
+        Returns: { fcv: number, densid_vinte: number, fonte: string }[]
+      }
       emitir_cacl_reconciliado: {
         Args: { p_cacl_id: string }
         Returns: {

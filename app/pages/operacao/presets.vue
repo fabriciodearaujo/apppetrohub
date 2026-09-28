@@ -226,9 +226,9 @@ async function salvarComplementar() {
 
 async function removerPreset(p: Preset) {
   const ok = await confirmDialog({
-    title: "Desativar",
+    title: 'Desativar',
     description: `Desativar preset ${p.preset_ref}?`,
-    confirmLabel: "Desativar"
+    confirmLabel: 'Desativar'
   })
   if (!ok) return
   await client.from('presets').update({ ativo: false }).eq('id', p.id)

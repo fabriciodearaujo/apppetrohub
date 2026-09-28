@@ -93,7 +93,7 @@ onMounted(() => {
           Estoque geral
         </h1>
         <p class="text-sm text-muted mt-1">
-          Saldos por produto no terminal (RPC estoque_geral_periodo). Valores a 20 °C.
+          Saldos por produto no terminal (RPC estoque_geral_periodo). Valores a 20 °C.
         </p>
       </div>
       <UButton

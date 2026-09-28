@@ -156,9 +156,9 @@ async function salvar() {
 
 async function remover(r: Row) {
   const ok = await confirmDialog({
-    title: "Excluir",
-    description: "Excluir ordem de serviço?",
-    confirmLabel: "Excluir"
+    title: 'Excluir',
+    description: 'Excluir ordem de serviço?',
+    confirmLabel: 'Excluir'
   })
   if (!ok) return
   await client.from('os_manutencao').delete().eq('id', r.id)

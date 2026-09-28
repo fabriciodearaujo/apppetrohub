@@ -125,9 +125,9 @@ async function salvar() {
 
 async function remover(p: Preco) {
   const ok = await confirmDialog({
-    title: "Excluir",
-    description: "Excluir este preço?",
-    confirmLabel: "Excluir"
+    title: 'Excluir',
+    description: 'Excluir este preço?',
+    confirmLabel: 'Excluir'
   })
   if (!ok) return
   await client.from('tabela_precos_refinaria').delete().eq('id', p.id)

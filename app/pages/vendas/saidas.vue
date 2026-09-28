@@ -16,7 +16,7 @@ type Row = {
   saida_amb: number | null
   placa: string[] | null
   nota_fiscal: string | null
-  produtos: { nome: string; nome_dois: string | null } | null
+  produtos: { nome: string, nome_dois: string | null } | null
 }
 
 const dataIni = ref(new Date().toISOString().slice(0, 10))

@@ -22,7 +22,7 @@ type Row = {
   terminal_orig_id: string | null
   terminal_dest_id: string | null
   produto_id: string | null
-  produtos: { nome: string; nome_dois: string | null } | null
+  produtos: { nome: string, nome_dois: string | null } | null
 }
 
 const dataIni = ref(new Date().toISOString().slice(0, 10))

@@ -184,9 +184,9 @@ async function salvar() {
 
 async function remover(l: Lanc) {
   const ok = await confirmDialog({
-    title: "Excluir",
-    description: "Excluir lançamento?",
-    confirmLabel: "Excluir"
+    title: 'Excluir',
+    description: 'Excluir lançamento?',
+    confirmLabel: 'Excluir'
   })
   if (!ok) return
   await client.from('conta_corrente_lancamentos').delete().eq('id', l.id)

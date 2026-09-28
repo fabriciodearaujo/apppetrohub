@@ -23,7 +23,7 @@ export type MovFiscal = Pick<
   | 'terminal_orig_id'
   | 'terminal_dest_id'
 > & {
-  produtos?: { nome: string; nome_dois: string | null } | null
+  produtos?: { nome: string, nome_dois: string | null } | null
 }
 
 export type LinhaFiscal = {

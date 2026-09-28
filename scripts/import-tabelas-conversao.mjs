@@ -128,8 +128,8 @@ function batchInsert(table, columns, rows, batchSize = 500) {
     const chunk = rows.slice(i, i + batchSize)
     const values = chunk.map(r => `(${columns.map(c => sqlNum(r[c])).join(', ')})`).join(',\n  ')
     parts.push(
-      `insert into public.${table} (${columns.join(', ')}) values\n  ${values}\n` +
-      `on conflict do nothing;`
+      `insert into public.${table} (${columns.join(', ')}) values\n  ${values}\n`
+      + `on conflict do nothing;`
     )
   }
   return parts.join('\n\n')

@@ -126,9 +126,9 @@ async function salvar() {
 
 async function remover(a: Analise) {
   const ok = await confirmDialog({
-    title: "Excluir",
-    description: "Excluir análise?",
-    confirmLabel: "Excluir"
+    title: 'Excluir',
+    description: 'Excluir análise?',
+    confirmLabel: 'Excluir'
   })
   if (!ok) return
   await client.from('analises_conformidade').delete().eq('id', a.id)

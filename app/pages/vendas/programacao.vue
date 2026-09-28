@@ -27,7 +27,7 @@ type Row = {
     veic_parcial: boolean
     status_term_orig: string
   } | null
-  produtos: { nome: string; nome_dois: string | null; codigo: string | null } | null
+  produtos: { nome: string, nome_dois: string | null, codigo: string | null } | null
 }
 
 const dataFiltro = ref(new Date().toISOString().slice(0, 10))

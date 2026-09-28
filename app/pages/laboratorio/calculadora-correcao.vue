@@ -145,7 +145,11 @@ async function calcular() {
 
     <UCard>
       <div class="grid gap-5 sm:grid-cols-2">
-        <UFormField label="Produto" required class="sm:col-span-2">
+        <UFormField
+          label="Produto"
+          required
+          class="sm:col-span-2"
+        >
           <USelect
             v-model="form.produtoId"
             :items="produtoItems"
@@ -153,32 +157,80 @@ async function calcular() {
             class="w-full"
           />
         </UFormField>
-        <UFormField label="Temperatura da amostra (°C)" required>
-          <UInput v-model="form.tempAmostra" inputmode="decimal" placeholder="29,5" class="w-full" />
+        <UFormField
+          label="Temperatura da amostra (°C)"
+          required
+        >
+          <UInput
+            v-model="form.tempAmostra"
+            inputmode="decimal"
+            placeholder="29,5"
+            class="w-full"
+          />
         </UFormField>
-        <UFormField label="Densidade observada (kg/L)" required>
-          <UInput v-model="form.densidadeObs" inputmode="decimal" placeholder="0,7130" class="w-full" />
+        <UFormField
+          label="Densidade observada (kg/L)"
+          required
+        >
+          <UInput
+            v-model="form.densidadeObs"
+            inputmode="decimal"
+            placeholder="0,7130"
+            class="w-full"
+          />
         </UFormField>
-        <UFormField label="Temperatura do CT/tanque (°C)" required>
-          <UInput v-model="form.tempCt" inputmode="decimal" placeholder="33,0" class="w-full" />
+        <UFormField
+          label="Temperatura do CT/tanque (°C)"
+          required
+        >
+          <UInput
+            v-model="form.tempCt"
+            inputmode="decimal"
+            placeholder="33,0"
+            class="w-full"
+          />
         </UFormField>
-        <UFormField label="Volume ambiente (L)" hint="Opcional">
-          <LitrosInput v-model="form.volumeAmbiente" placeholder="62.350" class="w-full" />
+        <UFormField
+          label="Volume ambiente (L)"
+          hint="Opcional"
+        >
+          <LitrosInput
+            v-model="form.volumeAmbiente"
+            placeholder="62.350"
+            class="w-full"
+          />
         </UFormField>
       </div>
 
-      <p v-if="erroProdutos" class="mt-4 text-sm text-error">
+      <p
+        v-if="erroProdutos"
+        class="mt-4 text-sm text-error"
+      >
         Não foi possível carregar os produtos: {{ mensagemDeErro(erroProdutos, 'Erro desconhecido') }}
       </p>
-      <p v-if="erro" role="alert" class="mt-4 text-sm text-error">
+      <p
+        v-if="erro"
+        role="alert"
+        class="mt-4 text-sm text-error"
+      >
         {{ erro }}
       </p>
 
       <div class="mt-6 flex flex-wrap gap-3">
-        <UButton icon="i-lucide-calculator" :loading="calculando" :disabled="!!erroProdutos" @click="calcular">
+        <UButton
+          icon="i-lucide-calculator"
+          :loading="calculando"
+          :disabled="!!erroProdutos"
+          @click="calcular"
+        >
           Calcular
         </UButton>
-        <UButton color="neutral" variant="outline" :disabled="calculando" @click="limpar">
+        <UButton
+          color="neutral"
+          variant="outline"
+          :disabled="calculando"
+          @click="limpar"
+        >
           Limpar
         </UButton>
       </div>
@@ -186,22 +238,76 @@ async function calcular() {
 
     <UCard v-if="resultado">
       <template #header>
-        <h2 class="text-lg font-semibold">Resultado da consulta</h2>
+        <h2 class="text-lg font-semibold">
+          Resultado da consulta
+        </h2>
       </template>
       <dl class="grid gap-4 sm:grid-cols-2">
-        <div><dt class="text-sm text-muted">Produto</dt><dd class="font-medium">{{ resultado.produto }}</dd></div>
-        <div><dt class="text-sm text-muted">Temperatura da amostra</dt><dd class="font-medium">{{ decimalFormatado(resultado.tempAmostra, 1) }} °C</dd></div>
-        <div><dt class="text-sm text-muted">Densidade observada</dt><dd class="font-medium">{{ densidadeFormatada(resultado.densidadeObs, 4) }} kg/L</dd></div>
-        <div><dt class="text-sm text-muted">Densidade a 20 °C</dt><dd class="font-medium">{{ densidadeFormatada(resultado.dens20, 4) }} kg/L</dd></div>
-        <div><dt class="text-sm text-muted">Densidade utilizada na TCV</dt><dd class="font-medium">{{ densidadeFormatada(resultado.densidadeTabela, Number.isInteger(resultado.densidadeTabela) ? 3 : 4) }} kg/L</dd></div>
-        <div><dt class="text-sm text-muted">Temperatura do CT/tanque</dt><dd class="font-medium">{{ decimalFormatado(resultado.tempCt, 1) }} °C</dd></div>
+        <div>
+          <dt class="text-sm text-muted">
+            Produto
+          </dt><dd class="font-medium">
+            {{ resultado.produto }}
+          </dd>
+        </div>
+        <div>
+          <dt class="text-sm text-muted">
+            Temperatura da amostra
+          </dt><dd class="font-medium">
+            {{ decimalFormatado(resultado.tempAmostra, 1) }} °C
+          </dd>
+        </div>
+        <div>
+          <dt class="text-sm text-muted">
+            Densidade observada
+          </dt><dd class="font-medium">
+            {{ densidadeFormatada(resultado.densidadeObs, 4) }} kg/L
+          </dd>
+        </div>
+        <div>
+          <dt class="text-sm text-muted">
+            Densidade a 20 °C
+          </dt><dd class="font-medium">
+            {{ densidadeFormatada(resultado.dens20, 4) }} kg/L
+          </dd>
+        </div>
+        <div>
+          <dt class="text-sm text-muted">
+            Densidade utilizada na TCV
+          </dt><dd class="font-medium">
+            {{ densidadeFormatada(resultado.densidadeTabela, Number.isInteger(resultado.densidadeTabela) ? 3 : 4) }} kg/L
+          </dd>
+        </div>
+        <div>
+          <dt class="text-sm text-muted">
+            Temperatura do CT/tanque
+          </dt><dd class="font-medium">
+            {{ decimalFormatado(resultado.tempCt, 1) }} °C
+          </dd>
+        </div>
         <div class="rounded-lg border border-primary/20 bg-primary/5 p-3 sm:col-span-2">
-          <dt class="text-sm text-muted">Fator de Correção de Volume (FCV)</dt>
-          <dd class="text-2xl font-semibold text-primary">{{ decimalFormatado(resultado.fcv, 4) }}</dd>
+          <dt class="text-sm text-muted">
+            Fator de Correção de Volume (FCV)
+          </dt>
+          <dd class="text-2xl font-semibold text-primary">
+            {{ decimalFormatado(resultado.fcv, 4) }}
+          </dd>
         </div>
         <template v-if="resultado.volumeAmbiente !== null && resultado.volume20 !== null">
-          <div><dt class="text-sm text-muted">Volume ambiente</dt><dd class="font-medium">{{ decimalFormatado(resultado.volumeAmbiente, Number.isInteger(resultado.volumeAmbiente) ? 0 : 3) }} L</dd></div>
-          <div><dt class="text-sm text-muted">Volume a 20 °C = ambiente × FCV</dt><dd class="font-semibold">{{ decimalFormatado(resultado.volume20, 3) }} L</dd></div>
+          <div>
+            <dt class="text-sm text-muted">
+              Volume ambiente
+            </dt><dd class="font-medium">
+              {{ decimalFormatado(resultado.volumeAmbiente, Number.isInteger(resultado.volumeAmbiente) ? 0 : 3) }} L
+            </dd>
+          </div>
+          <div>
+            <dt class="text-sm text-muted">
+              Volume a 20 °C = ambiente × FCV
+            </dt><dd class="font-semibold">
+              {{ decimalFormatado(resultado.volume20, 3) }} L
+            </dd>
+          </div>
         </template>
       </dl>
     </UCard>

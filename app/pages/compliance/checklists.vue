@@ -144,9 +144,9 @@ async function salvar() {
 
 async function remover(r: Row) {
   const ok = await confirmDialog({
-    title: "Excluir",
-    description: "Excluir checklist?",
-    confirmLabel: "Excluir"
+    title: 'Excluir',
+    description: 'Excluir checklist?',
+    confirmLabel: 'Excluir'
   })
   if (!ok) return
   await client.from('checklists_compliance').delete().eq('id', r.id)

@@ -16,7 +16,7 @@ type Row = {
   produto_id: string | null
   terminal_orig_id: string | null
   empresa_id: string | null
-  produtos: { nome: string; nome_dois: string | null } | null
+  produtos: { nome: string, nome_dois: string | null } | null
 }
 
 const dataIni = ref(new Date().toISOString().slice(0, 10))
@@ -75,7 +75,6 @@ const enriquecidas = computed(() =>
 const totalAditivo = computed(() =>
   enriquecidas.value.reduce((s, r) => s + r.aditivoCalc, 0)
 )
-
 </script>
 
 <template>

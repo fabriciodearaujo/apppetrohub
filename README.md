@@ -4,6 +4,8 @@ Sistema operacional para bases de combustíveis, desenvolvido em Nuxt e integrad
 
 O Petrohub foi criado como uma aplicação nova; não depende da infraestrutura Flutter legada. Cada instalação deve utilizar um projeto Supabase configurado pelas migrations deste repositório.
 
+O [PRD do PetroHub](docs/PRD.md) reúne objetivos, fluxos e regras de negócio. O [TRD do núcleo operacional](docs/TRD.md) mapeia implementação, contratos técnicos e testes. Ambos estão em rascunho e identificam decisões ainda pendentes de validação.
+
 ## Stack atual
 
 - Nuxt 4.5.x e Vue 3, com Composition API e TypeScript

@@ -55,7 +55,7 @@ export const CARDS_CATALOGO: CardCatalogo[] = [
   { tipo: 'tabelas_arqueacao', titulo: 'Tabelas de arqueação', sessao: 'Operação', descricao: 'Curvas oficiais dos tanques', icone: 'i-lucide-ruler', ordem: 45, rota: '/estoques/arqueacao' },
   { tipo: 'estoque_por_tanque', titulo: 'Estoque por tanque', sessao: 'Operação', descricao: 'Saldo por tanque', icone: 'i-lucide-layers', ordem: 50, rota: '/estoques/por-tanque' },
   { tipo: 'estoque_produto', titulo: 'Estoque por produto', sessao: 'Operação', descricao: 'Saldo por produto', icone: 'i-lucide-droplets', ordem: 60, rota: '/estoques/geral' },
-  { tipo: 'resultados', titulo: 'Resultados', sessao: 'Operação', descricao: 'Resultados operacionais', icone: 'i-lucide-chart-line', ordem: 70, rota: '/operacao/resultados' },
+  { tipo: 'resultados', titulo: 'Sobras e perdas', sessao: 'Operação', descricao: 'Indicadores e relatórios operacionais', icone: 'i-lucide-chart-no-axes-combined', ordem: 70, rota: '/relatorios/sobras-perdas' },
   { tipo: 'registro_preset', titulo: 'Registro de preset', sessao: 'Operação', descricao: 'Presets diários', icone: 'i-lucide-sliders-horizontal', ordem: 80, rota: '/operacao/presets' },
   { tipo: 'gestao_bombeios', titulo: 'Gestão de bombeios', sessao: 'Operação', descricao: 'Bombeios e rateio', icone: 'i-lucide-waves', ordem: 90, rota: '/operacao/bombeios' },
   { tipo: 'calculadora_arqueacao', titulo: 'Calculadora de arqueação', sessao: 'Operação', descricao: 'Cálculo volumétrico', icone: 'i-lucide-calculator', ordem: 100, rota: '/operacao/calculadora' },

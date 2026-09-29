@@ -2005,8 +2005,69 @@ export interface Database {
         Relationships: []
       }
     }
-    Views: Record<string, never>
+    Views: {
+      vw_sobras_perdas_eventos: {
+        Row: {
+          tipo_resultado: string
+          evento_id: string
+          movimentacao_id: string | null
+          ordem_id: string | null
+          analise_id: string | null
+          cacl_id: string | null
+          data_operacional: string
+          terminal_id: string | null
+          terminal_nome: string | null
+          empresa_id: string | null
+          empresa_nome: string | null
+          produto_id: string | null
+          produto_nome: string | null
+          tanque_id: string | null
+          tanque_referencia: string | null
+          referencia: string
+          resultado_litros: number | null
+          movimentacao_base_litros: number | null
+          percentual: number | null
+          status: string
+          detalhes: Json
+        }
+        Relationships: []
+      }
+    }
     Functions: {
+      consultar_sobras_perdas: {
+        Args: {
+          p_data_inicial: string
+          p_data_final: string
+          p_terminal_ids?: string[] | null
+          p_produto_ids?: string[] | null
+          p_tanque_ids?: string[] | null
+          p_tipos?: string[] | null
+          p_status?: string[] | null
+        }
+        Returns: {
+          tipo_resultado: string
+          evento_id: string
+          movimentacao_id: string | null
+          ordem_id: string | null
+          analise_id: string | null
+          cacl_id: string | null
+          data_operacional: string
+          terminal_id: string | null
+          terminal_nome: string | null
+          empresa_id: string | null
+          empresa_nome: string | null
+          produto_id: string | null
+          produto_nome: string | null
+          tanque_id: string | null
+          tanque_referencia: string | null
+          referencia: string
+          resultado_litros: number | null
+          movimentacao_base_litros: number | null
+          percentual: number | null
+          status: string
+          detalhes: Json
+        }[]
+      }
       criar_ordens_por_produto: {
         Args: { p_ordem: Json, p_compartimentos: Json }
         Returns: {

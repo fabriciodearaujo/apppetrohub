@@ -192,12 +192,12 @@ onMounted(() => {
       </div>
       <div class="flex gap-2">
         <UButton
-          to="/estoques/contabil-fisico"
+          to="/relatorios/sobras-perdas"
           variant="soft"
           color="neutral"
           icon="i-lucide-arrow-left-right"
         >
-          Descargas e vendas
+          Visão consolidada
         </UButton>
         <UButton
           to="/sessoes/operacao"

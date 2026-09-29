@@ -432,12 +432,12 @@ onMounted(() => consultar())
       </div>
       <div class="flex gap-2">
         <UButton
-          to="/operacao/resultados"
+          to="/relatorios/sobras-perdas"
           variant="soft"
           color="neutral"
           icon="i-lucide-chart-column"
         >
-          Resultado dos tanques
+          Visão consolidada
         </UButton>
         <UButton
           to="/sessoes/estoques"

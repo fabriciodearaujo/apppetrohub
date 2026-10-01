@@ -352,6 +352,11 @@ function fmtDensidade(n: number | null | undefined) {
   return (n < 10 ? n : n / 1000).toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })
 }
 
+function fmtFcv(n: number | null | undefined) {
+  if (n == null) return '—'
+  return Number(n).toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 })
+}
+
 function fmtLitros(n: number | null | undefined) {
   return n == null ? '—' : n.toLocaleString('pt-BR', { maximumFractionDigits: 3 })
 }
@@ -450,6 +455,12 @@ function fmtLitros(n: number | null | undefined) {
               <th class="py-2 pr-3 font-medium">
                 T. CT
               </th>
+              <th
+                class="py-2 pr-3 font-medium"
+                title="Fator de correção de volume"
+              >
+                FCV
+              </th>
               <th class="py-2 pr-3 font-medium">
                 Terminal
               </th>
@@ -514,6 +525,12 @@ function fmtLitros(n: number | null | undefined) {
                 <td class="py-3 pr-3">
                   {{ fmt(m.temp_ct) }}
                 </td>
+                <td
+                  class="py-3 pr-3 font-mono tabular-nums"
+                  title="Fator de correção de volume"
+                >
+                  {{ fmtFcv(m.fator_correcao) }}
+                </td>
                 <td class="py-3 pr-3">
                   {{ nomeTerminal(m.terminal_id) }}
                 </td>
@@ -551,7 +568,7 @@ function fmtLitros(n: number | null | undefined) {
               </tr>
               <tr v-if="detalhesMedicaoId === m.id">
                 <td
-                  colspan="9"
+                  colspan="10"
                   class="bg-elevated/40 p-4"
                 >
                   <p class="text-sm font-medium mb-3">

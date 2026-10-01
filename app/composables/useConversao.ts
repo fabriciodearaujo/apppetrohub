@@ -27,20 +27,27 @@ export function useConversao() {
   }
 
   async function lookupAlcool(temp: number, densObs: number, tempFcv = temp) {
-    const tcd = await lookupDens20Alcool(temp, densObs)
-    const dens20 = tcd.dens20
-
-    const { data: tcv, error: erroTcv } = await client.rpc('lookup_tcv_alcool', {
-      p_temp: tempFcv,
-      p_dens20: dens20
+    const dens = normalizarDens(densObs)
+    const { data, error } = await client.rpc('calcular_correcao_alcool_nbr5992', {
+      p_temp_amostra: temp,
+      p_dens: dens,
+      p_temp_ct: tempFcv
     })
-    if (erroTcv) throw new Error(erroTcv.message)
-    if (tcv?.[0]?.fcv == null) throw new Error('A TCV de álcool não cobre os dados informados.')
-    const fcv = Number(tcv[0].fcv)
-    const grau = tcv[0].grau_alcol_gl == null ? null : Number(tcv[0].grau_alcol_gl)
-    const fonte = `${tcd.fonte} + ${tcv[0].fonte}`
+    if (error) throw new Error(error.message)
+    const calculo = data?.[0]
+    if (calculo?.densid_vinte == null || calculo.fcv == null) {
+      throw new Error('Não foi possível calcular a correção do etanol pela ABNT NBR 5992:2016.')
+    }
 
-    return { dens20, densidadeTabela: Number(tcv[0].densid_vinte), fcv, grau, fonte }
+    return {
+      dens20: Number(calculo.densid_vinte),
+      densidadeTabela: Number(calculo.densid_vinte),
+      densidadeCt: Number(calculo.densid_ct),
+      fcv: Number(calculo.fcv),
+      grau: calculo.grau_alcool_gl == null ? null : Number(calculo.grau_alcool_gl),
+      grauInpm: calculo.grau_alcool_inpm == null ? null : Number(calculo.grau_alcool_inpm),
+      fonte: calculo.fonte
+    }
   }
 
   async function lookupPetroleo(temp: number, densObs: number, tempFcv = temp) {

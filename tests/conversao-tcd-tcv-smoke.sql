@@ -79,7 +79,7 @@ begin
     raise exception 'TCV petróleo aceitou densidade fora da última coluna.';
   end if;
 
-  -- Caso operacional de etanol já conferido com a planilha da base.
+  -- Caso operacional de etanol conferido pelo modelo da ABNT NBR 5992:2016.
   select densid_vinte into v_valor
   from public.lookup_tcd_alcool(22.5, 806);
 
@@ -90,8 +90,17 @@ begin
   select fcv into v_valor
   from public.lookup_tcv_alcool(23, 808.2);
 
-  if v_valor is distinct from 0.9967 then
-    raise exception 'TCV álcool: esperado 0.9967, obtido %', v_valor;
+  if v_valor is distinct from 0.9968 then
+    raise exception 'TCV álcool: esperado 0.9968, obtido %', v_valor;
+  end if;
+
+  -- Caso que a grade importada recusava em 35,5 °C por terminar em
+  -- 776 kg/m³. O modelo contínuo deve aceitar e calcular sem extrapolação.
+  select c.densid_vinte, c.fcv into v_densidade_tcv, v_valor
+  from public.calcular_correcao_alcool_nbr5992(35.3, 798, 37) c;
+  if v_densidade_tcv is distinct from 811.4 or v_valor is distinct from 0.9816 then
+    raise exception 'NBR 5992/etanol hidratado: densidade %, FCV %',
+      v_densidade_tcv, v_valor;
   end if;
 
   -- O algoritmo antigo devolvia a linha mais próxima até fora da tabela.

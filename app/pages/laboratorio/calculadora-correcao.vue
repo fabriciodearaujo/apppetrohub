@@ -41,6 +41,11 @@ type Resultado = {
   fcv: number
   volumeAmbiente: number | null
   volume20: number | null
+  alcool: boolean
+  densidadeCt: number | null
+  grauInpm: number | null
+  grauGl: number | null
+  fonte: string
 }
 
 const resultado = ref<Resultado | null>(null)
@@ -110,7 +115,18 @@ async function calcular() {
       tempCt: valores.temp_ct,
       fcv: conversao.fcv,
       volumeAmbiente: volume,
-      volume20: volume === null ? null : volume20FromAmb(volume, conversao.fcv)
+      volume20: volume === null ? null : volume20FromAmb(volume, conversao.fcv),
+      alcool: !!produto.tabela_alcool,
+      densidadeCt: 'densidadeCt' in conversao && typeof conversao.densidadeCt === 'number'
+        ? conversao.densidadeCt
+        : null,
+      grauInpm: 'grauInpm' in conversao && typeof conversao.grauInpm === 'number'
+        ? conversao.grauInpm
+        : null,
+      grauGl: 'grau' in conversao && typeof conversao.grau === 'number'
+        ? conversao.grau
+        : null,
+      fonte: conversao.fonte
     }
   } catch (e) {
     if (numeroConsulta === consultaAtual) {
@@ -130,7 +146,7 @@ async function calcular() {
           Calculadora de Correção
         </h1>
         <p class="mt-1 text-sm text-muted">
-          Consulta rápida às mesmas tabelas TCD/TCV utilizadas pelo Laboratório. Nenhum lançamento é criado.
+          Consulta rápida ao mesmo método de correção utilizado pelo Laboratório. Nenhum lançamento é criado.
         </p>
       </div>
       <UButton
@@ -273,9 +289,30 @@ async function calcular() {
         </div>
         <div>
           <dt class="text-sm text-muted">
-            Densidade utilizada na TCV
+            {{ resultado.alcool ? 'Densidade utilizada no cálculo' : 'Densidade utilizada na TCV' }}
           </dt><dd class="font-medium">
             {{ densidadeFormatada(resultado.densidadeTabela, Number.isInteger(resultado.densidadeTabela) ? 3 : 4) }} kg/L
+          </dd>
+        </div>
+        <div v-if="resultado.densidadeCt !== null">
+          <dt class="text-sm text-muted">
+            Densidade na temperatura do CT
+          </dt><dd class="font-medium">
+            {{ densidadeFormatada(resultado.densidadeCt, 4) }} kg/L
+          </dd>
+        </div>
+        <div v-if="resultado.grauInpm !== null">
+          <dt class="text-sm text-muted">
+            Teor alcoólico INPM
+          </dt><dd class="font-medium">
+            {{ decimalFormatado(resultado.grauInpm, 1) }} °INPM
+          </dd>
+        </div>
+        <div v-if="resultado.grauGl !== null">
+          <dt class="text-sm text-muted">
+            Teor alcoólico GL
+          </dt><dd class="font-medium">
+            {{ decimalFormatado(resultado.grauGl, 1) }} °GL
           </dd>
         </div>
         <div>
@@ -309,6 +346,13 @@ async function calcular() {
             </dd>
           </div>
         </template>
+        <div class="sm:col-span-2">
+          <dt class="text-sm text-muted">
+            Método
+          </dt><dd class="text-sm font-medium">
+            {{ resultado.fonte }}
+          </dd>
+        </div>
       </dl>
     </UCard>
   </div>

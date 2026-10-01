@@ -2160,6 +2160,17 @@ export interface Database {
         Args: { p_temp: number, p_dens20: number }
         Returns: { fcv: number, densid_vinte: number, grau_alcol_gl: number | null, fonte: string }[]
       }
+      calcular_correcao_alcool_nbr5992: {
+        Args: { p_temp_amostra: number, p_dens: number, p_temp_ct: number }
+        Returns: {
+          densid_vinte: number
+          densid_ct: number
+          fcv: number
+          grau_alcool_inpm: number
+          grau_alcool_gl: number
+          fonte: string
+        }[]
+      }
       lookup_tcd_alcool: {
         Args: { p_temp: number, p_dens: number }
         Returns: { densid_vinte: number, fonte: string }[]

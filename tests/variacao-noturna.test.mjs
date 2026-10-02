@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { calcularVariacaoNoturna, deslocarDataISO, ocorreuNaNoite } from '../app/utils/variacaoNoturna.ts'
 
-test('compara o fechamento com a abertura seguinte sem chamar a diferença de perda', () => {
+test('usa o fechamento do CACL como abertura da noite e a leitura da manhã como fechamento', () => {
   assert.equal(calcularVariacaoNoturna(56_506, 56_388, 0, 0), -118)
   assert.equal(calcularVariacaoNoturna(121_835, 121_750, 0, 0), -85)
   assert.equal(calcularVariacaoNoturna(123_407, 123_407, 0, 0), 0)

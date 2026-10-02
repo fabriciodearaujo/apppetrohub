@@ -40,10 +40,10 @@ export function ocorreuNaNoite(
 }
 
 export function calcularVariacaoNoturna(
-  fechamento20: number,
   abertura20: number,
+  fechamento20: number,
   entradas20: number,
   saidas20: number
 ): number {
-  return Number((abertura20 - (fechamento20 + entradas20 - saidas20)).toFixed(3))
+  return Number((fechamento20 - (abertura20 + entradas20 - saidas20)).toFixed(3))
 }

@@ -1670,6 +1670,8 @@ export interface Database {
           id: string
           num_controle: number | null
           data: string
+          data_referencia: string | null
+          finalidade: string | null
           horario: string | null
           produto_id: string | null
           tanque_id: string | null
@@ -1694,6 +1696,8 @@ export interface Database {
           id?: string
           num_controle?: number | null
           data?: string
+          data_referencia?: string | null
+          finalidade?: string | null
           horario?: string | null
           produto_id?: string | null
           tanque_id?: string | null
@@ -1718,6 +1722,8 @@ export interface Database {
           id?: string
           num_controle?: number | null
           data?: string
+          data_referencia?: string | null
+          finalidade?: string | null
           horario?: string | null
           produto_id?: string | null
           tanque_id?: string | null

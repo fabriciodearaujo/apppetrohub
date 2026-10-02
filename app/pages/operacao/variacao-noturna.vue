@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
+import { isAlcoolProduto, volume20CaclFromAmb } from '~/utils/conversao'
 import { litros } from '~/utils/estoque'
-import { dataBr } from '~/utils/operacao'
+import { dataBr, numOrNull } from '~/utils/operacao'
 import {
   calcularVariacaoNoturna,
-  dataHojeSaoPaulo,
+  dataHoraSaoPaulo,
   deslocarDataISO,
   ocorreuNaNoite
 } from '~/utils/variacaoNoturna'
@@ -14,8 +15,10 @@ definePageMeta({ middleware: ['auth'] })
 const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
+const { lookupCacl } = useConversao()
 
 type Cacl = Database['public']['Tables']['cacl']['Row']
+type Medicao = Database['public']['Tables']['medicoes']['Row']
 type Movimento = Pick<Database['public']['Tables']['movimentacoes_tanque']['Row'],
   'tanque_id' | 'data_mov' | 'entrada_vinte' | 'saida_vinte'>
 
@@ -23,24 +26,33 @@ type Linha = {
   tanqueId: string
   tanque: string
   produto: string
+  produtoId: string
   caclFechamentoId: string
-  caclAberturaId: string | null
-  fechamento20: number
-  abertura20: number | null
+  medicaoNoturnaId: string | null
+  abertura20: number
+  fechamento20: number | null
   entradas20: number
   saidas20: number
   esperado20: number | null
   variacao20: number | null
-  horarioFechamento: string
-  horarioAbertura: string | null
+  horarioAbertura: string
+  horarioFechamento: string | null
+  densidadeObservada: number | null
+  temperaturaAmostra: number | null
+  alturaFinal: number | null
+  temperaturaFinal: number | null
 }
 
-const dataAbertura = ref(dataHojeSaoPaulo())
+const dataNoite = ref(deslocarDataISO(dataHoraSaoPaulo(new Date().toISOString()).slice(0, 10), -1))
+const dataLeituraFinal = computed(() => deslocarDataISO(dataNoite.value, 1))
 const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
 const carregando = ref(false)
+const salvando = ref(false)
 const linhas = ref<Linha[]>([])
 const consultado = ref(false)
-const dataFechamento = computed(() => deslocarDataISO(dataAbertura.value, -1))
+const modalAberto = ref(false)
+const linhaEdicao = ref<Linha | null>(null)
+const form = reactive({ altura: '', temperatura: '', horario: '06:00' })
 
 const { data: terminais } = await useAsyncData('variacao-noturna-terminais', async () => {
   const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
@@ -51,6 +63,12 @@ const { data: terminais } = await useAsyncData('variacao-noturna-terminais', asy
 const terminalItems = computed(() => (terminais.value ?? [])
   .filter(terminal => terminal.ativo)
   .map(terminal => ({ label: terminal.nome, value: terminal.id })))
+
+const { data: produtos } = await useAsyncData('variacao-noturna-produtos', async () => {
+  const { data, error } = await client.from('produtos').select('id, nome, nome_dois, tabela_alcool')
+  if (error) throw error
+  return data
+})
 
 const leiturasDisponiveis = computed(() => linhas.value.filter(linha => linha.variacao20 != null))
 const variacaoTotal = computed(() => leiturasDisponiveis.value.reduce((total, linha) => total + (linha.variacao20 ?? 0), 0))
@@ -64,31 +82,30 @@ function sinalLitros(valor: number): string {
 }
 
 async function consultar() {
-  if (!terminalId.value || !dataAbertura.value) {
-    toast.add({ title: 'Selecione o terminal e a data da abertura.', color: 'warning' })
+  if (!terminalId.value || !dataNoite.value) {
+    toast.add({ title: 'Selecione o terminal e a data da noite.', color: 'warning' })
     return
   }
 
   carregando.value = true
   consultado.value = false
   try {
-    const [anteriores, atuais] = await Promise.all([
+    const [anteriores, leituras] = await Promise.all([
       client.from('cacl').select('*')
         .eq('terminal_id', terminalId.value)
         .eq('tipo', 'verificacao')
-        .eq('data', dataFechamento.value)
+        .eq('data', dataNoite.value)
         .eq('status', 'emitido'),
-      client.from('cacl').select('*')
+      client.from('medicoes').select('*')
         .eq('terminal_id', terminalId.value)
-        .eq('tipo', 'verificacao')
-        .eq('data', dataAbertura.value)
-        .in('status', ['pendente', 'aguardando', 'emitido'])
+        .eq('finalidade', 'variacao_noturna')
+        .eq('data_referencia', dataNoite.value)
     ])
     if (anteriores.error) throw anteriores.error
-    if (atuais.error) throw atuais.error
+    if (leituras.error) throw leituras.error
 
     const fechamentos = (anteriores.data ?? []).filter(cacl => cacl.tanque_id && cacl.volume_20_final != null && cacl.horario_final) as Cacl[]
-    const aberturas = new Map((atuais.data ?? []).filter(cacl => cacl.tanque_id).map(cacl => [cacl.tanque_id, cacl as Cacl]))
+    const leiturasMap = new Map((leituras.data ?? []).filter(medicao => medicao.tanque_id).map(medicao => [medicao.tanque_id, medicao as Medicao]))
     const tanquesIds = [...new Set(fechamentos.map(cacl => cacl.tanque_id).filter((id): id is string => !!id))]
 
     if (!tanquesIds.length) {
@@ -97,22 +114,18 @@ async function consultar() {
       return
     }
 
-    const [tanquesResult, produtosResult] = await Promise.all([
-      client.from('tanques').select('id, referencia').in('id', tanquesIds),
-      client.from('produtos').select('id, nome, nome_dois')
-    ])
+    const tanquesResult = await client.from('tanques').select('id, referencia').in('id', tanquesIds)
     if (tanquesResult.error) throw tanquesResult.error
-    if (produtosResult.error) throw produtosResult.error
 
     const movimentos: Movimento[] = []
-    const limiteFim = `${deslocarDataISO(dataAbertura.value, 1)}T12:00:00Z`
+    const limiteFim = `${deslocarDataISO(dataLeituraFinal.value, 1)}T12:00:00Z`
     for (let pagina = 0; ; pagina++) {
       const { data, error } = await client.from('movimentacoes_tanque')
         .select('tanque_id, data_mov, entrada_vinte, saida_vinte')
         .eq('terminal_id', terminalId.value)
         .is('cacl_id', null)
         .in('tanque_id', tanquesIds)
-        .gte('data_mov', `${dataFechamento.value}T00:00:00Z`)
+        .gte('data_mov', `${dataNoite.value}T00:00:00Z`)
         .lt('data_mov', limiteFim)
         .order('data_mov')
         .range(pagina * 1000, pagina * 1000 + 999)
@@ -122,43 +135,48 @@ async function consultar() {
     }
 
     const tanqueMap = new Map((tanquesResult.data ?? []).map(tanque => [tanque.id, tanque.referencia]))
-    const produtoMap = new Map((produtosResult.data ?? []).map(produto => [produto.id, produto.nome_dois || produto.nome]))
+    const produtoMap = new Map((produtos.value ?? []).map(produto => [produto.id, produto.nome_dois || produto.nome]))
 
     linhas.value = fechamentos.map((fechamento) => {
-      const abertura = aberturas.get(fechamento.tanque_id)
-      const horarioFechamento = fechamento.horario_final!
-      const horarioAbertura = abertura?.horario_inicial ?? null
-      const abertura20 = abertura?.volume_20_inicial == null || !horarioAbertura
+      const leitura = leiturasMap.get(fechamento.tanque_id)
+      const horarioAbertura = fechamento.horario_final!
+      const horarioFechamento = leitura?.horario ?? null
+      const fechamento20 = leitura?.volume_20 == null || !horarioFechamento
         ? null
-        : numero(abertura.volume_20_inicial)
-      const movimentosNoite = horarioAbertura
+        : numero(leitura.volume_20)
+      const movimentosNoite = horarioFechamento
         ? movimentos.filter(movimento => movimento.tanque_id === fechamento.tanque_id && ocorreuNaNoite(
             movimento.data_mov,
-            dataFechamento.value,
-            horarioFechamento,
-            dataAbertura.value,
-            horarioAbertura
+            dataNoite.value,
+            horarioAbertura,
+            dataLeituraFinal.value,
+            horarioFechamento
           ))
         : []
       const entradas20 = movimentosNoite.reduce((total, movimento) => total + numero(movimento.entrada_vinte), 0)
       const saidas20 = movimentosNoite.reduce((total, movimento) => total + numero(movimento.saida_vinte), 0)
-      const fechamento20 = numero(fechamento.volume_20_final)
-      const esperado20 = abertura20 == null ? null : fechamento20 + entradas20 - saidas20
+      const abertura20 = numero(fechamento.volume_20_final)
+      const esperado20 = fechamento20 == null ? null : abertura20 + entradas20 - saidas20
 
       return {
         tanqueId: fechamento.tanque_id!,
         tanque: tanqueMap.get(fechamento.tanque_id!) || '—',
         produto: produtoMap.get(fechamento.produto_id || '') || '—',
+        produtoId: fechamento.produto_id || '',
         caclFechamentoId: fechamento.id,
-        caclAberturaId: abertura?.id ?? null,
-        fechamento20,
+        medicaoNoturnaId: leitura?.id ?? null,
         abertura20,
+        fechamento20,
         entradas20,
         saidas20,
         esperado20,
-        variacao20: abertura20 == null ? null : calcularVariacaoNoturna(fechamento20, abertura20, entradas20, saidas20),
+        variacao20: fechamento20 == null ? null : calcularVariacaoNoturna(abertura20, fechamento20, entradas20, saidas20),
         horarioFechamento,
-        horarioAbertura
+        horarioAbertura,
+        densidadeObservada: fechamento.densidade_observada_final,
+        temperaturaAmostra: fechamento.temperatura_amostra_final,
+        alturaFinal: leitura?.altura_total_cm ?? null,
+        temperaturaFinal: leitura?.temperatura_tanque ?? null
       }
     }).sort((a, b) => a.tanque.localeCompare(b.tanque))
     consultado.value = true
@@ -167,6 +185,83 @@ async function consultar() {
     toast.add({ title: erro instanceof Error ? erro.message : 'Não foi possível consultar as leituras noturnas.', color: 'error' })
   } finally {
     carregando.value = false
+  }
+}
+
+function abrirLeitura(linha: Linha) {
+  linhaEdicao.value = linha
+  form.altura = linha.alturaFinal == null ? '' : String(linha.alturaFinal)
+  form.temperatura = linha.temperaturaFinal == null ? '' : String(linha.temperaturaFinal)
+  form.horario = linha.horarioFechamento?.slice(0, 5) || '06:00'
+  modalAberto.value = true
+}
+
+async function salvarLeitura() {
+  const linha = linhaEdicao.value
+  const altura = numOrNull(form.altura.replace(',', '.'))
+  const temperatura = numOrNull(form.temperatura.replace(',', '.'))
+  if (!linha || !terminalId.value || altura == null || altura < 0 || temperatura == null || !form.horario) {
+    toast.add({ title: 'Informe altura, temperatura do tanque e horário válidos.', color: 'warning' })
+    return
+  }
+  if (!linha.produtoId || linha.densidadeObservada == null || linha.temperaturaAmostra == null) {
+    toast.add({ title: 'O fechamento do CACL precisa conter produto, densidade e temperatura da amostra.', color: 'warning' })
+    return
+  }
+  const produto = produtos.value?.find(item => item.id === linha.produtoId)
+  if (!produto) {
+    toast.add({ title: 'Produto do tanque não encontrado.', color: 'warning' })
+    return
+  }
+
+  salvando.value = true
+  try {
+    const arqueacao = await client.rpc('consultar_volume_arqueacao', {
+      p_tanque_id: linha.tanqueId,
+      p_altura_mm: Number((altura * 10).toFixed(3))
+    })
+    if (arqueacao.error) throw arqueacao.error
+    const ambiente = arqueacao.data?.[0]?.volume_l
+    if (ambiente == null) throw new Error('A arqueação não retornou volume para a altura informada.')
+
+    const correcao = await lookupCacl(
+      linha.produtoId,
+      linha.temperaturaAmostra,
+      linha.densidadeObservada,
+      temperatura,
+      isAlcoolProduto(produto)
+    )
+    const payload = {
+      data: dataLeituraFinal.value,
+      data_referencia: dataNoite.value,
+      finalidade: 'variacao_noturna',
+      horario: form.horario,
+      produto_id: linha.produtoId,
+      tanque_id: linha.tanqueId,
+      terminal_id: terminalId.value,
+      usuario_id: auth.usuario?.id || null,
+      bombeio_id: null,
+      altura_total_cm: altura,
+      temperatura_tanque: temperatura,
+      densidade_observada: linha.densidadeObservada,
+      temperatura_amostra: linha.temperaturaAmostra,
+      densidade_20: correcao.dens20,
+      fcv: correcao.fcv,
+      volume_ambiente: Number(ambiente),
+      volume_20: volume20CaclFromAmb(Number(ambiente), correcao.fcv),
+      observacoes: `Leitura final da noite de ${dataBr(dataNoite.value)}. Densidade e temperatura da amostra reutilizadas do fechamento do CACL.`
+    }
+    const resultado = linha.medicaoNoturnaId
+      ? await client.from('medicoes').update(payload).eq('id', linha.medicaoNoturnaId)
+      : await client.from('medicoes').insert(payload)
+    if (resultado.error) throw resultado.error
+    modalAberto.value = false
+    toast.add({ title: `Leitura noturna do ${linha.tanque} registrada.`, color: 'success' })
+    await consultar()
+  } catch (erro) {
+    toast.add({ title: erro instanceof Error ? erro.message : 'Não foi possível registrar a leitura noturna.', color: 'error' })
+  } finally {
+    salvando.value = false
   }
 }
 
@@ -184,7 +279,7 @@ onMounted(() => {
           Variação noturna dos tanques
         </h1>
         <p class="mt-1 text-sm text-muted">
-          Fechamento de um dia × abertura do dia seguinte, a 20 °C. Monitoramento físico separado das sobras e perdas diárias.
+          Fechamento do CACL como abertura da noite × leitura da manhã seguinte como fechamento da noite, a 20 °C.
         </p>
       </div>
       <div class="flex flex-wrap gap-2">
@@ -194,7 +289,7 @@ onMounted(() => {
           color="neutral"
           icon="i-lucide-clipboard-list"
         >
-          Registrar abertura no CACL
+          Ver CACL
         </UButton>
         <UButton
           to="/operacao/resultados"
@@ -212,14 +307,14 @@ onMounted(() => {
       variant="soft"
       icon="i-lucide-moon"
       title="Indicador de comportamento noturno"
-      description="Esta visão é apenas um comparativo físico da noite: não soma sua variação ao resultado diário ou mensal de sobras e perdas. Uma abertura ainda não registrada aparece como pendente."
+      description="A leitura final da noite é independente da abertura do próximo CACL. Sua variação não é somada ao resultado diário ou mensal de sobras e perdas."
     />
 
     <UCard>
       <div class="grid gap-3 sm:grid-cols-3 sm:items-end">
-        <UFormField label="Data da abertura">
+        <UFormField label="Data da noite">
           <UInput
-            v-model="dataAbertura"
+            v-model="dataNoite"
             type="date"
             class="w-full"
           />
@@ -249,7 +344,7 @@ onMounted(() => {
     >
       <UCard>
         <p class="text-sm text-muted">
-          Tanques com fechamento anterior
+          Tanques com CACL fechado
         </p>
         <p class="mt-1 text-2xl font-semibold tabular-nums">
           {{ linhas.length }}
@@ -257,7 +352,7 @@ onMounted(() => {
       </UCard>
       <UCard>
         <p class="text-sm text-muted">
-          Aberturas registradas
+          Fechamentos noturnos registrados
         </p>
         <p class="mt-1 text-2xl font-semibold tabular-nums">
           {{ leiturasDisponiveis.length }} / {{ linhas.length }}
@@ -275,7 +370,7 @@ onMounted(() => {
 
     <UCard v-if="consultado && linhas.length">
       <p class="mb-4 text-sm text-muted">
-        Variação = abertura medida − (fechamento anterior + entradas da noite − saídas da noite). Intervalo: após o fechamento de {{ dataBr(dataFechamento) }} até a abertura de {{ dataBr(dataAbertura) }}.
+        Variação = fechamento medido da noite − (abertura da noite + entradas − saídas). Noite de {{ dataBr(dataNoite) }} para {{ dataBr(dataLeituraFinal) }}.
       </p>
       <div class="overflow-x-auto">
         <table class="w-full min-w-[850px] text-sm">
@@ -288,7 +383,7 @@ onMounted(() => {
                 Produto
               </th>
               <th class="py-2 pr-3 text-right font-medium">
-                Fechamento 20 °C
+                Abertura da noite 20 °C
               </th>
               <th class="py-2 pr-3 text-right font-medium">
                 Entradas noite
@@ -297,13 +392,13 @@ onMounted(() => {
                 Saídas noite
               </th>
               <th class="py-2 pr-3 text-right font-medium">
-                Abertura 20 °C
+                Fechamento da noite 20 °C
               </th>
               <th class="py-2 pr-3 text-right font-medium">
                 Variação
               </th>
               <th class="py-2 font-medium">
-                Leituras
+                Ações
               </th>
             </tr>
           </thead>
@@ -320,16 +415,16 @@ onMounted(() => {
                 {{ linha.produto }}
               </td>
               <td class="py-3 pr-3 text-right tabular-nums">
-                {{ litros(linha.fechamento20) }} L
+                {{ litros(linha.abertura20) }} L
               </td>
               <td class="py-3 pr-3 text-right tabular-nums">
-                {{ linha.abertura20 == null ? '—' : `${litros(linha.entradas20)} L` }}
+                {{ linha.fechamento20 == null ? '—' : `${litros(linha.entradas20)} L` }}
               </td>
               <td class="py-3 pr-3 text-right tabular-nums">
-                {{ linha.abertura20 == null ? '—' : `${litros(linha.saidas20)} L` }}
+                {{ linha.fechamento20 == null ? '—' : `${litros(linha.saidas20)} L` }}
               </td>
               <td class="py-3 pr-3 text-right tabular-nums">
-                {{ linha.abertura20 == null ? 'Pendente' : `${litros(linha.abertura20)} L` }}
+                {{ linha.fechamento20 == null ? 'Pendente' : `${litros(linha.fechamento20)} L` }}
               </td>
               <td class="py-3 pr-3 text-right font-semibold tabular-nums">
                 {{ linha.variacao20 == null ? '—' : sinalLitros(linha.variacao20) }}
@@ -339,16 +434,15 @@ onMounted(() => {
                   <NuxtLink
                     :to="`/operacao/cacl/${linha.caclFechamentoId}`"
                     class="text-primary hover:underline"
-                  >Fechamento</NuxtLink>
-                  <NuxtLink
-                    v-if="linha.caclAberturaId"
-                    :to="`/operacao/cacl/${linha.caclAberturaId}`"
-                    class="text-primary hover:underline"
-                  >Abertura</NuxtLink>
-                  <span
-                    v-else
-                    class="text-muted"
-                  >Aguardando abertura</span>
+                  >CACL de origem</NuxtLink>
+                  <UButton
+                    size="xs"
+                    variant="soft"
+                    icon="i-lucide-ruler"
+                    @click="abrirLeitura(linha)"
+                  >
+                    {{ linha.medicaoNoturnaId ? 'Editar leitura final' : 'Registrar leitura final' }}
+                  </UButton>
                 </div>
               </td>
             </tr>
@@ -361,8 +455,73 @@ onMounted(() => {
       v-else-if="consultado && !linhas.length"
       color="neutral"
       variant="soft"
-      title="Sem fechamento anterior"
-      description="Não há CACL emitido para os tanques deste terminal no dia anterior à abertura selecionada."
+      title="Sem CACL de origem"
+      description="Não há CACL emitido para os tanques deste terminal na data da noite selecionada."
     />
+
+    <UModal
+      v-model:open="modalAberto"
+      :title="`Leitura final da noite · ${linhaEdicao?.tanque || ''}`"
+    >
+      <template #body>
+        <div class="flex flex-col gap-4">
+          <p class="text-sm text-muted">
+            Manhã de {{ dataBr(dataLeituraFinal) }}. A densidade observada e a temperatura da amostra são reutilizadas do fechamento do CACL de {{ dataBr(dataNoite) }}.
+          </p>
+          <div class="grid gap-3 sm:grid-cols-3">
+            <UFormField
+              label="Altura (cm)"
+              required
+            >
+              <UInput
+                v-model="form.altura"
+                inputmode="decimal"
+                placeholder="Ex.: 469,1"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField
+              label="Temp. tanque (°C)"
+              required
+            >
+              <UInput
+                v-model="form.temperatura"
+                inputmode="decimal"
+                placeholder="Ex.: 34"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField
+              label="Horário"
+              required
+            >
+              <UInput
+                v-model="form.horario"
+                type="time"
+                class="w-full"
+              />
+            </UFormField>
+          </div>
+          <p class="text-xs text-muted">
+            Amostra: densidade {{ linhaEdicao?.densidadeObservada ?? '—' }} kg/L · temperatura {{ linhaEdicao?.temperaturaAmostra ?? '—' }} °C.
+          </p>
+          <div class="flex justify-end gap-2">
+            <UButton
+              color="neutral"
+              variant="ghost"
+              @click="modalAberto = false"
+            >
+              Cancelar
+            </UButton>
+            <UButton
+              :loading="salvando"
+              @click="salvarLeitura"
+            >
+              Salvar leitura
+            </UButton>
+          </div>
+        </div>
+      </template>
+    </UModal>
   </div>
 </template>

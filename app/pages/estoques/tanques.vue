@@ -56,12 +56,15 @@ const { data: tanques, pending, refresh } = await useAsyncData('estoques-tanques
     // saldo até hoje = inicial de amanhã; somar mov do dia
     const { data: movDia } = await client
       .from('movimentacoes_tanque')
-      .select('entrada_vinte, saida_vinte')
+      .select('tipo_mov, entrada_vinte, saida_vinte')
       .eq('tanque_id', t.id)
       .gte('data_mov', `${dataRef}T00:00:00`)
       .lte('data_mov', `${dataRef}T23:59:59`)
 
-    const delta = (movDia || []).reduce((s, m) => s + Number(m.entrada_vinte) - Number(m.saida_vinte), 0)
+    const delta = (movDia || []).reduce((s, m) => {
+      if (m.tipo_mov === 'saldo_inicial') return s
+      return s + Number(m.entrada_vinte) - Number(m.saida_vinte)
+    }, 0)
     t.saldo = Number(saldo || 0) + delta
   }))
   return list

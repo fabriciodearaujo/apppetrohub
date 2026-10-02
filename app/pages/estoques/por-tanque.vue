@@ -73,7 +73,7 @@ const { data: saldos, pending: pendingSaldos, refresh: refreshSaldos } = await u
     const ids = lista.map(tanque => tanque.id)
     const { data: movimentosDia, error } = await client
       .from('movimentacoes_tanque')
-      .select('tanque_id, entrada_vinte, saida_vinte')
+      .select('tanque_id, tipo_mov, entrada_vinte, saida_vinte')
       .in('tanque_id', ids)
       .gte('data_mov', `${dataRef.value}T00:00:00`)
       .lte('data_mov', `${dataRef.value}T23:59:59`)
@@ -81,6 +81,7 @@ const { data: saldos, pending: pendingSaldos, refresh: refreshSaldos } = await u
 
     const deltas = new Map<string, number>()
     for (const movimento of movimentosDia ?? []) {
+      if (movimento.tipo_mov === 'saldo_inicial') continue
       const atual = deltas.get(movimento.tanque_id) ?? 0
       deltas.set(
         movimento.tanque_id,
@@ -206,6 +207,7 @@ function alertaDoTanque(item: Tanque) {
 }
 
 function origemMovimentacao(movimento: MovimentoTanque) {
+  if (movimento.tipo_mov === 'saldo_inicial') return 'Saldo inicial'
   if (movimento.analise_id) return 'Certificado'
   if (movimento.cacl_id) return 'CACL'
   if (movimento.bombeio_id) return 'Bombeio'
@@ -213,7 +215,10 @@ function origemMovimentacao(movimento: MovimentoTanque) {
 }
 
 function movimentacaoAvulsa(movimento: MovimentoTanque) {
-  return !movimento.analise_id && !movimento.cacl_id && !movimento.bombeio_id
+  return movimento.tipo_mov !== 'saldo_inicial'
+    && !movimento.analise_id
+    && !movimento.cacl_id
+    && !movimento.bombeio_id
 }
 
 async function atualizarTudo() {

@@ -47,6 +47,15 @@ begin
     raise exception 'Volume a 20 °C da calculadora não confere.';
   end if;
 
+  -- Empate entre colunas pares: 837 kg/m³ fica exatamente entre 836 e 838.
+  -- A regra tabular leva o empate para a coluna superior, retornando 0,9861.
+  select d.fcv, d.densid_vinte into v_valor, v_densidade_tcv
+  from public.lookup_tcv_petroleo_detalhe(37, 837) d;
+  if v_valor is distinct from 0.9861 or v_densidade_tcv is distinct from 838 then
+    raise exception 'TCV S-10/desempate: FCV %, coluna %',
+      v_valor, v_densidade_tcv;
+  end if;
+
   -- B100: a análise observada resulta em 878,4 kg/m³ a 20 °C.
   select densid_vinte into v_valor
   from public.lookup_tcd_petroleo(31.5, 871);

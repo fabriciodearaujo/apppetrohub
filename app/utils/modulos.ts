@@ -50,6 +50,7 @@ export const CARDS_CATALOGO: CardCatalogo[] = [
   // Operação
   { tipo: 'ordens_analise', titulo: 'Ordens / Análises', sessao: 'Operação', descricao: 'Certificados / análises', icone: 'i-lucide-clipboard-list', ordem: 10, rota: '/operacao/certificados' },
   { tipo: 'historico_cacl', titulo: 'Histórico CACL', sessao: 'Operação', descricao: 'Histórico de CACLs', icone: 'i-lucide-history', ordem: 20, rota: '/operacao/cacl' },
+  { tipo: 'variacao_noturna', titulo: 'Variação noturna', sessao: 'Operação', descricao: 'Leituras e comportamento dos tanques durante a noite', icone: 'i-lucide-moon', ordem: 25, rota: '/operacao/variacao-noturna' },
   { tipo: 'tabelas_conversao', titulo: 'Tabelas de conversão', sessao: 'Operação', descricao: 'TCV / TCD', icone: 'i-lucide-table', ordem: 30, rota: '/relatorios/downloads' },
   { tipo: 'tanques', titulo: 'Tanques', sessao: 'Operação', descricao: 'Gestão de tanques', icone: 'i-lucide-cylinder', ordem: 40, rota: '/estoques/tanques' },
   { tipo: 'tabelas_arqueacao', titulo: 'Tabelas de arqueação', sessao: 'Operação', descricao: 'Curvas oficiais dos tanques', icone: 'i-lucide-ruler', ordem: 45, rota: '/estoques/arqueacao' },

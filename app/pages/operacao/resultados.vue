@@ -192,6 +192,14 @@ onMounted(() => {
       </div>
       <div class="flex gap-2">
         <UButton
+          to="/operacao/variacao-noturna"
+          variant="soft"
+          color="neutral"
+          icon="i-lucide-moon"
+        >
+          Variação noturna
+        </UButton>
+        <UButton
           to="/relatorios/sobras-perdas"
           variant="soft"
           color="neutral"

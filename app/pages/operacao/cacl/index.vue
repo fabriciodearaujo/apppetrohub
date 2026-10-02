@@ -536,6 +536,14 @@ function nomeTanque(id: string | null) {
       </div>
       <div class="flex gap-2">
         <UButton
+          to="/operacao/variacao-noturna"
+          variant="soft"
+          color="neutral"
+          icon="i-lucide-moon"
+        >
+          Variação noturna
+        </UButton>
+        <UButton
           to="/sessoes/operacao"
           variant="ghost"
           color="neutral"

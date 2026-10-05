@@ -4,6 +4,7 @@ import {
   TIPOS_CACL,
   colorStatusCacl,
   dataBr,
+  deslocarDiaISO,
   diaSeguinteISO,
   diffVolumes,
   labelStatusCacl,
@@ -11,6 +12,7 @@ import {
 } from '~/utils/operacao'
 import { isAlcoolProduto, volume20CaclFromAmb } from '~/utils/conversao'
 import { litros } from '~/utils/estoque'
+import { dataHojeSaoPaulo } from '~/utils/variacaoNoturna'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -38,15 +40,20 @@ const consultasArqueacao: Record<FaseMedicao, number> = { inicial: 0, final: 0 }
 
 type Cacl = Database['public']['Tables']['cacl']['Row']
 
-const dataFiltro = ref(new Date().toISOString().slice(0, 10))
+const dataFiltro = ref(dataHojeSaoPaulo())
 const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
 const statusFiltro = ref<string | undefined>()
 const open = ref(false)
 const salvando = ref(false)
 const editId = ref<string | null>(null)
+const aberturaHerdada = ref<Cacl | null>(null)
+const aberturaManual = ref(false)
+const buscandoAbertura = ref(false)
+const avisoAbertura = ref('')
+let consultaAbertura = 0
 
 const form = reactive({
-  data: new Date().toISOString().slice(0, 10),
+  data: dataHojeSaoPaulo(),
   tipo: 'verificacao',
   status: 'pendente',
   produto_id: undefined as string | undefined,
@@ -94,6 +101,7 @@ const { data: produtos } = await useAsyncData('op-cacl-prod', async () => {
 })
 
 async function buscarFcv(fase: 'inicial' | 'final') {
+  if (fase === 'inicial' && aberturaHerdada.value) return
   const tempAmostra = numOrNull(fase === 'inicial' ? form.temperatura_amostra_inicial : form.temperatura_amostra_final)
   const tempTanque = numOrNull(fase === 'inicial' ? form.temperatura_tanque_inicial : form.temperatura_tanque_final)
   const dens = numOrNull(fase === 'inicial' ? form.densidade_observada_inicial : form.densidade_observada_final)
@@ -112,6 +120,7 @@ async function buscarFcv(fase: 'inicial' | 'final') {
       tempTanque,
       isAlcoolProduto(prod)
     )
+    if (fase === 'inicial' && aberturaHerdada.value) return
     if (fase === 'inicial') {
       form.densidade_20_inicial = String(r.dens20)
       form.fator_correcao_inicial = String(r.fcv)
@@ -188,6 +197,96 @@ watch(() => form.tanque_id, (id) => {
   if (t?.produto_id) form.produto_id = t.produto_id
 })
 
+function limparAbertura() {
+  form.horario_inicial = ''
+  form.altura_total_cm_inicial = ''
+  form.volume_ambiente_inicial = ''
+  form.volume_20_inicial = ''
+  form.temperatura_tanque_inicial = ''
+  form.densidade_observada_inicial = ''
+  form.temperatura_amostra_inicial = ''
+  form.densidade_20_inicial = ''
+  form.fator_correcao_inicial = ''
+  form.volume_agua_inicial = ''
+}
+
+async function carregarAberturaAnterior() {
+  const atual = ++consultaAbertura
+  aberturaHerdada.value = null
+  avisoAbertura.value = ''
+  buscandoAbertura.value = false
+  if (!open.value || editId.value || aberturaManual.value) return
+  limparAbertura()
+  if (!form.data || !form.tanque_id || !form.terminal_id) return
+
+  const tanqueId = form.tanque_id
+  const terminalIdSelecionado = form.terminal_id
+  const dataAnterior = deslocarDiaISO(form.data, -1)
+  buscandoAbertura.value = true
+  try {
+    const { data: anterior, error } = await client.from('cacl').select('*')
+      .eq('tanque_id', tanqueId)
+      .eq('terminal_id', terminalIdSelecionado)
+      .eq('data', dataAnterior)
+      .eq('status', 'emitido')
+      .order('horario_final', { ascending: false })
+      .limit(1)
+      .maybeSingle()
+    if (error) throw error
+    if (atual !== consultaAbertura) return
+    if (!anterior) {
+      avisoAbertura.value = `Não há CACL emitido em ${dataBr(dataAnterior)} para este tanque. Informe a abertura manualmente.`
+      return
+    }
+    const tanque = tanques.value?.find(item => item.id === tanqueId)
+    if (anterior.produto_id !== tanque?.produto_id) {
+      avisoAbertura.value = 'O produto do tanque mudou desde o fechamento anterior. Confira a abertura manualmente.'
+      return
+    }
+    if (anterior.volume_ambiente_final == null || anterior.volume_20_final == null || !anterior.horario_final) {
+      avisoAbertura.value = 'O fechamento anterior está incompleto. Confira a abertura manualmente.'
+      return
+    }
+
+    // Cópia do registro emitido: não consulta novamente arqueação nem recalcula o FCV.
+    aberturaHerdada.value = anterior
+    consultasArqueacao.inicial++
+    if (timersArqueacao.inicial) clearTimeout(timersArqueacao.inicial)
+    const s = (v: number | null) => v == null ? '' : String(v)
+    Object.assign(form, {
+      horario_inicial: anterior.horario_inicial?.slice(0, 5) || '',
+      altura_total_cm_inicial: s(anterior.altura_total_cm_final),
+      volume_ambiente_inicial: s(anterior.volume_ambiente_final),
+      volume_20_inicial: s(anterior.volume_20_final),
+      temperatura_tanque_inicial: s(anterior.temperatura_tanque_final),
+      densidade_observada_inicial: s(anterior.densidade_observada_final),
+      temperatura_amostra_inicial: s(anterior.temperatura_amostra_final),
+      densidade_20_inicial: s(anterior.densidade_20_final),
+      fator_correcao_inicial: s(anterior.fator_correcao_final),
+      volume_agua_inicial: s(anterior.volume_agua_final)
+    })
+  } catch (e) {
+    if (atual === consultaAbertura) {
+      avisoAbertura.value = e instanceof Error ? e.message : 'Não foi possível consultar o fechamento anterior.'
+    }
+  } finally {
+    if (atual === consultaAbertura) buscandoAbertura.value = false
+  }
+}
+
+function informarAberturaManual() {
+  consultaAbertura++
+  aberturaHerdada.value = null
+  aberturaManual.value = true
+  avisoAbertura.value = 'Abertura manual: confira a leitura física e o horário antes de emitir.'
+  limparAbertura()
+}
+
+watch(
+  [open, editId, () => form.data, () => form.tanque_id, () => form.terminal_id],
+  carregarAberturaAnterior
+)
+
 function campoAltura(fase: FaseMedicao) {
   return fase === 'inicial' ? form.altura_total_cm_inicial : form.altura_total_cm_final
 }
@@ -244,6 +343,7 @@ async function buscarVolumeArqueacao(fase: FaseMedicao, silencioso = false) {
 }
 
 function agendarConsultaArqueacao(fase: FaseMedicao) {
+  if (fase === 'inicial' && aberturaHerdada.value) return
   if (timersArqueacao[fase]) clearTimeout(timersArqueacao[fase])
 
   const eraAutomatico = arqueacao[fase].automatico
@@ -272,6 +372,7 @@ onBeforeUnmount(() => {
 })
 
 function recalcularVolume20(fase: 'inicial' | 'final') {
+  if (fase === 'inicial' && aberturaHerdada.value) return
   const ambiente = numOrNull(fase === 'inicial' ? form.volume_ambiente_inicial : form.volume_ambiente_final)
   const fcv = numOrNull(fase === 'inicial' ? form.fator_correcao_inicial : form.fator_correcao_final)
   const volume20 = ambiente != null && fcv != null
@@ -299,10 +400,14 @@ const derivados = computed(() => {
 })
 
 function resetForm() {
+  consultaAbertura++
+  aberturaHerdada.value = null
+  aberturaManual.value = false
+  avisoAbertura.value = ''
   arqueacao.inicial = { automatico: false, erro: '', semTabela: false }
   arqueacao.final = { automatico: false, erro: '', semTabela: false }
   Object.assign(form, {
-    data: new Date().toISOString().slice(0, 10),
+    data: dataHojeSaoPaulo(),
     tipo: 'verificacao',
     status: 'pendente',
     produto_id: undefined,
@@ -346,6 +451,9 @@ function editar(c: Cacl) {
     return
   }
   editId.value = c.id
+  consultaAbertura++
+  aberturaHerdada.value = null
+  aberturaManual.value = false
   const s = (v: number | null) => (v == null ? '' : String(v))
   Object.assign(form, {
     data: c.data,
@@ -430,7 +538,7 @@ function payload(statusOverride?: string) {
 }
 
 async function salvar(emitir = false) {
-  if (form.tanque_id && numOrNull(form.altura_total_cm_inicial) != null) {
+  if (!aberturaHerdada.value && form.tanque_id && numOrNull(form.altura_total_cm_inicial) != null) {
     const consultou = await buscarVolumeArqueacao('inicial')
     if (!consultou && !arqueacao.inicial.semTabela) return
   }
@@ -460,6 +568,43 @@ async function salvar(emitir = false) {
     if (volumes.some(volume => volume == null)) {
       toast.add({ title: 'Informe os volumes ambiente e busque o FCV do fechamento e da abertura para calcular os volumes a 20 °C.', color: 'warning' })
       return
+    }
+    if (aberturaHerdada.value) {
+      const anterior = aberturaHerdada.value
+      const { data: atual, error: erroAnterior } = await client.from('cacl')
+        .select('status, volume_ambiente_final, volume_20_final, horario_final')
+        .eq('id', anterior.id)
+        .single()
+      if (erroAnterior || atual.status !== 'emitido'
+        || atual.volume_ambiente_final !== anterior.volume_ambiente_final
+        || atual.volume_20_final !== anterior.volume_20_final) {
+        toast.add({ title: 'O fechamento anterior mudou. Reabra este CACL e confira a abertura.', color: 'error' })
+        return
+      }
+      // O backend usa America/Sao_Paulo para as janelas do CACL.
+      const instante = (data: string, hora: string) =>
+        new Date(`${data}T${hora.slice(0, 5)}:00-03:00`).toISOString()
+      const inicio = instante(anterior.data, anterior.horario_final!)
+      const fim = instante(form.data, form.horario_inicial)
+      if (fim <= inicio) {
+        toast.add({ title: 'O horário da abertura deve ser posterior ao fechamento anterior.', color: 'warning' })
+        return
+      }
+      const { data: noturnas, error: erroMovimentos } = await client.from('movimentacoes_tanque')
+        .select('id')
+        .eq('tanque_id', form.tanque_id)
+        .is('cacl_id', null)
+        .gte('data_mov', inicio)
+        .lte('data_mov', fim)
+        .limit(1)
+      if (erroMovimentos) {
+        toast.add({ title: `Não foi possível verificar movimentações noturnas: ${erroMovimentos.message}`, color: 'error' })
+        return
+      }
+      if (noturnas?.length) {
+        toast.add({ title: 'Houve movimentação entre o fechamento e a abertura. Confira a leitura física; a cópia automática não pode ser usada.', color: 'warning' })
+        return
+      }
     }
   }
 
@@ -699,7 +844,7 @@ function nomeTanque(id: string | null) {
     <UModal
       v-model:open="open"
       :title="editId ? `CACL #${data?.find(x => x.id === editId)?.numero_controle ?? ''}` : 'Novo CACL'"
-      description="Informe o fechamento do tanque e a abertura do dia seguinte."
+      description="Registre a abertura e o fechamento do mesmo dia. A abertura pode ser herdada do fechamento anterior."
       :ui="{ content: 'sm:max-w-5xl' }"
     >
       <template #body>
@@ -773,6 +918,31 @@ function nomeTanque(id: string | null) {
             <h3 class="text-sm font-semibold mb-2">
               Abertura de {{ dataBr(form.data) }}
             </h3>
+            <div
+              v-if="buscandoAbertura"
+              class="mb-3 text-sm text-muted"
+            >
+              Consultando o fechamento anterior…
+            </div>
+            <div
+              v-else-if="aberturaHerdada"
+              class="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-success/40 p-3 text-sm"
+            >
+              <span>Abertura herdada do CACL #{{ aberturaHerdada.numero_controle }} de {{ dataBr(aberturaHerdada.data) }}. Confirme o horário. Sem leitura física pela manhã, eventual variação noturna também poderá aparecer no resultado diário.</span>
+              <UButton
+                size="xs"
+                variant="soft"
+                @click="informarAberturaManual"
+              >
+                Informar leitura manual
+              </UButton>
+            </div>
+            <div
+              v-else-if="avisoAbertura"
+              class="mb-3 text-sm text-warning"
+            >
+              {{ avisoAbertura }}
+            </div>
             <div class="grid gap-3 sm:grid-cols-2">
               <UFormField label="Horário">
                 <UInput
@@ -789,18 +959,19 @@ function nomeTanque(id: string | null) {
                   v-model="form.altura_total_cm_inicial"
                   type="number"
                   step="0.1"
+                  :readonly="!!aberturaHerdada"
                   class="w-full"
-                  @blur="buscarVolumeArqueacao('inicial')"
+                  @blur="!aberturaHerdada && buscarVolumeArqueacao('inicial')"
                 />
               </UFormField>
               <UFormField
                 label="Vol. ambiente (L)"
-                :help="arqueacao.inicial.automatico ? 'Preenchido pela tabela de arqueação ativa.' : 'Informe manualmente somente se o tanque não possuir tabela ativa.'"
+                :help="aberturaHerdada ? 'Copiado do fechamento emitido do dia anterior.' : arqueacao.inicial.automatico ? 'Preenchido pela tabela de arqueação ativa.' : 'Informe manualmente somente se o tanque não possuir tabela ativa.'"
                 :error="arqueacao.inicial.erro || undefined"
               >
                 <LitrosInput
                   v-model="form.volume_ambiente_inicial"
-                  :readonly="arqueacao.inicial.automatico"
+                  :readonly="!!aberturaHerdada || arqueacao.inicial.automatico"
                   :disabled="buscandoArqueacao.inicial"
                   class="w-full"
                 />
@@ -819,6 +990,7 @@ function nomeTanque(id: string | null) {
                 <UInput
                   v-model="form.temperatura_tanque_inicial"
                   type="number"
+                  :readonly="!!aberturaHerdada"
                   class="w-full"
                 />
               </UFormField>
@@ -826,6 +998,7 @@ function nomeTanque(id: string | null) {
                 <UInput
                   v-model="form.temperatura_amostra_inicial"
                   type="number"
+                  :readonly="!!aberturaHerdada"
                   class="w-full"
                 />
               </UFormField>
@@ -834,6 +1007,7 @@ function nomeTanque(id: string | null) {
                   v-model="form.densidade_observada_inicial"
                   type="number"
                   step="0.0001"
+                  :readonly="!!aberturaHerdada"
                   class="w-full"
                 />
               </UFormField>
@@ -842,6 +1016,7 @@ function nomeTanque(id: string | null) {
                   v-model="form.densidade_20_inicial"
                   type="number"
                   step="0.0001"
+                  :readonly="!!aberturaHerdada"
                   class="w-full"
                 />
               </UFormField>
@@ -851,10 +1026,12 @@ function nomeTanque(id: string | null) {
                     v-model="form.fator_correcao_inicial"
                     type="number"
                     step="0.0001"
+                    :readonly="!!aberturaHerdada"
                     class="w-full"
                   />
                   <UButton
                     :loading="buscandoFcv === 'inicial'"
+                    :disabled="!!aberturaHerdada"
                     variant="soft"
                     @click="buscarFcv('inicial')"
                   >

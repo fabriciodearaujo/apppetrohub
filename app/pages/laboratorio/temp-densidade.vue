@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import type { Database, Json } from '~/types/database.types'
 import { mensagemDeErro } from '~/utils/erroApi'
+import { deslocarDiaISO } from '~/utils/operacao'
+import { dataHojeSaoPaulo } from '~/utils/variacaoNoturna'
 import {
   lerDadosLaboratoriais,
   numeroLaboratorial,
@@ -31,6 +33,7 @@ const toast = useToast()
 const { lookupAlcool, lookupPetroleo } = useConversao()
 
 const buscaPlaca = ref('')
+const dataFiltro = ref(dataHojeSaoPaulo())
 const open = ref(false)
 const salvando = ref(false)
 const cancelamentoOpen = ref(false)
@@ -83,7 +86,14 @@ const { data: movimentacoes, refresh: refreshMovimentacoes } = await useAsyncDat
 })
 
 const { data, pending, refresh } = await useAsyncData('lab-temp-dens', async () => {
-  let q = client.from('temp_e_dens').select('*').order('data_hora_medicao', { ascending: false }).limit(200)
+  if (!dataFiltro.value) return [] as Medicao[]
+  const inicio = new Date(`${dataFiltro.value}T00:00:00-03:00`).toISOString()
+  const fim = new Date(`${deslocarDiaISO(dataFiltro.value, 1)}T00:00:00-03:00`).toISOString()
+  let q = client.from('temp_e_dens').select('*')
+    .gte('data_hora_medicao', inicio)
+    .lt('data_hora_medicao', fim)
+    .order('data_hora_medicao', { ascending: false })
+    .limit(1000)
   if (!auth.isAdmin && auth.usuario?.terminalId) q = q.eq('terminal_id', auth.usuario.terminalId)
   const { data, error } = await q
   if (error) throw error
@@ -97,7 +107,7 @@ const { data, pending, refresh } = await useAsyncData('lab-temp-dens', async () 
     ...medicao,
     movimentacoes: medicao.movimentacao_id ? porId.get(medicao.movimentacao_id) || null : null
   })) as Medicao[]
-})
+}, { watch: [dataFiltro] })
 
 const filtradas = computed(() => {
   const q = buscaPlaca.value.trim().toLowerCase()
@@ -392,6 +402,13 @@ function fmtLitros(n: number | null | undefined) {
     </div>
 
     <div class="flex flex-wrap gap-3 items-end">
+      <UFormField label="Data das medições">
+        <UInput
+          v-model="dataFiltro"
+          type="date"
+          class="w-full"
+        />
+      </UFormField>
       <UInput
         v-model="buscaPlaca"
         icon="i-lucide-search"
@@ -609,7 +626,7 @@ function fmtLitros(n: number | null | undefined) {
           v-if="!filtradas.length"
           class="text-sm text-muted py-4"
         >
-          Nenhuma medição encontrada.
+          Nenhuma medição encontrada para a data selecionada.
         </p>
       </div>
     </UCard>

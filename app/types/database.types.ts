@@ -984,11 +984,108 @@ export interface Database {
         }
         Relationships: []
       }
+      aditivo_insumos: {
+        Row: {
+          id: string
+          codigo: string
+          nome: string
+          frasco_ml: number
+          ativo: boolean
+        }
+        Insert: {
+          id?: string
+          codigo: string
+          nome: string
+          frasco_ml?: number
+          ativo?: boolean
+        }
+        Update: {
+          id?: string
+          codigo?: string
+          nome?: string
+          frasco_ml?: number
+          ativo?: boolean
+        }
+        Relationships: []
+      }
+      aditivo_regras: {
+        Row: {
+          produto_id: string
+          insumo_id: string
+          dose_ml_por_1000_l: number
+          padrao_aditivado: boolean
+          ativo: boolean
+        }
+        Insert: {
+          produto_id: string
+          insumo_id: string
+          dose_ml_por_1000_l: number
+          padrao_aditivado?: boolean
+          ativo?: boolean
+        }
+        Update: {
+          produto_id?: string
+          insumo_id?: string
+          dose_ml_por_1000_l?: number
+          padrao_aditivado?: boolean
+          ativo?: boolean
+        }
+        Relationships: []
+      }
+      aditivo_lancamentos: {
+        Row: {
+          id: string
+          terminal_id: string
+          insumo_id: string
+          empresa_id: string | null
+          movimentacao_id: string | null
+          analise_id: string | null
+          tipo: string
+          quantidade_l: number
+          volume_carregado_l: number | null
+          dose_ml_por_1000_l: number | null
+          observacoes: string | null
+          usuario_id: string | null
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          terminal_id: string
+          insumo_id: string
+          empresa_id?: string | null
+          movimentacao_id?: string | null
+          analise_id?: string | null
+          tipo: string
+          quantidade_l: number
+          volume_carregado_l?: number | null
+          dose_ml_por_1000_l?: number | null
+          observacoes?: string | null
+          usuario_id?: string | null
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          terminal_id?: string
+          insumo_id?: string
+          empresa_id?: string | null
+          movimentacao_id?: string | null
+          analise_id?: string | null
+          tipo?: string
+          quantidade_l?: number
+          volume_carregado_l?: number | null
+          dose_ml_por_1000_l?: number | null
+          observacoes?: string | null
+          usuario_id?: string | null
+          created_at?: string
+        }
+        Relationships: []
+      }
       movimentacoes: {
         Row: {
           id: string
           ordem_id: string | null
           tipo_op: string
+          aditivado: boolean
           produto_id: string | null
           qtd_faturada: number | null
           qtd_faturada_20: number | null
@@ -1036,6 +1133,7 @@ export interface Database {
           id?: string
           ordem_id?: string | null
           tipo_op: string
+          aditivado?: boolean
           produto_id?: string | null
           qtd_faturada?: number | null
           qtd_faturada_20?: number | null
@@ -1083,6 +1181,7 @@ export interface Database {
           id?: string
           ordem_id?: string | null
           tipo_op?: string
+          aditivado?: boolean
           produto_id?: string | null
           qtd_faturada?: number | null
           qtd_faturada_20?: number | null
@@ -2040,6 +2139,20 @@ export interface Database {
       }
     }
     Functions: {
+      saldo_aditivo: {
+        Args: { p_terminal_id: string, p_insumo_id: string }
+        Returns: number
+      }
+      registrar_entrada_aditivo: {
+        Args: {
+          p_terminal_id: string
+          p_insumo_id: string
+          p_empresa_id: string | null
+          p_quantidade_l: number
+          p_observacoes: string | null
+        }
+        Returns: undefined
+      }
       consultar_sobras_perdas: {
         Args: {
           p_data_inicial: string

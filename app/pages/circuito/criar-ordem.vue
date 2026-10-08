@@ -14,6 +14,7 @@ type Compartimento = {
   capacidadeL: number
   ativo: boolean
   produto_id: string | undefined
+  aditivado: boolean
   quantidade_amb: string
   cliente: string
 }
@@ -103,6 +104,25 @@ const { data: produtos } = await useAsyncData('circ-ordem-prod', async () => {
     .order('nome')
   if (error) throw error
   return data
+})
+
+const { data: regrasAditivo } = await useAsyncData('circ-ordem-aditivo-regras', async () => {
+  const { data, error } = await client
+    .from('aditivo_regras')
+    .select('produto_id, dose_ml_por_1000_l, padrao_aditivado, ativo')
+    .eq('ativo', true)
+  if (error) throw error
+  return data
+})
+
+function regraAditivo(produtoId: string | undefined) {
+  return regrasAditivo.value?.find(regra => regra.produto_id === produtoId)
+}
+
+watch(() => compartimentos.value.map(c => c.produto_id), () => {
+  for (const c of compartimentos.value) {
+    c.aditivado = regraAditivo(c.produto_id)?.padrao_aditivado ?? false
+  }
 })
 
 const ehReboque = (veiculo: NonNullable<typeof veiculos.value>[number]) =>
@@ -338,6 +358,7 @@ function novoCompartimento(capacidadeL: number): Compartimento {
     capacidadeL,
     ativo: true,
     produto_id: undefined,
+    aditivado: false,
     quantidade_amb: String(capacidadeL),
     cliente: ''
   }
@@ -403,6 +424,8 @@ const gruposPorProduto = computed(() => {
     cliente: string
     numeros: number[]
     quantidade: number
+    aditivado: boolean
+    aditivoLitros: number
   }>()
   for (const { c, i } of preenchidos.value) {
     const produtoId = c.produto_id!
@@ -410,7 +433,7 @@ const gruposPorProduto = computed(() => {
       ? c.cliente.trim() || form.destino.trim()
       : ''
     const chave = form.tipo_op === 'venda'
-      ? `${produtoId}|${cliente.toLocaleLowerCase('pt-BR')}`
+      ? `${produtoId}|${cliente.toLocaleLowerCase('pt-BR')}|${c.aditivado}`
       : produtoId
     const grupo = grupos.get(chave) ?? {
       chave,
@@ -418,10 +441,16 @@ const gruposPorProduto = computed(() => {
       nome: produtoItems.value.find(item => item.value === produtoId)?.label || 'Produto',
       cliente,
       numeros: [],
-      quantidade: 0
+      quantidade: 0,
+      aditivado: form.tipo_op === 'venda' && c.aditivado,
+      aditivoLitros: 0
     }
     grupo.numeros.push(i + 1)
     grupo.quantidade += Number(c.quantidade_amb)
+    if (grupo.aditivado) {
+      grupo.aditivoLitros += Number(c.quantidade_amb)
+        * Number(regraAditivo(produtoId)?.dose_ml_por_1000_l || 0) / 1_000_000
+    }
     grupos.set(chave, grupo)
   }
   return [...grupos.values()]
@@ -501,6 +530,11 @@ async function salvar() {
       })
       return
     }
+    const regraInvalida = compartimentos.value.findIndex(c => c.ativo && c.aditivado && !regraAditivo(c.produto_id))
+    if (regraInvalida >= 0) {
+      toast.add({ title: `O produto do compartimento ${regraInvalida + 1} não possui regra de aditivação.`, color: 'warning' })
+      return
+    }
   }
   if (gruposPorProduto.value.length > 1 && (form.valor_unit.trim() || form.valor_nf.trim())) {
     toast.add({ title: 'Para produtos ou clientes diferentes, informe os valores financeiros separadamente em cada ordem.', color: 'warning' })
@@ -553,6 +587,7 @@ async function salvar() {
         quantidade_amb: Number(c.quantidade_amb),
         quantidade_20: quantidade20,
         produto_id: c.produto_id!,
+        aditivado: form.tipo_op === 'venda' && c.aditivado,
         cliente: form.tipo_op === 'venda'
           ? c.cliente.trim() || form.destino.trim()
           : null
@@ -597,7 +632,7 @@ async function salvar() {
     toast.add({
       title: ordens?.length === 1
         ? `Ordem #${ordens[0]?.n_controle ?? ''} criada`
-        : `${ordens?.length ?? 0} ordens criadas por produto e cliente`,
+        : `${ordens?.length ?? 0} ordens criadas por produto, cliente e aditivação`,
       color: 'success'
     })
     await navigateTo('/circuito/visao-geral', { replace: true })
@@ -902,6 +937,19 @@ async function salvar() {
             />
           </UFormField>
           <UFormField
+            v-if="form.tipo_op === 'venda' && regraAditivo(c.produto_id)"
+            label="Aditivação"
+            :help="regraAditivo(c.produto_id)?.padrao_aditivado
+              ? 'Este produto é sempre aditivado.'
+              : 'Desmarcado = comum. A dosagem só é baixada quando o carregamento for confirmado.'"
+          >
+            <UCheckbox
+              v-model="c.aditivado"
+              label="Aditivado"
+              :disabled="regraAditivo(c.produto_id)?.padrao_aditivado"
+            />
+          </UFormField>
+          <UFormField
             v-if="form.tipo_op === 'venda'"
             label="Cliente desta boca"
             :help="form.destino.trim() ? `Em branco usa: ${form.destino.trim()}` : undefined"
@@ -931,6 +979,9 @@ async function salvar() {
         </template>
         · compartimento{{ grupo.numeros.length > 1 ? 's' : '' }}
         {{ grupo.numeros.join(' e ') }} · {{ grupo.quantidade.toLocaleString('pt-BR') }} L
+        <template v-if="grupo.aditivado">
+          · aditivado · previsão {{ grupo.aditivoLitros.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) }} L de aditivo
+        </template>
       </p>
       <div
         v-if="form.tipo_op === 'compra'"
@@ -955,7 +1006,7 @@ async function salvar() {
         v-if="gruposPorProduto.length > 1"
         class="mt-2 text-xs text-muted"
       >
-        Produtos ou clientes diferentes geram ordens separadas. Duas bocas do mesmo produto e cliente permanecem juntas.
+        Produtos, clientes ou tipos de aditivação diferentes geram ordens separadas. Duas bocas do mesmo produto, cliente e tipo permanecem juntas.
       </p>
     </UCard>
 

@@ -315,6 +315,14 @@ async function avancar() {
                 </td>
                 <td class="py-2.5 pr-3">
                   {{ m.produtos?.nome_dois || m.produtos?.nome || m.tipo_op }}
+                  <UBadge
+                    v-if="m.aditivado"
+                    color="success"
+                    variant="subtle"
+                    size="xs"
+                  >
+                    Aditivado
+                  </UBadge>
                 </td>
                 <td class="py-2.5 pr-3">
                   {{ (m.placa || []).join(' / ') || '—' }}

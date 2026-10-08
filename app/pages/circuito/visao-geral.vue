@@ -23,6 +23,7 @@ type MovJoin = {
   saida_amb: number | null
   entrada_amb: number | null
   tipo_op: string
+  aditivado: boolean
   produto_id: string | null
   tipo_mov: string | null
   tipo_mov_orig: string | null
@@ -79,7 +80,7 @@ const { data, pending, refresh } = await useAsyncData(
         id, n_controle, tipo, data_ordem, status_term_orig, status_term_dest,
         posicao_fila, terminal_id, terminal_id_orig, terminal_id_dest, empresa_id,
         movimentacoes (
-          id, placa, cliente, qtd_faturada, saida_amb, entrada_amb, tipo_op, produto_id,
+          id, placa, cliente, qtd_faturada, saida_amb, entrada_amb, tipo_op, produto_id, aditivado,
           tipo_mov, tipo_mov_orig, tipo_mov_dest, status_circuito_orig, status_circuito_dest,
           produtos ( nome, nome_dois )
         ),
@@ -455,6 +456,7 @@ async function voltarFila(o: OrdemRow) {
           <div class="text-xs text-muted">
             {{ textoOrdem(o).prod }}
             <span v-if="textoOrdem(o).cli"> · {{ textoOrdem(o).cli }}</span>
+            <span v-if="o.movimentacoes?.some(m => m.aditivado)"> · Aditivado</span>
           </div>
           <div class="text-xs tabular-nums">
             {{ litros(volumeOrdem(o)) }} L

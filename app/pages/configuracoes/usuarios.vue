@@ -52,6 +52,12 @@ const { data: terminais } = await useAsyncData('config-terminais', async () => {
   return data
 })
 
+const { data: vinculosBases, refresh: refreshVinculosBases } = await useAsyncData('config-usuario-terminais', async () => {
+  const { data, error } = await client.from('usuario_terminais').select('usuario_id, terminal_id')
+  if (error) throw error
+  return data
+})
+
 const { data: filiais } = await useAsyncData('config-filiais', async () => {
   const { data, error } = await client
     .from('filiais')
@@ -62,6 +68,7 @@ const { data: filiais } = await useAsyncData('config-filiais', async () => {
 })
 
 const editando = ref<UsuarioLista | null>(null)
+const basesEditando = ref<string[]>([])
 const salvando = ref(false)
 
 const niveis = [
@@ -99,10 +106,38 @@ const filialItems = computed(() =>
 
 function abrirEdicao(u: UsuarioLista) {
   editando.value = { ...u }
+  basesEditando.value = [...new Set([
+    ...(vinculosBases.value ?? []).filter(item => item.usuario_id === u.id).map(item => item.terminal_id),
+    ...(u.terminal_id ? [u.terminal_id] : [])
+  ])]
 }
+
+function alternarBase(lista: string[], id: string, marcada: boolean) {
+  const proximas = marcada ? [...new Set([...lista, id])] : lista.filter(base => base !== id)
+  return proximas
+}
+
+function alternarBaseEditando(id: string, marcada: boolean) {
+  basesEditando.value = alternarBase(basesEditando.value, id, marcada)
+  if (editando.value && (!editando.value.terminal_id || !basesEditando.value.includes(editando.value.terminal_id))) {
+    editando.value.terminal_id = basesEditando.value[0] ?? null
+  }
+}
+
+watch(() => editando.value?.terminal_id, (id) => {
+  if (id && !basesEditando.value.includes(id)) basesEditando.value = [...basesEditando.value, id]
+})
 
 async function salvar() {
   if (!editando.value) return
+  if (basesEditando.value.length && !editando.value.terminal_id) {
+    toast.add({ title: 'Selecione uma base principal.', color: 'warning' })
+    return
+  }
+  if (editando.value.terminal_id && !basesEditando.value.includes(editando.value.terminal_id)) {
+    toast.add({ title: 'A base principal precisa estar entre as autorizadas.', color: 'warning' })
+    return
+  }
   salvando.value = true
   try {
     const { error } = await client
@@ -116,15 +151,20 @@ async function salvar() {
         status: editando.value.status,
         senha_temporaria: editando.value.senha_temporaria,
         empresa_id: editando.value.empresa_id,
-        terminal_id: editando.value.terminal_id,
         filial_id: editando.value.filial_id
       })
       .eq('id', editando.value.id)
 
     if (error) throw error
+    const { error: basesError } = await client.rpc('salvar_bases_usuario', {
+      p_usuario_id: editando.value.id,
+      p_terminal_ids: basesEditando.value,
+      p_terminal_principal_id: editando.value.terminal_id
+    })
+    if (basesError) throw basesError
     toast.add({ title: 'Usuário atualizado', color: 'success' })
     editando.value = null
-    await refresh()
+    await Promise.all([refresh(), refreshVinculosBases()])
   } catch (e) {
     toast.add({
       title: e instanceof Error ? e.message : 'Erro ao salvar',
@@ -158,9 +198,21 @@ const novo = reactive({
   nivel: 1,
   empresa_id: undefined as string | undefined,
   terminal_id: undefined as string | undefined,
+  terminal_ids: [] as string[],
   filial_id: undefined as string | undefined,
   senha: ''
 })
+
+watch(() => novo.terminal_id, (id) => {
+  if (id && !novo.terminal_ids.includes(id)) novo.terminal_ids = [...novo.terminal_ids, id]
+})
+
+function alternarBaseNova(id: string, marcada: boolean) {
+  novo.terminal_ids = alternarBase(novo.terminal_ids, id, marcada)
+  if (!novo.terminal_id || !novo.terminal_ids.includes(novo.terminal_id)) {
+    novo.terminal_id = novo.terminal_ids[0]
+  }
+}
 
 function abrirCriacao(prefill?: Partial<typeof novo>) {
   Object.assign(novo, {
@@ -172,6 +224,7 @@ function abrirCriacao(prefill?: Partial<typeof novo>) {
     nivel: 1,
     empresa_id: undefined,
     terminal_id: undefined,
+    terminal_ids: [],
     filial_id: undefined,
     senha: gerarSenha(),
     ...prefill
@@ -194,6 +247,7 @@ async function criarUsuario() {
         nivel: novo.nivel,
         empresa_id: novo.empresa_id ?? null,
         terminal_id: novo.terminal_id ?? null,
+        terminal_ids: novo.terminal_ids,
         filial_id: novo.filial_id ?? null,
         senha: novo.senha
       }
@@ -613,8 +667,8 @@ async function rejeitar(c: CadastroPendente) {
             />
           </UFormField>
           <UFormField
-            label="Terminal"
-            help="Sem terminal o usuário não vê dados operacionais (exceto admin)."
+            label="Base principal"
+            help="Será a base aberta automaticamente após o login."
           >
             <USelect
               :model-value="editando.terminal_id ?? undefined"
@@ -625,6 +679,20 @@ async function rejeitar(c: CadastroPendente) {
               class="w-full"
               @update:model-value="editando.terminal_id = ($event as string) || null"
             />
+          </UFormField>
+          <UFormField
+            label="Bases autorizadas"
+            class="sm:col-span-2"
+          >
+            <div class="grid max-h-36 grid-cols-1 gap-2 overflow-y-auto rounded-lg border border-default p-3 sm:grid-cols-2">
+              <UCheckbox
+                v-for="base in terminalItems"
+                :key="base.value"
+                :model-value="basesEditando.includes(base.value)"
+                :label="base.label"
+                @update:model-value="alternarBaseEditando(base.value, Boolean($event))"
+              />
+            </div>
           </UFormField>
           <UFormField label="Filial">
             <USelect
@@ -740,7 +808,7 @@ async function rejeitar(c: CadastroPendente) {
             />
           </UFormField>
 
-          <UFormField label="Terminal">
+          <UFormField label="Base principal">
             <USelect
               v-model="novo.terminal_id"
               :items="terminalItems"
@@ -749,6 +817,21 @@ async function rejeitar(c: CadastroPendente) {
               placeholder="Sem vínculo"
               class="w-full"
             />
+          </UFormField>
+
+          <UFormField
+            label="Bases autorizadas"
+            class="sm:col-span-2"
+          >
+            <div class="grid max-h-36 grid-cols-1 gap-2 overflow-y-auto rounded-lg border border-default p-3 sm:grid-cols-2">
+              <UCheckbox
+                v-for="base in terminalItems"
+                :key="base.value"
+                :model-value="novo.terminal_ids.includes(base.value)"
+                :label="base.label"
+                @update:model-value="alternarBaseNova(base.value, Boolean($event))"
+              />
+            </div>
           </UFormField>
 
           <UFormField

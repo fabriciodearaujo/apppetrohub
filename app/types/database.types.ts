@@ -162,6 +162,24 @@ export interface Database {
         }
         Relationships: []
       }
+      usuario_terminais: {
+        Row: {
+          usuario_id: string
+          terminal_id: string
+          created_at: string
+        }
+        Insert: {
+          usuario_id: string
+          terminal_id: string
+          created_at?: string
+        }
+        Update: {
+          usuario_id?: string
+          terminal_id?: string
+          created_at?: string
+        }
+        Relationships: []
+      }
       cards: {
         Row: {
           id: string
@@ -2139,6 +2157,14 @@ export interface Database {
       }
     }
     Functions: {
+      salvar_bases_usuario: {
+        Args: {
+          p_usuario_id: string
+          p_terminal_ids: string[]
+          p_terminal_principal_id: string | null
+        }
+        Returns: undefined
+      }
       saldo_aditivo: {
         Args: { p_terminal_id: string, p_insumo_id: string }
         Returns: number

@@ -5,6 +5,17 @@ const { sessoes, carregar, sessaoTemAcesso } = useModulos()
 
 const sidebarOpen = useState('shell-sidebar-open', () => true)
 const mobileSidebarOpen = ref(false)
+const basesItems = computed(() => (auth.usuario?.basesAutorizadas ?? []).map(base => ({
+  label: base.nome,
+  value: base.id
+})))
+
+function trocarBase(id: string) {
+  if (!id || id === auth.usuario?.terminalId) return
+  auth.selecionarBase(id)
+  // Descarta formulários e consultas da base anterior antes de abrir outra.
+  if (import.meta.client) window.location.assign('/')
+}
 
 onMounted(() => {
   carregar()
@@ -263,6 +274,16 @@ function isActive(slug: string) {
         </div>
 
         <div class="flex items-center gap-1.5">
+          <USelect
+            v-if="basesItems.length > 1"
+            :model-value="auth.usuario?.terminalId ?? undefined"
+            :items="basesItems"
+            value-key="value"
+            label-key="label"
+            aria-label="Base ativa"
+            class="w-32 sm:w-44"
+            @update:model-value="trocarBase(String($event))"
+          />
           <UColorModeButton
             color="neutral"
             variant="ghost"

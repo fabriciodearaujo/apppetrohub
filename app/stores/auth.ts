@@ -1,4 +1,5 @@
 import type { Database } from '~/types/database.types'
+import { escolherBaseAtiva } from '~/utils/basesAutorizadas'
 
 export type UsuarioRow = Database['public']['Tables']['usuarios']['Row']
 
@@ -11,6 +12,7 @@ export interface UsuarioSessao {
   empresaNome: string | null
   terminalId: string | null
   terminalNome: string | null
+  basesAutorizadas: { id: string, nome: string }[]
   filialId: string | null
   cardsPermitidosIds: string[]
   senhaTemporaria: boolean
@@ -36,6 +38,16 @@ export const useAuthStore = defineStore('auth', () => {
   function clear() {
     usuario.value = null
     erro.value = null
+  }
+
+  function selecionarBase(terminalId: string) {
+    const base = usuario.value?.basesAutorizadas.find(item => item.id === terminalId)
+    if (!usuario.value || !base) {
+      throw new Error('Você não tem acesso a essa base.')
+    }
+    const baseSalva = useCookie<string | null>('petrohub_base_ativa', { sameSite: 'lax' })
+    baseSalva.value = base.id
+    usuario.value = { ...usuario.value, terminalId: base.id, terminalNome: base.nome }
   }
 
   async function carregarPerfil(userId?: string) {
@@ -66,8 +78,7 @@ export const useAuthStore = defineStore('auth', () => {
           senha_temporaria,
           layout,
           status,
-          empresas ( nome_dois ),
-          terminais ( nome )
+          empresas ( nome_dois )
         `)
         .eq('id', id)
         .maybeSingle()
@@ -101,8 +112,30 @@ export const useAuthStore = defineStore('auth', () => {
 
       const row = raw as typeof raw & {
         empresas: { nome_dois: string | null } | null
-        terminais: { nome: string | null } | null
       }
+
+      const basesPermitidas: string[] = []
+      if (row.nivel < 3) {
+        const { data: vinculos, error: vinculosError } = await client
+          .from('usuario_terminais')
+          .select('terminal_id')
+          .eq('usuario_id', id)
+        if (vinculosError) throw vinculosError
+        basesPermitidas.push(...(vinculos ?? []).map(item => item.terminal_id))
+      }
+
+      let basesAutorizadas: { id: string, nome: string }[] = []
+      if (row.nivel >= 3 || basesPermitidas.length > 0) {
+        let consulta = client.from('terminais').select('id, nome').eq('ativo', true).order('nome')
+        if (row.nivel < 3) consulta = consulta.in('id', basesPermitidas)
+        const { data: bases, error: basesError } = await consulta
+        if (basesError) throw basesError
+        basesAutorizadas = bases ?? []
+      }
+
+      const baseSalva = useCookie<string | null>('petrohub_base_ativa', { sameSite: 'lax' })
+      const baseAtiva = escolherBaseAtiva(basesAutorizadas, baseSalva.value, row.terminal_id)
+      baseSalva.value = baseAtiva?.id ?? null
 
       usuario.value = {
         id: row.id,
@@ -111,8 +144,9 @@ export const useAuthStore = defineStore('auth', () => {
         nivel: row.nivel,
         empresaId: row.empresa_id,
         empresaNome: row.empresas?.nome_dois ?? null,
-        terminalId: row.terminal_id,
-        terminalNome: row.terminais?.nome ?? null,
+        terminalId: baseAtiva?.id ?? null,
+        terminalNome: baseAtiva?.nome ?? null,
+        basesAutorizadas,
         filialId: row.filial_id,
         cardsPermitidosIds,
         senhaTemporaria: row.senha_temporaria,
@@ -287,6 +321,7 @@ export const useAuthStore = defineStore('auth', () => {
     precisaTrocarSenha,
     isAdmin,
     podeAcessarCard,
+    selecionarBase,
     clear,
     carregarPerfil,
     login,

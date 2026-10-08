@@ -255,7 +255,7 @@ onMounted(consultar)
             v-model="terminalId"
             :items="terminalItems"
             class="w-full"
-            :disabled="!!auth.usuario?.terminalId"
+            :disabled="(auth.usuario?.basesAutorizadas.length ?? 0) <= 1"
           />
         </UFormField>
         <UFormField label="Produto">

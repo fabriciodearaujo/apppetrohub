@@ -75,8 +75,11 @@ const { data: lancamentos, pending, refresh: refreshLancamentos } = await useAsy
   { watch: [terminalId, insumoId, dataIni, dataFim] }
 )
 
+const totalSaldoInicial = computed(() => (lancamentos.value ?? [])
+  .filter(item => item.tipo === 'saldo_inicial')
+  .reduce((total, item) => total + Number(item.quantidade_l), 0))
 const totalEntradas = computed(() => (lancamentos.value ?? [])
-  .filter(item => item.quantidade_l > 0)
+  .filter(item => item.tipo === 'entrada' || item.tipo === 'estorno')
   .reduce((total, item) => total + Number(item.quantidade_l), 0))
 const totalConsumo = computed(() => (lancamentos.value ?? [])
   .filter(item => item.quantidade_l < 0)
@@ -89,6 +92,10 @@ function formatarLitros(valor: number | null | undefined) {
 function frascosEquivalentes(litros: number | null | undefined) {
   return (Number(litros || 0) * 1000 / Number(insumoSelecionado.value?.frasco_ml || 500))
     .toLocaleString('pt-BR', { maximumFractionDigits: 2 })
+}
+
+function rotuloTipo(tipo: string) {
+  return tipo === 'saldo_inicial' ? 'Saldo inicial' : tipo
 }
 
 async function registrarEntrada() {
@@ -213,7 +220,7 @@ async function atualizar() {
     <UCard v-if="terminalId && insumoId">
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2 text-sm">
         <span class="text-muted">{{ lancamentos?.length || 0 }} lançamentos no período</span>
-        <span class="tabular-nums">Entradas/estornos: {{ formatarLitros(totalEntradas) }} L · Consumo: {{ formatarLitros(totalConsumo) }} L</span>
+        <span class="tabular-nums">Saldo inicial: {{ formatarLitros(totalSaldoInicial) }} L · Entradas/estornos: {{ formatarLitros(totalEntradas) }} L · Consumo: {{ formatarLitros(totalConsumo) }} L</span>
       </div>
       <p
         v-if="pending"
@@ -255,10 +262,10 @@ async function atualizar() {
                 {{ new Date(item.created_at).toLocaleString('pt-BR') }}
               </td>
               <td class="py-2.5 pr-3 capitalize">
-                {{ item.tipo }}
+                {{ rotuloTipo(item.tipo) }}
               </td>
               <td class="py-2.5 pr-3">
-                {{ item.analise_id ? 'Certificado' : 'Entrada manual' }}
+                {{ item.analise_id ? 'Certificado' : item.tipo === 'saldo_inicial' ? 'Implantação' : 'Entrada manual' }}
                 <span
                   v-if="item.tipo === 'consumo' && item.volume_carregado_l != null"
                   class="block text-xs text-muted"

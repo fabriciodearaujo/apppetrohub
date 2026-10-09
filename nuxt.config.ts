@@ -14,8 +14,9 @@ export default defineNuxtConfig({
   css: ['~/assets/css/main.css'],
 
   colorMode: {
-    preference: 'dark',
-    fallback: 'dark',
+    preference: 'system',
+    fallback: 'light',
+    storageKey: 'petrohub-color-mode-v2',
     storage: 'localStorage'
   },
 

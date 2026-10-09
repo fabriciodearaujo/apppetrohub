@@ -1,5 +1,6 @@
 import type { Database } from '~/types/database.types'
 import { escolherBaseAtiva } from '~/utils/basesAutorizadas'
+import { acessoNegadoNoPerfil, PerfilAcessoNegado } from '~/utils/perfilAcesso'
 
 export type UsuarioRow = Database['public']['Tables']['usuarios']['Row']
 
@@ -84,10 +85,10 @@ export const useAuthStore = defineStore('auth', () => {
         .maybeSingle()
 
       if (perfilError) throw perfilError
-      if (!raw) throw new Error('Usuário não encontrado no perfil da aplicação.')
+      if (!raw) throw new PerfilAcessoNegado('Usuário não encontrado no perfil da aplicação.')
 
       if (raw.status !== 'ativo') {
-        throw new Error(
+        throw new PerfilAcessoNegado(
           raw.status === 'bloqueado'
             ? 'Seu acesso está bloqueado. Procure o administrador.'
             : 'Seu usuário está inativo. Procure o administrador.'
@@ -107,7 +108,7 @@ export const useAuthStore = defineStore('auth', () => {
         .filter(Boolean)
 
       if (raw.nivel < 3 && cardsPermitidosIds.length === 0) {
-        throw new Error('Você não tem permissão para acessar nenhuma funcionalidade.')
+        throw new PerfilAcessoNegado('Você não tem permissão para acessar nenhuma funcionalidade.')
       }
 
       const row = raw as typeof raw & {
@@ -157,8 +158,8 @@ export const useAuthStore = defineStore('auth', () => {
       return usuario.value
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Erro ao carregar perfil.'
+      usuario.value = null
       erro.value = message
-      clear()
       throw e
     } finally {
       carregando.value = false
@@ -192,10 +193,12 @@ export const useAuthStore = defineStore('auth', () => {
       try {
         return await carregarPerfil(data.user.id)
       } catch (e) {
-        // Perfil recusado (inexistente, inativo, bloqueado ou sem permissões):
-        // a sessão precisa morrer junto, senão o JWT continua válido na API.
-        await client.auth.signOut()
-        clear()
+        // Só uma recusa comprovada revoga a sessão. Falha de rede ou consulta
+        // não deve apagar o login válido durante a restauração do perfil.
+        if (acessoNegadoNoPerfil(e)) {
+          await client.auth.signOut()
+          clear()
+        }
         throw e
       }
     } catch (e) {

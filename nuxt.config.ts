@@ -25,6 +25,11 @@ export default defineNuxtConfig({
     }
   },
 
+  routeRules: {
+    // O callback de autenticação recebe a sessão no navegador.
+    '/confirm': { ssr: false }
+  },
+
   compatibilityDate: '2026-06-30',
 
   eslint: {
@@ -37,7 +42,9 @@ export default defineNuxtConfig({
   },
 
   supabase: {
-    redirect: true,
+    // As rotas usam os middlewares auth/guest do PetroHub. O redirecionamento
+    // global do módulo pode correr antes da restauração da sessão no F5.
+    redirect: false,
     redirectOptions: {
       login: '/login',
       callback: '/confirm',

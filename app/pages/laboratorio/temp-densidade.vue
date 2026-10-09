@@ -31,6 +31,8 @@ const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
 const { lookupAlcool, lookupPetroleo } = useConversao()
+const baseId: string = auth.usuario?.terminalId ?? ''
+if (!baseId) throw createError({ statusCode: 403, statusMessage: 'Selecione uma base para consultar o laboratório.' })
 
 const buscaPlaca = ref('')
 const dataFiltro = ref(dataHojeSaoPaulo())
@@ -69,7 +71,7 @@ const { data: produtos } = await useAsyncData('lab-produtos', async () => {
 })
 
 const { data: terminais } = await useAsyncData('lab-terminais', async () => {
-  const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
+  const { data, error } = await client.from('terminais').select('id, nome, ativo').eq('id', baseId).order('nome')
   if (error) throw error
   return data
 })
@@ -79,6 +81,7 @@ const { data: movimentacoes, refresh: refreshMovimentacoes } = await useAsyncDat
     .from('movimentacoes')
     .select('id, ordem_id, placa, produto_id, tipo_op, tipo_mov_orig, tipo_mov_dest, terminal_orig_id, terminal_dest_id, n_compartimento, compartimentos, ordens(n_controle,tipo,terminal_id,terminal_id_orig,terminal_id_dest)')
     .in('tipo_op', ['compra', 'venda'])
+    .or(`terminal_orig_id.eq.${baseId},terminal_dest_id.eq.${baseId}`)
     .order('created_at', { ascending: false })
     .limit(300)
   if (error) throw error
@@ -94,7 +97,7 @@ const { data, pending, refresh } = await useAsyncData('lab-temp-dens', async () 
     .lt('data_hora_medicao', fim)
     .order('data_hora_medicao', { ascending: false })
     .limit(1000)
-  if (!auth.isAdmin && auth.usuario?.terminalId) q = q.eq('terminal_id', auth.usuario.terminalId)
+  q = q.eq('terminal_id', baseId)
   const { data, error } = await q
   if (error) throw error
   const ids = [...new Set((data ?? []).map(medicao => medicao.movimentacao_id).filter((id): id is string => Boolean(id)))]
@@ -140,6 +143,7 @@ const terminalItems = computed(() =>
   (terminais.value ?? []).filter(t => t.ativo || t.id === form.terminal_id).map(t => ({ label: t.nome, value: t.id }))
 )
 const movimentacaoItems = computed(() => (movimentacoes.value ?? [])
+  .filter(m => terminalMovimento(m) === baseId)
   .filter(m => !!form.movimentacao_id || !form.produto_id || m.produto_id === form.produto_id)
   .filter((m) => {
     if (form.movimentacao_id || !form.terminal_id) return true
@@ -275,6 +279,10 @@ async function salvar() {
       title: 'Preencha produto, terminal, horário e todos os valores laboratoriais.',
       color: 'warning'
     })
+    return
+  }
+  if (form.terminal_id !== baseId) {
+    toast.add({ title: 'A medição deve pertencer à base ativa.', color: 'warning' })
     return
   }
   const { temp_amostra: tempAmostra, densid_obs: densidade, temp_ct: tempCt } = valores

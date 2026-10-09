@@ -7,19 +7,22 @@ definePageMeta({ middleware: ['auth'] })
 
 const route = useRoute()
 const client = useSupabaseClient<Database>()
+const auth = useAuthStore()
+const baseId: string = auth.usuario?.terminalId ?? ''
+if (!baseId) throw createError({ statusCode: 403, statusMessage: 'Selecione uma base para consultar o CACL.' })
 
 const id = computed(() => String(route.params.id))
 
 const { data, pending } = await useAsyncData(
-  () => `cacl-view-${id.value}`,
+  () => `cacl-view-${baseId}-${id.value}`,
   async () => {
-    const { data: cacl, error } = await client.from('cacl').select('*').eq('id', id.value).single()
+    const { data: cacl, error } = await client.from('cacl').select('*').eq('id', id.value).eq('terminal_id', baseId).single()
     if (error) throw error
 
     const [{ data: tanques }, { data: produtos }, { data: terminais }] = await Promise.all([
-      client.from('tanques').select('id, referencia'),
+      client.from('tanques').select('id, referencia').eq('terminal_id', baseId),
       client.from('produtos').select('id, nome, nome_dois, ativo'),
-      client.from('terminais').select('id, nome, ativo')
+      client.from('terminais').select('id, nome, ativo').eq('id', baseId)
     ])
 
     return { cacl, tanques: tanques || [], produtos: produtos || [], terminais: terminais || [] }

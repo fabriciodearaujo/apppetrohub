@@ -12,6 +12,9 @@ definePageMeta({ middleware: ['auth'] })
 
 const route = useRoute()
 const client = useSupabaseClient<Database>()
+const auth = useAuthStore()
+const baseId: string = auth.usuario?.terminalId ?? ''
+if (!baseId) throw createError({ statusCode: 403, statusMessage: 'Selecione uma base para acessar o circuito.' })
 
 const status = computed(() => {
   const s = String(route.params.status || '1')
@@ -19,7 +22,6 @@ const status = computed(() => {
 })
 
 const dataFiltro = ref(String(route.query.data || new Date().toISOString().slice(0, 10)))
-const terminalId = ref<string | undefined>((route.query.terminal as string) || undefined)
 const busca = ref('')
 
 type OrdemRow = {
@@ -43,13 +45,13 @@ type OrdemRow = {
 }
 
 const { data: terminais } = await useAsyncData('acomp-term', async () => {
-  const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
+  const { data, error } = await client.from('terminais').select('id, nome, ativo').eq('id', baseId).order('nome')
   if (error) throw error
   return data
 })
 
 const { data, pending, refresh } = await useAsyncData(
-  () => `acomp-${status.value}-${dataFiltro.value}`,
+  () => `acomp-${baseId}-${status.value}-${dataFiltro.value}`,
   async () => {
     let q = client
       .from('ordens')
@@ -65,21 +67,19 @@ const { data, pending, refresh } = await useAsyncData(
       .order('posicao_fila', { ascending: true, nullsFirst: false })
       .order('created_at', { ascending: true })
 
-    if (terminalId.value) {
-      q = q.or(
-        `terminal_id.eq.${terminalId.value},terminal_id_orig.eq.${terminalId.value},terminal_id_dest.eq.${terminalId.value}`
-      )
-    }
+    q = q.or(
+      `terminal_id.eq.${baseId},terminal_id_orig.eq.${baseId},terminal_id_dest.eq.${baseId}`
+    )
 
     const { data, error } = await q
     if (error) throw error
     return ((data || []) as unknown as OrdemRow[])
       .filter(ordem => String(statusOrdemCircuito(ordem) || '1') === status.value)
   },
-  { watch: [status, dataFiltro, terminalId] }
+  { watch: [status, dataFiltro] }
 )
 
-const terminalItems = computed(() => (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id })))
+const terminalNome = computed(() => (terminais.value ?? []).find(t => t.id === baseId)?.nome ?? 'Base ativa')
 const titulo = computed(() => labelStatusCircuito(status.value))
 
 const filtradas = computed(() => {
@@ -139,7 +139,7 @@ function volume(o: OrdemRow) {
         size="sm"
         :variant="status === s.value ? 'solid' : 'soft'"
         :color="status === s.value ? s.color : 'neutral'"
-        :to="`/circuito/acompanhamento/${s.value}?data=${dataFiltro}${terminalId ? `&terminal=${terminalId}` : ''}`"
+        :to="`/circuito/acompanhamento/${s.value}?data=${dataFiltro}`"
       >
         {{ s.label }}
       </UButton>
@@ -154,11 +154,10 @@ function volume(o: OrdemRow) {
             class="w-full"
           />
         </UFormField>
-        <UFormField label="Terminal">
-          <USelect
-            v-model="terminalId"
-            :items="terminalItems"
-            placeholder="Todos"
+        <UFormField label="Base ativa">
+          <UInput
+            :model-value="terminalNome"
+            disabled
             class="w-full"
           />
         </UFormField>

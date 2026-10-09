@@ -5,8 +5,11 @@ import { hojeISO, litros } from '~/utils/estoque'
 definePageMeta({ middleware: ['auth'] })
 
 const client = useSupabaseClient<Database>()
+const auth = useAuthStore()
 const toast = useToast()
 const confirmDialog = useConfirmDialog()
+const baseId: string = auth.usuario?.terminalId ?? ''
+if (!baseId) throw createError({ statusCode: 403, statusMessage: 'Selecione uma base para consultar os tanques.' })
 
 type Tanque = Database['public']['Tables']['tanques']['Row'] & { saldo?: number }
 
@@ -25,7 +28,6 @@ const { data: produtos } = await useAsyncData('tq-produtos', async () => {
   return data
 })
 
-const terminalId = ref<string>('')
 const open = ref(false)
 const salvando = ref(false)
 const form = reactive({
@@ -39,11 +41,7 @@ const form = reactive({
 })
 
 const { data: tanques, pending, refresh } = await useAsyncData('estoques-tanques', async () => {
-  let q = client.from('tanques').select('*').order('referencia')
-  if (terminalId.value) {
-    q = q.eq('terminal_id', terminalId.value)
-  }
-  const { data, error } = await q
+  const { data, error } = await client.from('tanques').select('*').eq('terminal_id', baseId).order('referencia')
   if (error) throw error
 
   const list = (data || []) as Tanque[]
@@ -51,12 +49,14 @@ const { data: tanques, pending, refresh } = await useAsyncData('estoques-tanques
   await Promise.all(list.map(async (t) => {
     const { data: saldo } = await client.rpc('fn_estoque_inicial_tanque', {
       p_tanque_id: t.id,
-      p_data: dataRef
+      p_data: dataRef,
+      p_terminal_id: baseId
     })
     // saldo até hoje = inicial de amanhã; somar mov do dia
     const { data: movDia } = await client
       .from('movimentacoes_tanque')
       .select('tipo_mov, entrada_vinte, saida_vinte')
+      .eq('terminal_id', baseId)
       .eq('tanque_id', t.id)
       .gte('data_mov', `${dataRef}T00:00:00`)
       .lte('data_mov', `${dataRef}T23:59:59`)
@@ -68,10 +68,10 @@ const { data: tanques, pending, refresh } = await useAsyncData('estoques-tanques
     t.saldo = Number(saldo || 0) + delta
   }))
   return list
-}, { watch: [terminalId] })
+})
 
 const terminalItems = computed(() =>
-  (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id }))
+  (terminais.value ?? []).filter(t => t.id === baseId).map(t => ({ label: t.nome, value: t.id }))
 )
 const produtoItems = computed(() =>
   (produtos.value ?? [])
@@ -97,7 +97,7 @@ function novo() {
     capacidade: '',
     lastro: '0',
     produto_id: undefined,
-    terminal_id: terminalId.value || undefined,
+    terminal_id: baseId,
     status: 'Em operação'
   })
   open.value = true
@@ -117,6 +117,10 @@ function editar(t: Tanque) {
 }
 
 async function salvar() {
+  if (form.terminal_id !== baseId) {
+    toast.add({ title: 'O tanque deve pertencer à base ativa.', color: 'warning' })
+    return
+  }
   if (!form.referencia.trim()) {
     toast.add({ title: 'Informe a referência.', color: 'warning' })
     return
@@ -132,7 +136,7 @@ async function salvar() {
       status: form.status
     }
     if (form.id) {
-      const { error } = await client.from('tanques').update(payload).eq('id', form.id)
+      const { error } = await client.from('tanques').update(payload).eq('id', form.id).eq('terminal_id', baseId)
       if (error) throw error
     } else {
       const { error } = await client.from('tanques').insert(payload)
@@ -155,7 +159,7 @@ async function remover(t: Tanque) {
     confirmLabel: 'Excluir'
   })
   if (!ok) return
-  const { error } = await client.from('tanques').delete().eq('id', t.id)
+  const { error } = await client.from('tanques').delete().eq('id', t.id).eq('terminal_id', baseId)
   if (error) {
     toast.add({ title: error.message, color: 'error' })
     return
@@ -204,19 +208,6 @@ function ocupacao(t: Tanque) {
         </UButton>
       </div>
     </div>
-
-    <UFormField
-      label="Filtrar terminal"
-      class="max-w-xs"
-    >
-      <USelect
-        v-model="terminalId"
-        :items="[{ label: 'Todos', value: '' }, ...terminalItems]"
-        value-key="value"
-        label-key="label"
-        class="w-full"
-      />
-    </UFormField>
 
     <div
       v-if="pending"

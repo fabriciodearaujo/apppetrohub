@@ -8,7 +8,10 @@ type Tabela = Database['public']['Tables']['tabelas_arqueacao']['Row']
 type Ponto = { chave: string, altura: string, volume: string }
 
 const client = useSupabaseClient<Database>()
+const auth = useAuthStore()
 const toast = useToast()
+const baseId: string = auth.usuario?.terminalId ?? ''
+if (!baseId) throw createError({ statusCode: 403, statusMessage: 'Selecione uma base para consultar as arqueações.' })
 
 const modalAberto = ref(false)
 const somenteLeitura = ref(false)
@@ -35,15 +38,19 @@ const { data: tanques } = await useAsyncData('arqueacao-tanques', async () => {
   const { data, error } = await client
     .from('tanques')
     .select('id, referencia, capacidade, terminal_id, status')
+    .eq('terminal_id', baseId)
     .order('referencia')
   if (error) throw error
   return data ?? []
 })
 
 const { data: tabelas, pending, refresh } = await useAsyncData('arqueacao-tabelas', async () => {
+  const tanqueIds = (tanques.value ?? []).map(tanque => tanque.id)
+  if (!tanqueIds.length) return []
   const { data, error } = await client
     .from('tabelas_arqueacao')
     .select('*')
+    .in('tanque_id', tanqueIds)
     .order('tanque_id')
     .order('versao', { ascending: false })
   if (error) throw error
@@ -244,8 +251,8 @@ async function importarArquivo(evento: Event) {
 }
 
 async function salvar() {
-  if (!form.tanque_id) {
-    toast.add({ title: 'Selecione o tanque.', color: 'warning' })
+  if (!form.tanque_id || !tanque(form.tanque_id)) {
+    toast.add({ title: 'Selecione um tanque da base ativa.', color: 'warning' })
     return
   }
   salvando.value = true
@@ -276,6 +283,10 @@ async function salvar() {
 }
 
 async function ativar(tabela: Tabela) {
+  if (!tanque(tabela.tanque_id)) {
+    toast.add({ title: 'A tabela não pertence à base ativa.', color: 'warning' })
+    return
+  }
   try {
     const dados = await carregarPontos(tabela.id, 'mm')
     const lista = dados.map(p => ({ altura_mm: Number(p.altura), volume_l: Number(p.volume) }))
@@ -302,8 +313,8 @@ async function ativar(tabela: Tabela) {
 
 async function consultar() {
   const altura = numero(consulta.altura)
-  if (!consulta.tanque_id || altura == null) {
-    toast.add({ title: 'Selecione o tanque e informe a altura.', color: 'warning' })
+  if (!consulta.tanque_id || !tanque(consulta.tanque_id) || altura == null) {
+    toast.add({ title: 'Selecione um tanque da base ativa e informe a altura.', color: 'warning' })
     return
   }
   consulta.carregando = true

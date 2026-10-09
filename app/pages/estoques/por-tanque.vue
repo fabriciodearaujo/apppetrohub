@@ -13,8 +13,11 @@ type SaldoTanque = { inicial: number, final: number }
 const route = useRoute()
 const router = useRouter()
 const client = useSupabaseClient<Database>()
+const auth = useAuthStore()
 const toast = useToast()
 const confirmDialog = useConfirmDialog()
+const baseId: string = auth.usuario?.terminalId ?? ''
+if (!baseId) throw createError({ statusCode: 403, statusMessage: 'Selecione uma base para consultar o estoque.' })
 
 const tanqueId = ref<string | undefined>(
   typeof route.query.tanque === 'string' ? route.query.tanque : undefined
@@ -49,6 +52,7 @@ const { data: tanques, pending: pendingTanques, refresh: refreshTanques } = awai
     const { data, error } = await client
       .from('tanques')
       .select('*')
+      .eq('terminal_id', baseId)
       .order('referencia')
     if (error) throw error
     return data as Tanque[]
@@ -64,7 +68,8 @@ const { data: saldos, pending: pendingSaldos, refresh: refreshSaldos } = await u
     const iniciais = await Promise.all(lista.map(async (tanque) => {
       const { data, error } = await client.rpc('fn_estoque_inicial_tanque', {
         p_tanque_id: tanque.id,
-        p_data: dataRef.value
+        p_data: dataRef.value,
+        p_terminal_id: baseId
       })
       if (error) throw error
       return [tanque.id, Number(data || 0)] as const
@@ -74,6 +79,7 @@ const { data: saldos, pending: pendingSaldos, refresh: refreshSaldos } = await u
     const { data: movimentosDia, error } = await client
       .from('movimentacoes_tanque')
       .select('tanque_id, tipo_mov, entrada_vinte, saida_vinte')
+      .eq('terminal_id', baseId)
       .in('tanque_id', ids)
       .gte('data_mov', `${dataRef.value}T00:00:00`)
       .lte('data_mov', `${dataRef.value}T23:59:59`)
@@ -104,6 +110,7 @@ const { data: movimentos, pending: pendingMovimentos, refresh: refreshMovimentos
     const { data, error } = await client
       .from('movimentacoes_tanque')
       .select('*')
+      .eq('terminal_id', baseId)
       .eq('tanque_id', tanqueId.value)
       .gte('data_mov', `${dataRef.value}T00:00:00`)
       .lte('data_mov', `${dataRef.value}T23:59:59`)
@@ -232,7 +239,7 @@ function abrirLancamento() {
 }
 
 async function salvarMov() {
-  if (!tanqueId.value) {
+  if (!tanqueId.value || !tanque.value || tanque.value.terminal_id !== baseId) {
     toast.add({ title: 'Selecione um tanque.', color: 'warning' })
     return
   }
@@ -249,7 +256,7 @@ async function salvarMov() {
     const { error } = await client.from('movimentacoes_tanque').insert({
       tanque_id: tanqueId.value,
       produto_id: tanque.value?.produto_id || null,
-      terminal_id: tanque.value?.terminal_id || null,
+      terminal_id: baseId,
       descricao: form.descricao.trim() || 'Movimentação avulsa',
       tipo_mov: form.tipo_mov,
       data_mov: new Date(form.data_mov).toISOString(),
@@ -280,7 +287,7 @@ async function remover(id: string) {
   })
   if (!confirmado) return
 
-  const { error } = await client.from('movimentacoes_tanque').delete().eq('id', id)
+  const { error } = await client.from('movimentacoes_tanque').delete().eq('id', id).eq('terminal_id', baseId)
   if (error) {
     toast.add({ title: mensagemDeErro(error, 'Erro ao excluir movimentação'), color: 'error' })
     return

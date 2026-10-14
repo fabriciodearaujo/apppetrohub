@@ -53,6 +53,11 @@ export function percentualDasSomas(resultado: number, base: number) {
   return base > 0 ? resultado / base * 100 : null
 }
 
+/** Um CACL cancelado permanece na auditoria, mas não é uma apuração vigente. */
+export function eventosOperacionais(eventos: EventoSobraPerda[]) {
+  return eventos.filter(evento => !(evento.tipo_resultado === 'tanque' && evento.status === 'cancelado'))
+}
+
 function valorGrupo(evento: EventoSobraPerda, dimensao: DimensaoResultado) {
   switch (dimensao) {
     case 'mes': return evento.data_operacional.slice(0, 7)

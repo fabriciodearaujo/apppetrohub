@@ -2,6 +2,7 @@
 import type { Database, Json } from '~/types/database.types'
 import { downloadCsv, stampFilename } from '~/utils/exportCsv'
 import {
+  eventosOperacionais,
   nomeTipoResultado,
   resumirSobrasPerdas,
   TIPOS_RESULTADO,
@@ -147,7 +148,7 @@ async function consultar() {
       p_status: null
     })
     if (error) throw error
-    eventos.value = data || []
+    eventos.value = eventosOperacionais(data || [])
   } catch (error) {
     eventos.value = []
     toast.add({ title: error instanceof Error ? error.message : 'Não foi possível consultar as apurações.', color: 'error' })

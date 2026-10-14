@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { percentualDasSomas, resumirSobrasPerdas } from '../app/utils/sobrasPerdas.ts'
+import { eventosOperacionais, percentualDasSomas, resumirSobrasPerdas } from '../app/utils/sobrasPerdas.ts'
 
 const evento = (resultado, base, produto = 'Gasolina') => ({
   tipo_resultado: 'tanque',
@@ -56,4 +56,26 @@ test('base zero ou inexistente deixa o percentual indisponível', () => {
   const resumo = resumirSobrasPerdas([evento(null, null)], 'tipo')[0]
   assert.equal(resumo.pendentes, 1)
   assert.equal(resumo.percentual, null)
+})
+
+test('reemissões exibem apenas o CACL vigente e não criam pendências falsas', () => {
+  const anteriores = [74, 78].map(numero => ({
+    ...evento(null, null),
+    evento_id: String(numero),
+    referencia: String(numero),
+    status: 'cancelado'
+  }))
+  const vigente = {
+    ...evento(404, 30256),
+    evento_id: '79',
+    referencia: '79'
+  }
+
+  const visiveis = eventosOperacionais([...anteriores, vigente])
+  const resumo = resumirSobrasPerdas(visiveis, 'tipo')[0]
+
+  assert.deepEqual(visiveis.map(item => item.referencia), ['79'])
+  assert.equal(resumo.eventos, 1)
+  assert.equal(resumo.pendentes, 0)
+  assert.equal(resumo.liquido, 404)
 })

@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
-import { downloadCsv, stampFilename } from '~/utils/exportCsv'
+import type { BaseCompacto, LinhaCompacto, RelatorioCompacto } from '~/utils/compactoFinal'
+import { totaisPorProduto } from '~/utils/compactoFinal'
+import { gerarPdfCompacto } from '~/utils/compactoPdf'
+import { downloadCsv } from '~/utils/exportCsv'
 import { hojeISO, litros, ontemISO } from '~/utils/estoque'
 
 definePageMeta({ middleware: ['auth'] })
@@ -8,156 +11,182 @@ definePageMeta({ middleware: ['auth'] })
 const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
-
-type Linha = {
-  produto_id: string
-  produto_nome: string
-  estoque_inicial: number
-  entradas: number
-  saidas: number
-  estoque_final: number
-  capacidade: number
-  transito: number
-  finalDoDia: number
-  espaco: number
-}
-
 const dataRef = ref(hojeISO())
-const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
+const filtroBase = ref('todas')
 const carregando = ref(false)
-const linhas = ref<Linha[]>([])
+const baixandoPdf = ref(false)
+const relatorio = ref<RelatorioCompacto | null>(null)
 
-const { data: terminais } = await useAsyncData('comp-term', async () => {
-  const { data, error } = await client.from('terminais').select('id, nome, ativo').order('nome')
-  if (error) throw error
-  return data
-})
-
-const terminalItems = computed(() => (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id })))
-const terminalNome = computed(() => terminais.value?.find(t => t.id === terminalId.value)?.nome || '—')
-
-const totais = computed(() => {
-  const list = linhas.value
-  return {
-    tanque: list.reduce((s, l) => s + Number(l.estoque_final), 0),
-    transito: list.reduce((s, l) => s + Number(l.transito), 0),
-    final: list.reduce((s, l) => s + Number(l.finalDoDia), 0),
-    capacidade: list.reduce((s, l) => s + Number(l.capacidade), 0),
-    espaco: list.reduce((s, l) => s + Number(l.espaco), 0),
-    entradas: list.reduce((s, l) => s + Number(l.entradas), 0),
-    saidas: list.reduce((s, l) => s + Number(l.saidas), 0)
-  }
-})
+const basesPermitidas = computed(() => auth.usuario?.basesAutorizadas ?? [])
+const opcoesBase = computed(() => [
+  { label: 'Todas as bases permitidas', value: 'todas' },
+  ...basesPermitidas.value.map(base => ({ label: base.nome, value: base.id }))
+])
+const relatorioAtual = computed(() => relatorio.value?.data === dataRef.value && relatorio.value?.filtro === filtroBase.value ? relatorio.value : null)
+const totais = computed(() => totaisPorProduto(relatorioAtual.value?.bases ?? []))
+const dataFormatada = computed(() => dataRef.value.split('-').reverse().join('/'))
 
 async function consultar() {
-  if (!terminalId.value) {
-    toast.add({ title: 'Selecione um terminal.', color: 'warning' })
+  const autorizadas = basesPermitidas.value
+  if (!autorizadas.length) {
+    toast.add({ title: 'Você não possui bases autorizadas para esta consulta.', color: 'warning' })
     return
   }
+  const bases = filtroBase.value === 'todas' ? autorizadas : autorizadas.filter(base => base.id === filtroBase.value)
+  if (!bases.length) {
+    toast.add({ title: 'Selecione uma base autorizada.', color: 'warning' })
+    return
+  }
+  const dataConsulta = dataRef.value
+  const filtroConsulta = filtroBase.value
   carregando.value = true
   try {
-    const { data, error } = await client.rpc('estoque_geral_periodo', {
-      p_terminal_id: terminalId.value,
-      p_data_ini: dataRef.value,
-      p_data_fim: dataRef.value
-    })
-    if (error) throw error
+    const blocos: BaseCompacto[] = await Promise.all(bases.map(async (base) => {
+      const [{ data: saldos, error: saldoErro }, { data: transferencias, error: transfErro }] = await Promise.all([
+        client.rpc('estoque_geral_periodo', {
+          p_terminal_id: base.id,
+          p_data_ini: dataConsulta,
+          p_data_fim: dataConsulta
+        }),
+        client.from('movimentacoes')
+          .select('produto_id, saida_vinte, entrada_vinte')
+          .eq('tipo_op', 'transf')
+          .eq('terminal_orig_id', base.id)
+          .gte('data_mov', `${dataConsulta}T00:00:00`)
+          .lte('data_mov', `${dataConsulta}T23:59:59.999`)
+      ])
+      if (saldoErro) throw saldoErro
+      if (transfErro) throw transfErro
 
-    const base = (data || []) as Omit<Linha, 'transito' | 'finalDoDia' | 'espaco'>[]
-
-    // Trânsito: transferências do dia ainda em movimento (saída sem entrada no mesmo terminal)
-    const { data: transf, error: tErr } = await client
-      .from('movimentacoes')
-      .select('produto_id, saida_vinte, entrada_vinte, terminal_orig_id, terminal_dest_id')
-      .eq('tipo_op', 'transf')
-      .gte('data_mov', `${dataRef.value}T00:00:00`)
-      .lte('data_mov', `${dataRef.value}T23:59:59.999`)
-    if (tErr) throw tErr
-
-    const transitoPorProduto = new Map<string, number>()
-    for (const m of transf || []) {
-      if (!m.produto_id) continue
-      // volume em trânsito saindo deste terminal
-      if (m.terminal_orig_id === terminalId.value) {
-        const v = Number(m.saida_vinte || 0) - Number(m.entrada_vinte || 0)
-        if (v > 0) {
-          transitoPorProduto.set(m.produto_id, (transitoPorProduto.get(m.produto_id) || 0) + v)
-        }
+      const transitoPorProduto = new Map<string, number>()
+      for (const item of transferencias ?? []) {
+        if (!item.produto_id) continue
+        const diferenca = Number(item.saida_vinte ?? 0) - Number(item.entrada_vinte ?? 0)
+        if (diferenca > 0) transitoPorProduto.set(item.produto_id, (transitoPorProduto.get(item.produto_id) ?? 0) + diferenca)
       }
-    }
 
-    linhas.value = base.map((l) => {
-      const transito = transitoPorProduto.get(l.produto_id) || 0
-      const finalDoDia = Number(l.estoque_final) + transito
-      const espaco = Number(l.capacidade) - finalDoDia
-      return { ...l, transito, finalDoDia, espaco }
-    })
-  } catch (e) {
-    toast.add({ title: e instanceof Error ? e.message : 'Erro na consulta', color: 'error' })
-    linhas.value = []
+      const linhas: LinhaCompacto[] = (saldos ?? []).map((item) => {
+        const tanque = Number(item.estoque_final ?? 0)
+        const transito = transitoPorProduto.get(item.produto_id) ?? 0
+        const finalDoDia = tanque + transito
+        const capacidade = Number(item.capacidade ?? 0)
+        return {
+          produto_id: item.produto_id,
+          produto_nome: item.produto_nome,
+          estoque_inicial: Number(item.estoque_inicial ?? 0),
+          entradas: Number(item.entradas ?? 0),
+          saidas: Number(item.saidas ?? 0),
+          estoque_final: tanque,
+          capacidade,
+          transito,
+          finalDoDia,
+          espaco: capacidade - finalDoDia
+        }
+      })
+      return { id: base.id, nome: base.nome, linhas }
+    }))
+    relatorio.value = { data: dataConsulta, filtro: filtroConsulta, bases: blocos }
+  } catch (error) {
+    relatorio.value = null
+    toast.add({ title: error instanceof Error ? error.message : 'Falha ao consultar o estoque compacto.', color: 'error' })
   } finally {
     carregando.value = false
   }
 }
 
-function imprimir() {
-  if (import.meta.client) window.print()
+function consultarData(data: string) {
+  dataRef.value = data
+  consultar()
 }
 
-function exportar() {
+function exportarCsv() {
+  const atual = relatorioAtual.value
+  if (!atual) return
   downloadCsv(
-    stampFilename('compacto'),
-    ['Produto', 'Inicial', 'Entradas', 'Saidas', 'Tanque', 'Transito', 'Final', 'Capacidade', 'Espaco'],
-    linhas.value.map(l => [
-      l.produto_nome,
-      l.estoque_inicial,
-      l.entradas,
-      l.saidas,
-      l.estoque_final,
-      l.transito,
-      l.finalDoDia,
-      l.capacidade,
-      l.espaco
-    ])
+    `compacto-final-${atual.data}.csv`,
+    ['Base', 'Produto', 'Inicial', 'Entradas', 'Saídas', 'Tanque', 'Trânsito', 'Total', 'Capacidade', 'Espaço'],
+    atual.bases.flatMap(base => base.linhas.map(linha => [
+      base.nome,
+      linha.produto_nome,
+      linha.estoque_inicial,
+      linha.entradas,
+      linha.saidas,
+      linha.estoque_final,
+      linha.transito,
+      linha.finalDoDia,
+      linha.capacidade,
+      linha.espaco
+    ]))
   )
 }
 
+async function baixarPdf() {
+  const atual = relatorioAtual.value
+  if (!import.meta.client || !atual || baixandoPdf.value) return
+  baixandoPdf.value = true
+  try {
+    const bytes = await gerarPdfCompacto(atual)
+    const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `compacto-final-${atual.data}.pdf`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (error) {
+    console.error('Falha ao gerar PDF do estoque compacto', error)
+    toast.add({ title: 'Não foi possível gerar o PDF.', color: 'error' })
+  } finally {
+    baixandoPdf.value = false
+  }
+}
+
 onMounted(() => {
-  if (!terminalId.value && terminais.value?.[0]) terminalId.value = terminais.value[0].id
-  if (terminalId.value) consultar()
+  if (basesPermitidas.value.length) consultar()
 })
 </script>
 
 <template>
-  <div class="flex flex-col gap-6">
+  <div class="mx-auto flex max-w-5xl flex-col gap-5">
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-semibold">
-          Compacto final
+          Relatório compacto - {{ dataFormatada }}
         </h1>
-        <p class="text-sm text-muted mt-1">
-          Fechamento do dia — tanque + trânsito = posição final.
+        <p class="mt-1 text-sm text-muted">
+          Posição a 20 °C por base: tanque + volume em trânsito = total.
         </p>
       </div>
-      <UButton
-        to="/sessoes/estoques"
-        variant="ghost"
-        color="neutral"
-        icon="i-lucide-arrow-left"
-      >
-        Voltar
-      </UButton>
+      <div class="flex flex-wrap gap-2">
+        <UButton
+          to="/sessoes/estoques"
+          variant="ghost"
+          color="neutral"
+          icon="i-lucide-arrow-left"
+        >
+          Voltar
+        </UButton>
+        <UButton
+          icon="i-lucide-file-down"
+          :loading="baixandoPdf"
+          :disabled="!relatorioAtual"
+          @click="baixarPdf"
+        >
+          Baixar PDF
+        </UButton>
+      </div>
     </div>
 
     <UCard>
-      <div class="flex flex-wrap gap-3 items-end">
+      <div class="flex flex-wrap items-end gap-3">
         <UFormField
-          label="Terminal"
-          class="min-w-52"
+          label="Base"
+          class="min-w-56"
         >
           <USelect
-            v-model="terminalId"
-            :items="terminalItems"
+            v-model="filtroBase"
+            :items="opcoesBase"
             class="w-full"
           />
         </UFormField>
@@ -170,176 +199,204 @@ onMounted(() => {
         </UFormField>
         <UButton
           variant="soft"
-          @click="dataRef = hojeISO(); consultar()"
+          @click="consultarData(hojeISO())"
         >
           Hoje
         </UButton>
         <UButton
           variant="soft"
-          @click="dataRef = ontemISO(); consultar()"
+          @click="consultarData(ontemISO())"
         >
           Ontem
         </UButton>
         <UButton
-          :loading="carregando"
           icon="i-lucide-search"
+          :loading="carregando"
           @click="consultar"
         >
           Consultar
         </UButton>
+        <UButton
+          icon="i-lucide-download"
+          color="neutral"
+          variant="outline"
+          :disabled="!relatorioAtual"
+          @click="exportarCsv"
+        >
+          CSV
+        </UButton>
       </div>
     </UCard>
 
-    <UCard>
-      <div class="flex flex-wrap justify-between gap-2 mb-4 print:mb-2">
-        <div>
-          <p class="text-xs text-muted uppercase tracking-wide">
-            Compacto diário
-          </p>
-          <p class="font-semibold">
-            {{ terminalNome }} · {{ dataRef.split('-').reverse().join('/') }}
-          </p>
-        </div>
-        <div class="flex gap-2 print:hidden">
-          <UButton
-            variant="soft"
-            color="neutral"
-            icon="i-lucide-download"
-            :disabled="!linhas.length"
-            @click="exportar"
-          >
-            CSV
-          </UButton>
-          <UButton
-            variant="outline"
-            color="neutral"
-            icon="i-lucide-printer"
-            @click="imprimir"
-          >
-            Imprimir
-          </UButton>
-        </div>
-      </div>
-
+    <p
+      v-if="carregando"
+      class="text-sm text-muted"
+    >
+      Carregando as bases…
+    </p>
+    <p
+      v-else-if="!relatorioAtual"
+      class="text-sm text-muted"
+    >
+      Consulte a data e as bases selecionadas para visualizar o relatório.
+    </p>
+    <template v-else>
+      <p class="text-xs text-muted">
+        Valores em litros a 20 °C. São exibidas apenas as bases autorizadas para sua conta.
+      </p>
       <div
-        v-if="carregando"
-        class="text-sm text-muted"
+        v-for="base in relatorioAtual.bases"
+        :key="base.id"
+        class="rounded-lg border border-default bg-default p-4 shadow-sm"
       >
-        Carregando…
-      </div>
-      <div
-        v-else-if="!linhas.length"
-        class="text-sm text-muted"
-      >
-        Sem dados para o terminal nesta data.
-      </div>
-      <div
-        v-else
-        class="overflow-x-auto"
-      >
-        <table class="w-full text-sm">
-          <thead>
-            <tr class="border-b border-default text-left text-muted">
-              <th class="py-2 pr-3 font-medium">
-                Produto
-              </th>
-              <th class="py-2 pr-3 font-medium text-right">
-                Inicial
-              </th>
-              <th class="py-2 pr-3 font-medium text-right">
-                Entradas
-              </th>
-              <th class="py-2 pr-3 font-medium text-right">
-                Saídas
-              </th>
-              <th class="py-2 pr-3 font-medium text-right">
-                Tanque
-              </th>
-              <th class="py-2 pr-3 font-medium text-right">
-                Trânsito
-              </th>
-              <th class="py-2 pr-3 font-medium text-right">
-                Final do dia
-              </th>
-              <th class="py-2 pr-3 font-medium text-right">
-                Capacidade
-              </th>
-              <th class="py-2 font-medium text-right">
-                Espaço
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              v-for="l in linhas"
-              :key="l.produto_id"
-              class="border-b border-default/60"
-            >
-              <td class="py-2.5 pr-3 font-medium">
-                {{ l.produto_nome }}
-              </td>
-              <td class="py-2.5 pr-3 text-right tabular-nums">
-                {{ litros(l.estoque_inicial) }}
-              </td>
-              <td class="py-2.5 pr-3 text-right tabular-nums text-success">
-                {{ litros(l.entradas) }}
-              </td>
-              <td class="py-2.5 pr-3 text-right tabular-nums text-error">
-                {{ litros(l.saidas) }}
-              </td>
-              <td class="py-2.5 pr-3 text-right tabular-nums">
-                {{ litros(l.estoque_final) }}
-              </td>
-              <td class="py-2.5 pr-3 text-right tabular-nums">
-                {{ litros(l.transito) }}
-              </td>
-              <td class="py-2.5 pr-3 text-right tabular-nums font-semibold">
-                {{ litros(l.finalDoDia) }}
-              </td>
-              <td class="py-2.5 pr-3 text-right tabular-nums">
-                {{ litros(l.capacidade) }}
-              </td>
-              <td
-                class="py-2.5 text-right tabular-nums"
-                :class="l.espaco < 0 ? 'text-error font-medium' : ''"
+        <h2 class="mb-3 flex items-center gap-2 text-sm font-semibold text-primary">
+          <UIcon
+            name="i-lucide-map-pin"
+            class="size-4"
+          />
+          {{ base.nome }}
+        </h2>
+        <div class="overflow-x-auto">
+          <table class="w-full min-w-[520px] text-sm">
+            <thead>
+              <tr class="border-b border-default text-xs text-muted">
+                <th class="pb-2 text-left font-medium">
+                  Produto
+                </th>
+                <th class="pb-2 text-right font-medium">
+                  Tanque
+                </th>
+                <th class="pb-2 text-center font-medium">
+&nbsp;
+                </th>
+                <th class="pb-2 text-right font-medium">
+                  Trânsito
+                </th>
+                <th class="pb-2 text-center font-medium">
+&nbsp;
+                </th>
+                <th class="pb-2 text-right font-medium">
+                  Total
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                v-for="linha in base.linhas"
+                :key="linha.produto_id"
+                class="border-b border-default/50 last:border-0"
               >
-                {{ litros(l.espaco) }}
-              </td>
-            </tr>
-          </tbody>
-          <tfoot>
-            <tr class="border-t-2 border-default font-semibold">
-              <td class="py-3 pr-3">
-                Total
-              </td>
-              <td class="py-3 pr-3 text-right tabular-nums">
-                —
-              </td>
-              <td class="py-3 pr-3 text-right tabular-nums">
-                {{ litros(totais.entradas) }}
-              </td>
-              <td class="py-3 pr-3 text-right tabular-nums">
-                {{ litros(totais.saidas) }}
-              </td>
-              <td class="py-3 pr-3 text-right tabular-nums">
-                {{ litros(totais.tanque) }}
-              </td>
-              <td class="py-3 pr-3 text-right tabular-nums">
-                {{ litros(totais.transito) }}
-              </td>
-              <td class="py-3 pr-3 text-right tabular-nums">
-                {{ litros(totais.final) }}
-              </td>
-              <td class="py-3 pr-3 text-right tabular-nums">
-                {{ litros(totais.capacidade) }}
-              </td>
-              <td class="py-3 text-right tabular-nums">
-                {{ litros(totais.espaco) }}
-              </td>
-            </tr>
-          </tfoot>
-        </table>
+                <td class="py-2 pr-4 font-medium">
+                  {{ linha.produto_nome }}
+                </td>
+                <td class="py-2 text-right tabular-nums">
+                  {{ litros(linha.estoque_final) }}
+                </td>
+                <td class="px-3 text-center text-muted">
+                  +
+                </td>
+                <td class="py-2 text-right tabular-nums">
+                  {{ litros(linha.transito) }}
+                </td>
+                <td class="px-3 text-center text-muted">
+                  =
+                </td>
+                <td class="py-2 text-right font-semibold tabular-nums text-primary">
+                  {{ litros(linha.finalDoDia) }}
+                </td>
+              </tr>
+              <tr v-if="!base.linhas.length">
+                <td
+                  colspan="6"
+                  class="py-4 text-muted"
+                >
+                  Sem produtos em operação nesta data.
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <details
+          v-if="base.linhas.length"
+          class="mt-3 border-t border-default pt-3 text-xs"
+        >
+          <summary class="cursor-pointer font-medium text-muted">
+            Ver movimentação detalhada
+          </summary>
+          <div class="mt-3 overflow-x-auto">
+            <table class="w-full min-w-[650px]">
+              <thead>
+                <tr class="text-muted">
+                  <th class="pb-2 text-left">
+                    Produto
+                  </th><th class="pb-2 text-right">
+                    Inicial
+                  </th><th class="pb-2 text-right">
+                    Entradas
+                  </th><th class="pb-2 text-right">
+                    Saídas
+                  </th><th class="pb-2 text-right">
+                    Capacidade
+                  </th><th class="pb-2 text-right">
+                    Espaço
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr
+                  v-for="linha in base.linhas"
+                  :key="linha.produto_id"
+                  class="border-t border-default/50"
+                >
+                  <td class="py-1.5 pr-3">
+                    {{ linha.produto_nome }}
+                  </td>
+                  <td class="text-right tabular-nums">
+                    {{ litros(linha.estoque_inicial) }}
+                  </td>
+                  <td class="text-right tabular-nums">
+                    {{ litros(linha.entradas) }}
+                  </td>
+                  <td class="text-right tabular-nums">
+                    {{ litros(linha.saidas) }}
+                  </td>
+                  <td class="text-right tabular-nums">
+                    {{ litros(linha.capacidade) }}
+                  </td>
+                  <td
+                    class="text-right tabular-nums"
+                    :class="linha.espaco < 0 ? 'text-error font-semibold' : ''"
+                  >
+                    {{ litros(linha.espaco) }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </details>
       </div>
-    </UCard>
+
+      <div class="rounded-lg border border-primary bg-default p-4">
+        <h2 class="mb-3 text-center text-sm font-semibold text-primary">
+          TOTAL GERAL DAS BASES EXIBIDAS
+        </h2>
+        <div class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <div
+            v-for="total in totais"
+            :key="total.id"
+            class="rounded-md bg-muted/40 px-3 py-2 text-xs"
+          >
+            <span class="font-medium">{{ total.nome }}</span>
+            <span class="mt-1 block tabular-nums">{{ litros(total.tanque) }} + {{ litros(total.transito) }} = <strong class="text-primary">{{ litros(total.total) }} L</strong></span>
+          </div>
+          <p
+            v-if="!totais.length"
+            class="text-sm text-muted"
+          >
+            Sem dados para esta data.
+          </p>
+        </div>
+      </div>
+    </template>
   </div>
 </template>

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
-import { hojeISO } from '~/utils/estoque'
+import { hojeOperacional, intervaloDiaOperacional, montarExtratoDiario } from '~/utils/extratoTanque'
 import { mensagemDeErro } from '~/utils/erroApi'
 
 definePageMeta({ middleware: ['auth'] })
@@ -9,6 +9,7 @@ type Unidade = 'm3' | 'litros'
 type Tanque = Database['public']['Tables']['tanques']['Row']
 type MovimentoTanque = Database['public']['Tables']['movimentacoes_tanque']['Row']
 type SaldoTanque = { inicial: number, final: number }
+const TAMANHO_PAGINA = 1000
 
 const route = useRoute()
 const router = useRouter()
@@ -22,7 +23,7 @@ if (!baseId) throw createError({ statusCode: 403, statusMessage: 'Selecione uma 
 const tanqueId = ref<string | undefined>(
   typeof route.query.tanque === 'string' ? route.query.tanque : undefined
 )
-const dataRef = ref(hojeISO())
+const dataRef = ref(hojeOperacional())
 const unidade = ref<Unidade>('m3')
 const motionKey = ref(0)
 const open = ref(false)
@@ -76,17 +77,25 @@ const { data: saldos, pending: pendingSaldos, refresh: refreshSaldos } = await u
     }))
 
     const ids = lista.map(tanque => tanque.id)
-    const { data: movimentosDia, error } = await client
-      .from('movimentacoes_tanque')
-      .select('tanque_id, tipo_mov, entrada_vinte, saida_vinte')
-      .eq('terminal_id', baseId)
-      .in('tanque_id', ids)
-      .gte('data_mov', `${dataRef.value}T00:00:00`)
-      .lte('data_mov', `${dataRef.value}T23:59:59`)
-    if (error) throw error
+    const periodo = intervaloDiaOperacional(dataRef.value)
+    const movimentosDia: Array<Pick<MovimentoTanque, 'tanque_id' | 'tipo_mov' | 'entrada_vinte' | 'saida_vinte'>> = []
+    for (let inicio = 0; ; inicio += TAMANHO_PAGINA) {
+      const { data, error } = await client
+        .from('movimentacoes_tanque')
+        .select('tanque_id, tipo_mov, entrada_vinte, saida_vinte')
+        .eq('terminal_id', baseId)
+        .in('tanque_id', ids)
+        .gte('data_mov', periodo.inicio)
+        .lt('data_mov', periodo.fim)
+        .order('id')
+        .range(inicio, inicio + TAMANHO_PAGINA - 1)
+      if (error) throw error
+      movimentosDia.push(...(data ?? []))
+      if ((data?.length ?? 0) < TAMANHO_PAGINA) break
+    }
 
     const deltas = new Map<string, number>()
-    for (const movimento of movimentosDia ?? []) {
+    for (const movimento of movimentosDia) {
       if (movimento.tipo_mov === 'saldo_inicial') continue
       const atual = deltas.get(movimento.tanque_id) ?? 0
       deltas.set(
@@ -107,22 +116,66 @@ const { data: movimentos, pending: pendingMovimentos, refresh: refreshMovimentos
   'pt-movs',
   async () => {
     if (!tanqueId.value) return []
-    const { data, error } = await client
-      .from('movimentacoes_tanque')
-      .select('*')
-      .eq('terminal_id', baseId)
-      .eq('tanque_id', tanqueId.value)
-      .gte('data_mov', `${dataRef.value}T00:00:00`)
-      .lte('data_mov', `${dataRef.value}T23:59:59`)
-      .order('data_mov')
-    if (error) throw error
-    return data
+    const periodo = intervaloDiaOperacional(dataRef.value)
+    const lista: MovimentoTanque[] = []
+    for (let inicio = 0; ; inicio += TAMANHO_PAGINA) {
+      const { data, error } = await client
+        .from('movimentacoes_tanque')
+        .select('*')
+        .eq('terminal_id', baseId)
+        .eq('tanque_id', tanqueId.value)
+        .gte('data_mov', periodo.inicio)
+        .lt('data_mov', periodo.fim)
+        .order('data_mov')
+        .order('created_at')
+        .order('id')
+        .range(inicio, inicio + TAMANHO_PAGINA - 1)
+      if (error) throw error
+      lista.push(...(data ?? []))
+      if ((data?.length ?? 0) < TAMANHO_PAGINA) break
+    }
+    return lista
   },
   { watch: [tanqueId, dataRef] }
 )
 
+const { data: ordensOrigem } = await useAsyncData(
+  'pt-movs-ordens-origem',
+  async () => {
+    const lista = movimentos.value ?? []
+    const idsMovimentacao = [...new Set(lista.map(item => item.movimentacao_id).filter((id): id is string => !!id))]
+    const idsAnalise = [...new Set(lista.map(item => item.analise_id).filter((id): id is string => !!id))]
+    const ordens: Record<string, string> = {}
+
+    for (let inicio = 0; inicio < idsMovimentacao.length; inicio += 200) {
+      const { data, error } = await client.from('movimentacoes')
+        .select('id, ordem_id')
+        .in('id', idsMovimentacao.slice(inicio, inicio + 200))
+      if (error) throw error
+      for (const item of data ?? []) if (item.ordem_id) ordens[`mov:${item.id}`] = item.ordem_id
+    }
+    for (let inicio = 0; inicio < idsAnalise.length; inicio += 200) {
+      const { data, error } = await client.from('ordens_analises')
+        .select('id, ordem_id')
+        .in('id', idsAnalise.slice(inicio, inicio + 200))
+      if (error) throw error
+      for (const item of data ?? []) if (item.ordem_id) ordens[`analise:${item.id}`] = item.ordem_id
+    }
+    return ordens
+  },
+  { watch: [movimentos] }
+)
+
 const tanque = computed(() => tanques.value?.find(item => item.id === tanqueId.value))
 const saldoSelecionado = computed(() => tanqueId.value ? saldoDoTanque(tanqueId.value) : null)
+const extrato = computed(() => montarExtratoDiario(saldoSelecionado.value?.inicial ?? 0, movimentos.value ?? []))
+const implantacaoDia = computed(() => extrato.value.implantacoes.reduce(
+  (total, movimento) => total + Number(movimento.entrada_vinte) - Number(movimento.saida_vinte), 0
+))
+const divergenciaExtrato = computed(() => {
+  if (pendingSaldos.value || pendingMovimentos.value || !saldoSelecionado.value) return false
+  return Math.abs(extrato.value.saldoFinal - saldoSelecionado.value.final) > 0.001
+})
 const carregandoGeral = computed(() => pendingTanques.value || pendingSaldos.value)
 
 const totais = computed(() => (tanques.value ?? []).reduce((acc, item) => {
@@ -187,6 +240,10 @@ function formatarVolume(valor: number | null | undefined, comUnidade = true) {
   return comUnidade ? `${formatado} L` : formatado
 }
 
+function litrosExtrato(valor: number | null | undefined) {
+  return `${new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3 }).format(Number(valor || 0))} L`
+}
+
 function selecionarTanque(id?: string) {
   tanqueId.value = id
   const query = { ...route.query }
@@ -218,7 +275,22 @@ function origemMovimentacao(movimento: MovimentoTanque) {
   if (movimento.analise_id) return 'Certificado'
   if (movimento.cacl_id) return 'CACL'
   if (movimento.bombeio_id) return 'Bombeio'
+  if (movimento.movimentacao_id) return 'Ordem'
   return 'Avulsa'
+}
+
+function linkOrigem(movimento: MovimentoTanque) {
+  if (movimento.cacl_id) return `/operacao/cacl/${movimento.cacl_id}`
+  const ordemId = (movimento.analise_id && ordensOrigem.value?.[`analise:${movimento.analise_id}`])
+    || (movimento.movimentacao_id && ordensOrigem.value?.[`mov:${movimento.movimentacao_id}`])
+  if (ordemId) return `/circuito/ordem/${ordemId}`
+  if (movimento.bombeio_id) return '/operacao/bombeios'
+  return null
+}
+
+function idOrigem(movimento: MovimentoTanque) {
+  const id = movimento.cacl_id || movimento.analise_id || movimento.bombeio_id || movimento.movimentacao_id
+  return id ? `ID ${id.slice(0, 8)}` : null
 }
 
 function movimentacaoAvulsa(movimento: MovimentoTanque) {
@@ -226,6 +298,7 @@ function movimentacaoAvulsa(movimento: MovimentoTanque) {
     && !movimento.analise_id
     && !movimento.cacl_id
     && !movimento.bombeio_id
+    && !movimento.movimentacao_id
 }
 
 async function atualizarTudo() {
@@ -662,7 +735,7 @@ async function remover(id: string) {
                   Movimentações — {{ tanque.referencia }}
                 </h2>
                 <p class="mt-1 text-sm text-muted">
-                  Entradas e saídas na data selecionada.
+                  Entradas, saídas e saldo após cada lançamento na data selecionada. Este extrato mostra litros para preservar diferenças pequenas.
                 </p>
               </div>
               <div class="flex items-center gap-2">
@@ -670,7 +743,14 @@ async function remover(id: string) {
                   color="neutral"
                   variant="subtle"
                 >
-                  Saldo inicial: {{ formatarVolume(saldoSelecionado.inicial) }}
+                  Saldo inicial: {{ litrosExtrato(saldoSelecionado.inicial) }}
+                </UBadge>
+                <UBadge
+                  v-if="extrato.implantacoes.length"
+                  color="info"
+                  variant="subtle"
+                >
+                  Implantação incluída na abertura: {{ litrosExtrato(implantacaoDia) }}
                 </UBadge>
                 <UButton
                   size="sm"
@@ -683,6 +763,15 @@ async function remover(id: string) {
             </div>
           </template>
 
+          <UAlert
+            v-if="divergenciaExtrato"
+            class="mb-4"
+            color="warning"
+            icon="i-lucide-triangle-alert"
+            title="Extrato e saldo final divergentes"
+            :description="`O extrato soma ${litrosExtrato(extrato.saldoFinal)}, mas a posição do tanque mostra ${litrosExtrato(saldoSelecionado.final)}. Atualize e confira as movimentações antes de usar este saldo.`"
+          />
+
           <div
             v-if="pendingMovimentos"
             class="py-8 text-center text-sm text-muted"
@@ -693,7 +782,7 @@ async function remover(id: string) {
             v-else
             class="overflow-x-auto"
           >
-            <table class="w-full min-w-[920px] text-sm">
+            <table class="w-full min-w-[1080px] text-sm">
               <thead>
                 <tr class="text-left">
                   <th class="px-3 py-3 font-medium">
@@ -714,12 +803,15 @@ async function remover(id: string) {
                   <th class="px-3 py-3 text-right font-medium">
                     Saída 20 °C
                   </th>
+                  <th class="px-3 py-3 text-right font-medium">
+                    Saldo 20 °C
+                  </th>
                   <th class="px-3 py-3 font-medium" />
                 </tr>
               </thead>
               <tbody>
                 <tr
-                  v-for="movimento in movimentos || []"
+                  v-for="movimento in extrato.linhas"
                   :key="movimento.id"
                   class="border-b border-default/60"
                 >
@@ -736,19 +828,38 @@ async function remover(id: string) {
                       >
                         {{ origemMovimentacao(movimento) }}
                       </UBadge>
+                      <span
+                        v-if="idOrigem(movimento)"
+                        class="text-xs text-muted"
+                        :title="movimento.cacl_id || movimento.analise_id || movimento.bombeio_id || movimento.movimentacao_id || ''"
+                      >
+                        {{ idOrigem(movimento) }}
+                      </span>
+                      <UButton
+                        v-if="linkOrigem(movimento)"
+                        :to="linkOrigem(movimento) || undefined"
+                        size="xs"
+                        variant="link"
+                        icon="i-lucide-external-link"
+                      >
+                        {{ movimento.bombeio_id ? 'Ver bombeios' : 'Abrir origem' }}
+                      </UButton>
                     </div>
                   </td>
                   <td class="px-3 py-3 text-right tabular-nums text-success">
-                    {{ movimento.entrada_amb ? formatarVolume(movimento.entrada_amb) : '—' }}
+                    {{ movimento.entrada_amb ? litrosExtrato(movimento.entrada_amb) : '—' }}
                   </td>
                   <td class="px-3 py-3 text-right tabular-nums text-success">
-                    {{ movimento.entrada_vinte ? formatarVolume(movimento.entrada_vinte) : '—' }}
+                    {{ movimento.entrada_vinte ? litrosExtrato(movimento.entrada_vinte) : '—' }}
                   </td>
                   <td class="px-3 py-3 text-right tabular-nums text-error">
-                    {{ movimento.saida_amb ? formatarVolume(movimento.saida_amb) : '—' }}
+                    {{ movimento.saida_amb ? litrosExtrato(movimento.saida_amb) : '—' }}
                   </td>
                   <td class="px-3 py-3 text-right tabular-nums text-error">
-                    {{ movimento.saida_vinte ? formatarVolume(movimento.saida_vinte) : '—' }}
+                    {{ movimento.saida_vinte ? litrosExtrato(movimento.saida_vinte) : '—' }}
+                  </td>
+                  <td class="px-3 py-3 text-right tabular-nums font-medium">
+                    {{ litrosExtrato(movimento.saldoAposVinte) }}
                   </td>
                   <td class="px-3 py-3 text-right">
                     <UButton
@@ -771,7 +882,7 @@ async function remover(id: string) {
               </tbody>
             </table>
             <div
-              v-if="!(movimentos || []).length"
+              v-if="!extrato.linhas.length"
               class="py-10 text-center"
             >
               <UIcon
@@ -790,7 +901,7 @@ async function remover(id: string) {
           <template #footer>
             <div class="flex items-center justify-between gap-3">
               <span class="text-sm text-muted">Saldo final a 20 °C</span>
-              <strong class="text-lg tabular-nums text-primary">{{ formatarVolume(saldoSelecionado.final) }}</strong>
+              <strong class="text-lg tabular-nums text-primary">{{ litrosExtrato(saldoSelecionado.final) }}</strong>
             </div>
           </template>
         </UCard>

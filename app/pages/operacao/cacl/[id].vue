@@ -2,6 +2,7 @@
 import type { Database } from '~/types/database.types'
 import { colorStatusCacl, dataBr, labelStatusCacl } from '~/utils/operacao'
 import { litros } from '~/utils/estoque'
+import { gerarPdfCacl } from '~/utils/caclPdf'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -12,6 +13,8 @@ const baseId: string = auth.usuario?.terminalId ?? ''
 if (!baseId) throw createError({ statusCode: 403, statusMessage: 'Selecione uma base para consultar o CACL.' })
 
 const id = computed(() => String(route.params.id))
+const exportandoPdf = ref(false)
+const toast = useToast()
 
 const { data, pending } = await useAsyncData(
   () => `cacl-view-${baseId}-${id.value}`,
@@ -45,6 +48,34 @@ function imprimir() {
   if (import.meta.client) window.print()
 }
 
+async function baixarPdf() {
+  if (!import.meta.client || !data.value?.cacl || exportandoPdf.value) return
+  exportandoPdf.value = true
+  try {
+    const cacl = data.value.cacl
+    const bytes = await gerarPdfCacl({
+      cacl,
+      terminal: nomeTerminal(cacl.terminal_id),
+      tanque: nomeTanque(cacl.tanque_id),
+      produto: nomeProduto(cacl.produto_id)
+    })
+    const blob = new Blob([new Uint8Array(bytes)], { type: 'application/pdf' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `cacl-${cacl.numero_controle ?? cacl.id}-${cacl.data}.pdf`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (error) {
+    console.error('Falha ao gerar PDF do CACL', error)
+    toast.add({ title: 'Não foi possível gerar o PDF do CACL.', color: 'error' })
+  } finally {
+    exportandoPdf.value = false
+  }
+}
+
 function n(v: number | null | undefined) {
   return v == null ? '—' : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 4 })
 }
@@ -58,7 +89,7 @@ function n(v: number | null | undefined) {
           CACL #{{ data?.cacl.numero_controle ?? '…' }}
         </h1>
         <p class="text-sm text-muted mt-1">
-          Visualização para impressão / PDF do navegador.
+          Consulte, imprima ou baixe o PDF deste CACL.
         </p>
       </div>
       <div class="flex gap-2">
@@ -75,6 +106,16 @@ function n(v: number | null | undefined) {
           @click="imprimir"
         >
           Imprimir
+        </UButton>
+        <UButton
+          icon="i-lucide-file-down"
+          color="neutral"
+          variant="outline"
+          :loading="exportandoPdf"
+          :disabled="!data?.cacl"
+          @click="baixarPdf"
+        >
+          Baixar PDF
         </UButton>
       </div>
     </div>

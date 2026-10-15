@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
 import { hojeOperacional, intervaloDiaOperacional, montarExtratoDiario } from '~/utils/extratoTanque'
+import { montarLinhasExtratoXlsx } from '~/utils/extratoTanqueExportacao'
 import { mensagemDeErro } from '~/utils/erroApi'
 
 definePageMeta({ middleware: ['auth'] })
@@ -28,6 +29,7 @@ const unidade = ref<Unidade>('m3')
 const motionKey = ref(0)
 const open = ref(false)
 const salvando = ref(false)
+const exportando = ref(false)
 const tabRail = ref<HTMLElement | null>(null)
 const movimentosSection = ref<HTMLElement | null>(null)
 
@@ -291,6 +293,64 @@ function linkOrigem(movimento: MovimentoTanque) {
 function idOrigem(movimento: MovimentoTanque) {
   const id = movimento.cacl_id || movimento.analise_id || movimento.bombeio_id || movimento.movimentacao_id
   return id ? `ID ${id.slice(0, 8)}` : null
+}
+
+function referenciaOrigem(movimento: MovimentoTanque) {
+  return (movimento.analise_id && ordensOrigem.value?.[`analise:${movimento.analise_id}`])
+    || (movimento.movimentacao_id && ordensOrigem.value?.[`mov:${movimento.movimentacao_id}`])
+    || movimento.cacl_id
+    || movimento.bombeio_id
+    || movimento.analise_id
+    || movimento.movimentacao_id
+    || ''
+}
+
+async function exportarExtratoXlsx() {
+  if (!import.meta.client || !tanque.value || !saldoSelecionado.value || pendingMovimentos.value || pendingSaldos.value) return
+  if (divergenciaExtrato.value) {
+    toast.add({ title: 'Extrato e posição do tanque divergentes. Confira os lançamentos antes de exportar.', color: 'warning' })
+    return
+  }
+
+  exportando.value = true
+  try {
+    const XLSX = await import('xlsx')
+    const dados = montarLinhasExtratoXlsx({
+      base: auth.usuario?.terminalNome || baseId,
+      tanque: tanque.value.referencia,
+      produto: nomeProduto(tanque.value.produto_id),
+      data: dataRef.value,
+      saldoInicial: saldoSelecionado.value.inicial,
+      saldoFinal: saldoSelecionado.value.final,
+      implantacaoIncluida: implantacaoDia.value,
+      linhas: extrato.value.linhas,
+      origem: origemMovimentacao,
+      referencia: referenciaOrigem
+    })
+    const planilha = XLSX.utils.aoa_to_sheet(dados.linhas)
+    planilha['!cols'] = [
+      { wch: 9 }, { wch: 55 }, { wch: 17 }, { wch: 38 },
+      { wch: 20 }, { wch: 20 }, { wch: 20 }, { wch: 20 }, { wch: 20 }
+    ]
+    planilha['!merges'] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 8 } }]
+    planilha['!autofilter'] = { ref: `A8:I${Math.max(8, dados.ultimaLinhaDados)}` }
+    for (let indice = 0; indice < dados.linhas.length; indice++) {
+      for (let coluna = 0; coluna < dados.linhas[indice]!.length; coluna++) {
+        if (typeof dados.linhas[indice]![coluna] !== 'number') continue
+        const celula = planilha[XLSX.utils.encode_cell({ r: indice, c: coluna })]
+        if (celula) celula.z = coluna === 1 && indice === 5 ? '0' : '#,##0.000'
+      }
+    }
+    const workbook = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(workbook, planilha, 'Extrato diário')
+    const referencia = tanque.value.referencia.replace(/[^a-zA-Z0-9_-]+/g, '_')
+    XLSX.writeFile(workbook, `extrato_tanque_${referencia}_${dataRef.value}.xlsx`, { compression: true })
+    toast.add({ title: 'Extrato XLSX gerado', color: 'success' })
+  } catch (error) {
+    toast.add({ title: mensagemDeErro(error, 'Não foi possível exportar o extrato.'), color: 'error' })
+  } finally {
+    exportando.value = false
+  }
 }
 
 function movimentacaoAvulsa(movimento: MovimentoTanque) {
@@ -752,6 +812,17 @@ async function remover(id: string) {
                 >
                   Implantação incluída na abertura: {{ litrosExtrato(implantacaoDia) }}
                 </UBadge>
+                <UButton
+                  size="sm"
+                  color="neutral"
+                  variant="outline"
+                  icon="i-lucide-file-spreadsheet"
+                  :loading="exportando"
+                  :disabled="pendingMovimentos || pendingSaldos || divergenciaExtrato"
+                  @click="exportarExtratoXlsx"
+                >
+                  Baixar XLSX
+                </UButton>
                 <UButton
                   size="sm"
                   icon="i-lucide-plus"

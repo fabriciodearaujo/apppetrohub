@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { hojeOperacional, intervaloDiaOperacional, montarExtratoDiario } from '../app/utils/extratoTanque.ts'
+import { montarLinhasExtratoXlsx } from '../app/utils/extratoTanqueExportacao.ts'
 
 const movimento = (id, data, entrada, saida, tipo = 'entrada') => ({
   id,
@@ -53,4 +54,25 @@ test('limites do dia seguem America/Sao_Paulo e incluem segundos finais', () => 
     fim: '2026-10-10T03:00:00.000Z'
   })
   assert.equal(hojeOperacional(new Date('2026-10-10T02:30:00Z')), '2026-10-09')
+})
+
+test('exportação mantém volumes numéricos, origem e saldo sem duplicar implantação', () => {
+  const movimentos = [
+    { ...movimento('implantacao', '2026-10-01T03:00:00Z', 15000, 0, 'saldo_inicial'), descricao: 'Abertura', entrada_amb: 15000, saida_amb: 0 },
+    { ...movimento('venda', '2026-10-01T19:00:00Z', 0, 1000, 'saida'), descricao: 'Venda', entrada_amb: 0, saida_amb: 1020 }
+  ]
+  const extrato = montarExtratoDiario(15000, movimentos)
+  const dados = montarLinhasExtratoXlsx({
+    base: 'Janaúba', tanque: 'TQ-01', produto: 'Etanol Hidratado', data: '2026-10-01',
+    saldoInicial: 15000, saldoFinal: extrato.saldoFinal, implantacaoIncluida: 15000,
+    linhas: extrato.linhas,
+    origem: () => 'Ordem', referencia: item => item.id
+  })
+
+  assert.equal(dados.linhas[3][1], 15000)
+  assert.equal(dados.linhas[4][1], 15000)
+  assert.equal(dados.linhas[5][1], 1)
+  assert.deepEqual(dados.linhas[8], ['16:00', 'Venda', 'Ordem', 'venda', 0, 0, 1020, 1000, 14000])
+  assert.deepEqual(dados.linhas[9], ['Totais', '', '', '', 0, 0, 1020, 1000, 14000])
+  assert.equal(dados.linhas[10][1], 14000)
 })

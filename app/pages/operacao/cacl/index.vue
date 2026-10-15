@@ -11,6 +11,7 @@ import {
   numOrNull
 } from '~/utils/operacao'
 import { isAlcoolProduto, volume20CaclFromAmb } from '~/utils/conversao'
+import { mensagemDeErro } from '~/utils/erroApi'
 import { litros } from '~/utils/estoque'
 import { dataHojeSaoPaulo } from '~/utils/variacaoNoturna'
 
@@ -637,7 +638,8 @@ async function salvar(emitir = false) {
     open.value = false
     await refresh()
   } catch (e) {
-    toast.add({ title: e instanceof Error ? e.message : 'Erro ao salvar', color: 'error' })
+    console.error('[CACL] falha ao salvar', e)
+    toast.add({ title: mensagemDeErro(e, 'Erro ao salvar'), color: 'error' })
   } finally {
     salvando.value = false
   }

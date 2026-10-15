@@ -25,6 +25,7 @@ export async function gerarPdfCompacto(relatorio: RelatorioCompacto): Promise<Ui
   const borda = rgb(0.79, 0.83, 0.88)
   const cinza = rgb(0.96, 0.97, 0.98)
   const verde = rgb(0.16, 0.53, 0.35)
+  const vermelho = rgb(0.68, 0.17, 0.17)
   const largura = 595.28
   const altura = 841.89
   const margem = 40
@@ -75,6 +76,31 @@ export async function gerarPdfCompacto(relatorio: RelatorioCompacto): Promise<Ui
       direita(numero(linha.finalDoDia), 538, posY, 9, true, azul)
     }
     y = topo - alturaBloco - 15
+
+    if (base.linhas.length) {
+      const alturaDetalhe = 57 + base.linhas.length * 20
+      novaPagina(alturaDetalhe + 18)
+      const topoDetalhe = y
+      pagina.drawRectangle({ x: margem, y: topoDetalhe - alturaDetalhe, width: largura - margem * 2, height: alturaDetalhe, borderColor: borda, borderWidth: 0.8, color: rgb(1, 1, 1) })
+      desenhar(`Movimentacao detalhada - ${base.nome}`, margem + 13, topoDetalhe - 21, 10, true, azul)
+      pagina.drawRectangle({ x: margem + 9, y: topoDetalhe - 49, width: largura - margem * 2 - 18, height: 19, color: cinza })
+      desenhar('Produto', margem + 13, topoDetalhe - 43, 7, true, discreto)
+      direita('Inicial', 230, topoDetalhe - 43, 7, true, discreto)
+      direita('Entradas', 294, topoDetalhe - 43, 7, true, discreto)
+      direita('Saidas', 360, topoDetalhe - 43, 7, true, discreto)
+      direita('Capacidade', 445, topoDetalhe - 43, 7, true, discreto)
+      direita('Espaco', 535, topoDetalhe - 43, 7, true, discreto)
+      for (const [indice, linha] of base.linhas.entries()) {
+        const posY = topoDetalhe - 66 - indice * 20
+        desenhar(linha.produto_nome.slice(0, 23), margem + 13, posY, 8)
+        direita(numero(linha.estoque_inicial), 230, posY, 8)
+        direita(numero(linha.entradas), 294, posY, 8)
+        direita(numero(linha.saidas), 360, posY, 8)
+        direita(numero(linha.capacidade), 445, posY, 8)
+        direita(numero(linha.espaco), 535, posY, 8, linha.espaco < 0, linha.espaco < 0 ? vermelho : texto)
+      }
+      y = topoDetalhe - alturaDetalhe - 15
+    }
   }
 
   const totais = totaisPorProduto(relatorio.bases)
@@ -97,7 +123,7 @@ export async function gerarPdfCompacto(relatorio: RelatorioCompacto): Promise<Ui
   const paginas = pdf.getPages()
   paginas.forEach((item, indice) => {
     item.drawLine({ start: { x: margem, y: 54 }, end: { x: largura - margem, y: 54 }, thickness: 0.6, color: borda })
-    item.drawText(seguro('Valores a 20 C em litros. Tanque + volume em transito = total.'), { x: margem, y: 37, size: 7, font: regular, color: discreto })
+    item.drawText(seguro('Valores a 20 C em litros. Tanque + transito = total; detalhamento do dia abaixo de cada base.'), { x: margem, y: 37, size: 7, font: regular, color: discreto })
     const paginaTexto = `${indice + 1}/${paginas.length}`
     item.drawText(paginaTexto, { x: largura - margem - regular.widthOfTextAtSize(paginaTexto, 7), y: 37, size: 7, font: regular, color: discreto })
   })

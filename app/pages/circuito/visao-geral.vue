@@ -149,6 +149,26 @@ const ordensSelecionadas = computed(() => {
   return (data.value ?? []).filter(ordem => ids.has(ordem.id))
 })
 
+const vendasSelecionadas = computed(() =>
+  ordensSelecionadas.value.filter(ordem => ordem.tipo === 'venda')
+)
+
+function conferirCertificadosVendas() {
+  if (!vendasSelecionadas.value.length) return
+  if (vendasSelecionadas.value.length > 50) {
+    toast.add({ title: 'Selecione até 50 vendas por vez para emitir certificados.', color: 'warning' })
+    return
+  }
+  return navigateTo({
+    path: '/operacao/certificados/em-lote',
+    query: {
+      ordens: vendasSelecionadas.value.map(ordem => ordem.id).join(','),
+      data: dataFiltro.value,
+      terminal: terminalId.value
+    }
+  })
+}
+
 const selecionaveisVisiveis = computed(() =>
   filtradas.value.filter(ordem => Number(statusOrdemCircuito(ordem) || '1') < 4)
 )
@@ -367,6 +387,16 @@ async function voltarFila(o: OrdemRow) {
           </UButton>
         </div>
         <div class="flex flex-wrap gap-2">
+          <UButton
+            v-if="vendasSelecionadas.length"
+            size="sm"
+            variant="soft"
+            icon="i-lucide-files"
+            :disabled="processandoLote"
+            @click="conferirCertificadosVendas"
+          >
+            Conferir certificados de vendas ({{ vendasSelecionadas.length }})
+          </UButton>
           <UButton
             v-if="podeVoltarSelecionadas"
             size="sm"

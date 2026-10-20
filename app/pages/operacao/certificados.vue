@@ -28,8 +28,12 @@ type ComponenteEstoqueForm = {
   tanque_id: string | undefined
 }
 
-const dataFiltro = ref(new Date().toISOString().slice(0, 10))
-const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
+const dataFiltro = ref(typeof route.query.data === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.data)
+  ? route.query.data
+  : new Date().toISOString().slice(0, 10))
+const terminalId = ref<string | undefined>(typeof route.query.terminal === 'string'
+  ? route.query.terminal
+  : auth.usuario?.terminalId || undefined)
 const open = ref(false)
 const salvando = ref(false)
 const cancelamentoOpen = ref(false)
@@ -826,6 +830,13 @@ async function aoCancelarCertificado() {
           Voltar
         </UButton>
         <UButton
+          :to="{ path: '/operacao/certificados/em-lote', query: { data: dataFiltro, terminal: terminalId, origem: 'certificados' } }"
+          variant="soft"
+          icon="i-lucide-files"
+        >
+          Emitir vendas em lote
+        </UButton>
+        <UButton
           icon="i-lucide-file-check"
           @click="novo"
         >
@@ -854,6 +865,12 @@ async function aoCancelarCertificado() {
         </UFormField>
       </div>
     </UCard>
+
+    <UAlert
+      color="info"
+      title="A lista abaixo mostra certificados já emitidos"
+      description="Para selecionar várias vendas pendentes e emitir seus certificados, use “Emitir vendas em lote” acima."
+    />
 
     <UCard>
       <div

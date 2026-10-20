@@ -150,7 +150,7 @@ const ordensSelecionadas = computed(() => {
 })
 
 const vendasSelecionadas = computed(() =>
-  ordensSelecionadas.value.filter(ordem => ordem.tipo === 'venda')
+  ordensSelecionadas.value.filter(ordem => ordem.tipo === 'venda' && statusOrdemCircuito(ordem) === '3')
 )
 
 function conferirCertificadosVendas() {
@@ -320,6 +320,13 @@ async function voltarFila(o: OrdemRow) {
           Voltar
         </UButton>
         <UButton
+          :to="{ path: '/operacao/certificados/em-lote', query: { data: dataFiltro, terminal: terminalId } }"
+          variant="soft"
+          icon="i-lucide-files"
+        >
+          Emitir certificados em lote
+        </UButton>
+        <UButton
           to="/circuito/criar-ordem"
           icon="i-lucide-plus"
         >
@@ -395,7 +402,7 @@ async function voltarFila(o: OrdemRow) {
             :disabled="processandoLote"
             @click="conferirCertificadosVendas"
           >
-            Conferir certificados de vendas ({{ vendasSelecionadas.length }})
+            Emitir certificados selecionados ({{ vendasSelecionadas.length }})
           </UButton>
           <UButton
             v-if="podeVoltarSelecionadas"

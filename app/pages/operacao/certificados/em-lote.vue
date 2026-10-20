@@ -5,7 +5,7 @@ import { statusOrdemCircuito } from '~/utils/circuito'
 import { mensagemDeErro } from '~/utils/erroApi'
 import { litros } from '~/utils/estoque'
 
-definePageMeta({ middleware: ['auth'] })
+definePageMeta({ middleware: ['auth'], key: route => route.fullPath })
 
 type Ordem = Database['public']['Tables']['ordens']['Row']
 type Movimento = Database['public']['Tables']['movimentacoes']['Row'] & {
@@ -13,6 +13,17 @@ type Movimento = Database['public']['Tables']['movimentacoes']['Row'] & {
 }
 type Tanque = Pick<Database['public']['Tables']['tanques']['Row'], 'id' | 'referencia' | 'produto_id' | 'terminal_id'>
 type Medicao = Database['public']['Tables']['temp_e_dens']['Row']
+type VendaPendente = Ordem & {
+  movimentacoes: Array<Pick<Movimento, 'id' | 'produto_id' | 'placa' | 'qtd_faturada' | 'saida_amb' | 'entrada_amb'> & {
+    produtos: { nome: string, nome_dois: string | null } | null
+  }> | null
+  ordens_analises: Array<{
+    movimentacao_id: string | null
+    produto_id: string | null
+    tipo_analise: string
+    status: string
+  }> | null
+}
 type Componente = {
   composicaoId: string
   produtoId: string
@@ -55,7 +66,13 @@ const dataRetorno = typeof route.query.data === 'string' && /^\d{4}-\d{2}-\d{2}$
 const terminalRetorno = typeof route.query.terminal === 'string' && uuid.test(route.query.terminal)
   ? route.query.terminal
   : null
-const voltar = { path: '/circuito/visao-geral', query: dataRetorno ? { data: dataRetorno } : {} }
+const origemCertificados = route.query.origem === 'certificados'
+const voltar = origemCertificados
+  ? { path: '/operacao/certificados', query: { data: dataRetorno, terminal: terminalRetorno } }
+  : { path: '/circuito/visao-geral', query: dataRetorno ? { data: dataRetorno } : {} }
+const dataSelecao = ref(dataRetorno || new Date().toISOString().slice(0, 10))
+const terminalSelecao = ref<string | undefined>(terminalRetorno || auth.usuario?.terminalId || undefined)
+const vendasMarcadas = ref<string[]>([])
 
 const linhas = shallowRef<Linha[]>([])
 const tanques = ref<Tanque[]>([])
@@ -65,6 +82,83 @@ const emitindo = ref(false)
 const confirmarAberto = ref(false)
 const processados = ref(0)
 const totalEmissao = ref(0)
+
+const { data: terminaisSelecao } = await useAsyncData('cert-lote-terminais', async () => {
+  const { data, error } = await client.from('terminais').select('id,nome,ativo').order('nome')
+  if (error) throw error
+  return data
+})
+
+const opcoesTerminais = computed(() => (terminaisSelecao.value ?? [])
+  .filter(terminal => terminal.ativo)
+  .map(terminal => ({ label: terminal.nome, value: terminal.id })))
+
+const { data: vendasPendentes, pending: buscandoVendas, error: erroVendas } = await useAsyncData(
+  'cert-lote-vendas-pendentes',
+  async () => {
+    if (ids.length) return [] as VendaPendente[]
+    let query = client.from('ordens').select(`
+      id,n_controle,tipo,data_ordem,status_term_orig,status_term_dest,
+      terminal_id,terminal_id_orig,terminal_id_dest,
+      movimentacoes (id,produto_id,placa,qtd_faturada,saida_amb,entrada_amb,produtos(nome,nome_dois)),
+      ordens_analises (movimentacao_id,produto_id,tipo_analise,status)
+    `).eq('tipo', 'venda').eq('data_ordem', dataSelecao.value).order('n_controle')
+    if (terminalSelecao.value) {
+      query = query.or(`terminal_id.eq.${terminalSelecao.value},terminal_id_orig.eq.${terminalSelecao.value}`)
+    }
+    const { data, error } = await query
+    if (error) throw error
+    return ((data ?? []) as unknown as VendaPendente[]).filter((ordem) => {
+      if (statusOrdemCircuito(ordem) !== '3') return false
+      return (ordem.movimentacoes ?? []).some(movimento => !(ordem.ordens_analises ?? []).some(analise =>
+        analise.status !== 'cancelada'
+        && analise.tipo_analise === 'origem'
+        && (analise.movimentacao_id === movimento.id
+          || (movimento.produto_id != null && analise.produto_id === movimento.produto_id))
+      ))
+    })
+  },
+  { watch: [dataSelecao, terminalSelecao] }
+)
+
+function alterarVendaMarcada(id: string, marcada: unknown) {
+  const novas = new Set(vendasMarcadas.value)
+  if (marcada === true) {
+    if (novas.size >= 50) {
+      toast.add({ title: 'Selecione no máximo 50 vendas por vez.', color: 'warning' })
+      return
+    }
+    novas.add(id)
+  } else {
+    novas.delete(id)
+  }
+  vendasMarcadas.value = [...novas]
+}
+
+function selecionarVendasVisiveis() {
+  vendasMarcadas.value = (vendasPendentes.value ?? []).slice(0, 50).map(ordem => ordem.id)
+}
+
+function conferirVendasMarcadas() {
+  if (!vendasMarcadas.value.length) return
+  if (vendasMarcadas.value.length > 50) {
+    toast.add({ title: 'Selecione no máximo 50 vendas por vez.', color: 'warning' })
+    return
+  }
+  return navigateTo({
+    path: '/operacao/certificados/em-lote',
+    query: {
+      ordens: vendasMarcadas.value.join(','),
+      data: dataSelecao.value,
+      terminal: terminalSelecao.value,
+      origem: origemCertificados ? 'certificados' : undefined
+    }
+  })
+}
+
+watch([dataSelecao, terminalSelecao], () => {
+  vendasMarcadas.value = []
+})
 
 function placasMovimento(valor: string[] | string | null) {
   if (Array.isArray(valor)) return valor.filter(Boolean)
@@ -409,13 +503,107 @@ onMounted(carregar)
         color="neutral"
         icon="i-lucide-arrow-left"
       >
-        Voltar ao Kanban
+        {{ origemCertificados ? 'Voltar aos certificados' : 'Voltar ao Kanban' }}
       </UButton>
     </div>
 
-    <UCard v-if="!ids.length">
-      Selecione as vendas no Kanban para iniciar a conferência.
-    </UCard>
+    <template v-if="!ids.length">
+      <UCard>
+        <div class="grid gap-3 md:grid-cols-2">
+          <UFormField label="Data das vendas">
+            <UInput
+              v-model="dataSelecao"
+              type="date"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField label="Terminal">
+            <USelect
+              v-model="terminalSelecao"
+              :items="opcoesTerminais"
+              value-key="value"
+              placeholder="Selecione o terminal"
+              class="w-full"
+            />
+          </UFormField>
+        </div>
+      </UCard>
+      <UAlert
+        v-if="erroVendas"
+        color="error"
+        :title="mensagemDeErro(erroVendas, 'Não foi possível carregar as vendas pendentes.')"
+      />
+      <UCard v-else>
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <div>
+            <h2 class="font-semibold">
+              Vendas em operação sem certificado
+            </h2>
+            <p class="text-sm text-muted">
+              Marque até 50 vendas e confira tanques e medições antes de emitir.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <UBadge
+              color="primary"
+              variant="subtle"
+            >
+              {{ vendasMarcadas.length }} selecionada(s)
+            </UBadge>
+            <UButton
+              size="sm"
+              variant="soft"
+              color="neutral"
+              :disabled="!vendasPendentes?.length || buscandoVendas"
+              @click="selecionarVendasVisiveis"
+            >
+              Selecionar até 50
+            </UButton>
+            <UButton
+              size="sm"
+              :disabled="!vendasMarcadas.length || buscandoVendas"
+              @click="conferirVendasMarcadas"
+            >
+              Conferir {{ vendasMarcadas.length }} para emissão
+            </UButton>
+          </div>
+        </div>
+        <p
+          v-if="buscandoVendas"
+          class="text-sm text-muted"
+        >
+          Carregando vendas…
+        </p>
+        <p
+          v-else-if="!vendasPendentes?.length"
+          class="text-sm text-muted"
+        >
+          Nenhuma venda em operação sem certificado para esta data e terminal.
+        </p>
+        <div
+          v-else
+          class="flex flex-col divide-y divide-default"
+        >
+          <label
+            v-for="ordem in vendasPendentes"
+            :key="ordem.id"
+            class="flex items-center gap-3 py-3 cursor-pointer"
+          >
+            <UCheckbox
+              :model-value="vendasMarcadas.includes(ordem.id)"
+              :aria-label="`Selecionar venda #${ordem.n_controle}`"
+              @update:model-value="alterarVendaMarcada(ordem.id, $event)"
+            />
+            <span class="min-w-0 text-sm">
+              <span class="font-semibold">#{{ ordem.n_controle }}</span>
+              · {{ ordem.movimentacoes?.[0]?.produtos?.nome_dois || ordem.movimentacoes?.[0]?.produtos?.nome || 'Produto' }}
+              · {{ litros((ordem.movimentacoes ?? []).reduce((soma, movimento) => soma + Number(movimento.qtd_faturada ?? movimento.saida_amb ?? movimento.entrada_amb ?? 0), 0)) }} L
+              <span class="text-muted">· {{ placasMovimento(ordem.movimentacoes?.[0]?.placa ?? null).join(' / ') || 'Sem placa' }}</span>
+            </span>
+          </label>
+        </div>
+      </UCard>
+    </template>
     <UAlert
       v-else-if="carregamentoErro"
       color="error"

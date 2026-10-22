@@ -15,6 +15,7 @@ const router = useRouter()
 type Compartimento = {
   capacidadeL: number
   produto_id: string | undefined
+  aditivado: boolean
   cliente: string
   forma_pagamento: string | undefined
   ativo: boolean
@@ -72,6 +73,24 @@ const { data: produtos } = await useAsyncData('venda-produtos', async () => {
     .order('nome')
   if (error) throw error
   return data
+})
+
+const { data: regrasAditivo } = await useAsyncData('venda-aditivo-regras', async () => {
+  const { data, error } = await client.from('aditivo_regras')
+    .select('produto_id, dose_ml_por_1000_l, padrao_aditivado, ativo')
+    .eq('ativo', true)
+  if (error) throw error
+  return data
+})
+
+function regraAditivo(produtoId: string | undefined) {
+  return regrasAditivo.value?.find(regra => regra.produto_id === produtoId)
+}
+
+watch(() => compartimentos.value.map(c => c.produto_id), () => {
+  for (const c of compartimentos.value) {
+    c.aditivado = regraAditivo(c.produto_id)?.padrao_aditivado ?? false
+  }
 })
 
 const idsReboquesVinculados = computed(() => new Set(
@@ -143,6 +162,7 @@ watch([veiculoId, reboqueUmId, reboqueDoisId], () => {
   compartimentos.value = litrosArr.map(capacidadeL => ({
     capacidadeL,
     produto_id: undefined,
+    aditivado: false,
     cliente: '',
     forma_pagamento: undefined,
     ativo: true
@@ -162,6 +182,8 @@ const gruposPorProduto = computed(() => {
     nome: string
     cliente: string
     pagamento: string
+    aditivado: boolean
+    aditivoLitros: number
     numeros: number[]
     quantidade: number
   }>()
@@ -169,18 +191,24 @@ const gruposPorProduto = computed(() => {
     const produtoId = c.produto_id!
     const cliente = c.cliente.trim()
     const pagamento = c.forma_pagamento!
-    const chave = `${produtoId}|${cliente.toLocaleLowerCase('pt-BR')}|${pagamento}`
+    const chave = `${produtoId}|${cliente.toLocaleLowerCase('pt-BR')}|${pagamento}|${c.aditivado}`
     const grupo = grupos.get(chave) ?? {
       chave,
       produtoId,
       nome: produtoItems.value.find(item => item.value === produtoId)?.label || 'Produto',
       cliente,
       pagamento,
+      aditivado: c.aditivado,
+      aditivoLitros: 0,
       numeros: [],
       quantidade: 0
     }
     grupo.numeros.push(i + 1)
     grupo.quantidade += c.capacidadeL
+    if (grupo.aditivado) {
+      grupo.aditivoLitros += c.capacidadeL
+        * Number(regraAditivo(produtoId)?.dose_ml_por_1000_l || 0) / 1_000_000
+    }
     grupos.set(chave, grupo)
   }
   return [...grupos.values()]
@@ -213,9 +241,14 @@ async function salvar() {
     toast.add({ title: `Complete o compartimento ${incompleto + 1} ou desative-o.`, color: 'warning' })
     return
   }
+  const regraInvalida = compartimentos.value.findIndex(c => c.ativo && c.aditivado && !regraAditivo(c.produto_id))
+  if (regraInvalida >= 0) {
+    toast.add({ title: `O produto do compartimento ${regraInvalida + 1} não possui regra de aditivação.`, color: 'warning' })
+    return
+  }
   salvando.value = true
   try {
-    const { data: ordens, error } = await client.rpc('criar_ordens_por_alocacao', {
+    const { data: ordens, error } = await client.rpc('criar_vendas_programadas_com_aditivacao', {
       p_ordem: {
         sentido: 'saida',
         tipo_op: 'venda',
@@ -224,7 +257,7 @@ async function salvar() {
         data_ordem: form.data_ordem,
         veic_parcial: form.veic_parcial || preenchidos.value.length < compartimentos.value.length,
         placa: placasSelecionadas.value,
-        descricao: 'venda comum',
+        descricao: 'venda programada',
         anp: false
       },
       p_compartimentos: preenchidos.value.map(({ c, i }) => ({
@@ -232,6 +265,7 @@ async function salvar() {
         capacidade_l: c.capacidadeL,
         quantidade_amb: c.capacidadeL,
         produto_id: c.produto_id!,
+        aditivado: c.aditivado,
         cliente: c.cliente.trim(),
         forma_pagamento: c.forma_pagamento!
       }))
@@ -241,7 +275,7 @@ async function salvar() {
     toast.add({
       title: ordens?.length === 1
         ? `Venda #${ordens[0]?.n_controle ?? ''} criada`
-        : `${ordens?.length ?? 0} vendas criadas por produto e cliente`,
+        : `${ordens?.length ?? 0} vendas criadas por produto, cliente e aditivação`,
       color: 'success'
     })
     await router.push('/vendas/programacao')
@@ -261,7 +295,7 @@ async function salvar() {
           Nova venda
         </h1>
         <p class="text-sm text-muted mt-1">
-          Programa uma venda por produto, reunindo os compartimentos iguais.
+          Programa vendas por produto, cliente, pagamento e aditivação.
         </p>
       </div>
       <UButton
@@ -350,7 +384,7 @@ async function salvar() {
       :placa="placasSelecionadas.join(' / ')"
     >
       <template #default="{ compartimento: c }">
-        <div class="grid gap-3 md:grid-cols-3">
+        <div class="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
           <UFormField
             label="Produto"
             required
@@ -380,6 +414,19 @@ async function salvar() {
               class="w-full"
             />
           </UFormField>
+          <UFormField
+            v-if="regraAditivo(c.produto_id)"
+            label="Aditivação"
+            :help="regraAditivo(c.produto_id)?.padrao_aditivado
+              ? 'Este produto é sempre aditivado.'
+              : 'Desmarcado = comum. A dosagem só é baixada quando o carregamento for confirmado.'"
+          >
+            <UCheckbox
+              v-model="c.aditivado"
+              label="Aditivado"
+              :disabled="regraAditivo(c.produto_id)?.padrao_aditivado"
+            />
+          </UFormField>
         </div>
       </template>
     </CircuitoCompartimentosVeiculo>
@@ -395,6 +442,9 @@ async function salvar() {
       >
         {{ grupo.nome }} · {{ grupo.cliente }} · compartimento{{ grupo.numeros.length > 1 ? 's' : '' }}
         {{ grupo.numeros.join(' e ') }} · {{ grupo.quantidade.toLocaleString('pt-BR') }} L
+        <template v-if="grupo.aditivado">
+          · aditivado · previsão {{ grupo.aditivoLitros.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) }} L de aditivo
+        </template>
       </p>
     </UCard>
 

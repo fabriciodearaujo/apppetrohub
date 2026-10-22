@@ -2240,6 +2240,15 @@ export interface Database {
           movimentacao_id: string
         }[]
       }
+      criar_vendas_programadas_com_aditivacao: {
+        Args: { p_ordem: Json, p_compartimentos: Json }
+        Returns: {
+          ordem_id: string
+          n_controle: number
+          produto_id: string
+          movimentacao_id: string
+        }[]
+      }
       salvar_composicao_produto: {
         Args: {
           p_produto_id: string

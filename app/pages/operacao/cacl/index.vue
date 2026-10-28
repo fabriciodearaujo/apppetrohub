@@ -228,15 +228,16 @@ async function carregarAberturaAnterior() {
     const { data: anterior, error } = await client.from('cacl').select('*')
       .eq('tanque_id', tanqueId)
       .eq('terminal_id', terminalIdSelecionado)
-      .eq('data', dataAnterior)
+      .lt('data', form.data)
       .eq('status', 'emitido')
+      .order('data', { ascending: false })
       .order('horario_final', { ascending: false })
       .limit(1)
       .maybeSingle()
     if (error) throw error
     if (atual !== consultaAbertura) return
     if (!anterior) {
-      avisoAbertura.value = `Não há CACL emitido em ${dataBr(dataAnterior)} para este tanque. Informe a abertura manualmente.`
+      avisoAbertura.value = 'Não há fechamento anterior emitido para este tanque. Informe a abertura manualmente.'
       return
     }
     const tanque = tanques.value?.find(item => item.id === tanqueId)
@@ -249,6 +250,22 @@ async function carregarAberturaAnterior() {
       return
     }
 
+    const { data: movimentos, error: erroMovimentos } = await client.from('movimentacoes_tanque')
+      .select('id')
+      .eq('tanque_id', tanqueId)
+      .is('cacl_id', null)
+      .gt('data_mov', `${anterior.data}T${anterior.horario_final.slice(0, 8)}-03:00`)
+      .lt('data_mov', `${form.data}T00:00:00-03:00`)
+      .limit(1)
+    if (erroMovimentos) throw erroMovimentos
+    if (atual !== consultaAbertura) return
+    if (movimentos?.length) {
+      avisoAbertura.value = 'Há movimentações após o último fechamento. Confira os dias pendentes antes de herdar a abertura.'
+      return
+    }
+    if (anterior.data !== dataAnterior) {
+      avisoAbertura.value = `Último fechamento: ${dataBr(anterior.data)}. Sem movimentações registradas nos dias intermediários; a continuidade será validada novamente na emissão.`
+    }
     // Cópia do registro emitido: não consulta novamente arqueação nem recalcula o FCV.
     aberturaHerdada.value = anterior
     consultasArqueacao.inicial++
@@ -621,6 +638,8 @@ async function salvar(emitir = false) {
       const { data: created, error } = await client.from('cacl').insert(body).select('id').single()
       if (error) throw error
       caclId = created.id
+      // Preserve o pendente se a emissão falhar, evitando outra inserção ao tentar novamente.
+      editId.value = created.id
     }
 
     let mensagem = emitir ? 'CACL emitido' : 'CACL salvo'
@@ -968,7 +987,7 @@ function nomeTanque(id: string | null) {
               </UFormField>
               <UFormField
                 label="Vol. ambiente (L)"
-                :help="aberturaHerdada ? 'Copiado do fechamento emitido do dia anterior.' : arqueacao.inicial.automatico ? 'Preenchido pela tabela de arqueação ativa.' : 'Informe manualmente somente se o tanque não possuir tabela ativa.'"
+                :help="aberturaHerdada ? 'Copiado do último fechamento emitido válido.' : arqueacao.inicial.automatico ? 'Preenchido pela tabela de arqueação ativa.' : 'Informe manualmente somente se o tanque não possuir tabela ativa.'"
                 :error="arqueacao.inicial.erro || undefined"
               >
                 <LitrosInput

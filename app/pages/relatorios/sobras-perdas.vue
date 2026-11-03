@@ -195,7 +195,10 @@ async function exportarPdf() {
   const dados = [...eventos.value]
   baixandoPdf.value = true
   try {
-    const bytes = await gerarPdfSobrasPerdas(dados, filtros, modo)
+    const logoResposta = await fetch('/images/petroserra-logo.png')
+    if (!logoResposta.ok) throw new Error('Não foi possível carregar a logo do relatório.')
+    const logo = new Uint8Array(await logoResposta.arrayBuffer())
+    const bytes = await gerarPdfSobrasPerdas(dados, filtros, modo, new Date(), logo)
     const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }))
     const link = document.createElement('a')
     link.href = url

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { PDFDocument } from 'pdf-lib'
+import { readFile } from 'node:fs/promises'
+import { PDFDocument, PDFName } from 'pdf-lib'
 import { gerarPdfSobrasPerdas, prepararSobrasPerdasPdf } from '../app/utils/sobrasPerdasPdf.ts'
 
 const evento = (extra = {}) => ({
@@ -60,10 +61,15 @@ export const amostra = Array.from({ length: 72 }, (_, i) => evento({
 ])
 
 test('gera versões válidas, detalhada paginada e relatório vazio', async () => {
-  const resumido = await gerarPdfSobrasPerdas(amostra, filtros, 'resumido', new Date('2026-11-03T15:00:00Z'))
-  const detalhado = await gerarPdfSobrasPerdas(amostra, filtros, 'detalhado', new Date('2026-11-03T15:00:00Z'))
+  const logo = await readFile(new URL('../public/images/petroserra-logo.png', import.meta.url))
+  const resumido = await gerarPdfSobrasPerdas(amostra, filtros, 'resumido', new Date('2026-11-03T15:00:00Z'), logo)
+  const detalhado = await gerarPdfSobrasPerdas(amostra, filtros, 'detalhado', new Date('2026-11-03T15:00:00Z'), logo)
   const vazio = await gerarPdfSobrasPerdas([], filtros, 'resumido')
   const a = await PDFDocument.load(resumido), b = await PDFDocument.load(detalhado)
+  for (const pdf of [a, b]) {
+    assert.equal(pdf.getAuthor(), 'PETROSERRA')
+    for (const pagina of pdf.getPages()) assert.ok(pagina.node.Resources().get(PDFName.of('XObject')), 'logo incorporada em todas as páginas')
+  }
   assert.equal(a.getPageCount(), 3, 'resumo separa os três tipos sem repetir gráficos e detalhes')
   assert.ok(b.getPageCount() > a.getPageCount())
   assert.ok((await PDFDocument.load(vazio)).getPageCount() >= 1)

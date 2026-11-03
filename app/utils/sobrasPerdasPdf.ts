@@ -51,11 +51,12 @@ const seguro = (s: string) => s.normalize('NFKD').replace(/[\u0300-\u036f]/g, ''
 
 export async function gerarPdfSobrasPerdas(
   eventos: EventoSobraPerda[], filtros: FiltrosPdfSobrasPerdas,
-  modo: ModoPdfSobrasPerdas, emitidoEm = new Date()
+  modo: ModoPdfSobrasPerdas, emitidoEm = new Date(), logoPng?: Uint8Array
 ): Promise<Uint8Array> {
   const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib')
   const modelo = prepararSobrasPerdasPdf(eventos)
   const pdf = await PDFDocument.create()
+  const logo = logoPng ? await pdf.embedPng(logoPng) : null
   pdf.setTitle(`Sobras e perdas - ${filtros.inicio} a ${filtros.fim}`)
   pdf.setAuthor('PETROSERRA')
   const fonte = await pdf.embedFont(StandardFonts.Helvetica)
@@ -69,8 +70,14 @@ export async function gerarPdfSobrasPerdas(
     pagina.drawText(seguro(s), { x, y: pos, size, font: forte ? bold : fonte, color: cor })
   function cabecalho() {
     pagina.drawRectangle({ x: 0, y: h - 66, width: w, height: 66, color: azul })
-    texto(`PETROSERRA / SOBRAS E PERDAS / ${modo.toUpperCase()}`, margem, h - 27, 15, true, rgb(1, 1, 1))
-    texto(`${dataBr(filtros.inicio)} a ${dataBr(filtros.fim)} | Emissao: ${emitidoEm.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })} (Brasilia)`, margem, h - 48, 9, false, rgb(1, 1, 1))
+    if (logo) {
+      const dimensoes = logo.scaleToFit(48, 48)
+      pagina.drawRectangle({ x: margem, y: h - 59, width: 52, height: 52, color: rgb(1, 1, 1) })
+      pagina.drawImage(logo, { x: margem + (52 - dimensoes.width) / 2, y: h - 59 + (52 - dimensoes.height) / 2, ...dimensoes })
+    }
+    const inicioTexto = margem + (logo ? 64 : 0)
+    texto(`PETROSERRA / SOBRAS E PERDAS / ${modo.toUpperCase()}`, inicioTexto, h - 27, 15, true, rgb(1, 1, 1))
+    texto(`${dataBr(filtros.inicio)} a ${dataBr(filtros.fim)} | Emissao: ${emitidoEm.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })} (Brasilia)`, inicioTexto, h - 48, 9, false, rgb(1, 1, 1))
   }
   function novaPagina() {
     pagina = pdf.addPage([w, h])

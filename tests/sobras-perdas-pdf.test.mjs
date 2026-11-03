@@ -42,8 +42,8 @@ export const amostra = Array.from({ length: 72 }, (_, i) => evento({
   resultado_litros: i % 3 === 0 ? -123.456 : 215.123, movimentacao_base_litros: 100000,
   produto_id: `p${i % 3}`, produto_nome: ['Diesel A S-10', 'Gasolina A', 'Biodiesel B100'][i % 3]
 })).concat([
-  evento({ tipo_resultado: 'descarga', detalhes: { volume_fiscal_20: 62000, volume_fisico_20: 62010 } }),
-  evento({ tipo_resultado: 'devolucao_armazenagem', detalhes: { volume_ambiente: 1000, volume_20: 990 } }),
+  evento({ tipo_resultado: 'descarga', detalhes: { nota_fiscal: '00102404/05/06', volume_fiscal_20: 62000, volume_fisico_20: 62010 } }),
+  evento({ tipo_resultado: 'devolucao_armazenagem', detalhes: { notas_fiscais: ['000123456', '000123457', '000123458', '000123459'], nf_pendente: true, volume_ambiente: 1000, volume_20: 990 } }),
   evento({ status: 'pendente_fechamento', resultado_litros: null }),
   evento({ terminal_nome: 'Base com nome extenso para conferir a quebra de linha no relatório gerencial', terminal_id: 'outra', empresa_nome: 'Empresa com razão social extensa para validação do documento', produto_nome: 'Produto especial com descrição extensa', resultado_litros: 1234567.891 })
 ])

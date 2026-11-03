@@ -4,6 +4,7 @@ import { downloadCsv, stampFilename } from '~/utils/exportCsv'
 import { gerarPdfSobrasPerdas, type FiltrosPdfSobrasPerdas, type ModoPdfSobrasPerdas } from '~/utils/sobrasPerdasPdf'
 import {
   eventosOperacionais,
+  documentoSobraPerda,
   nomeTipoResultado,
   resumirSobrasPerdas,
   TIPOS_RESULTADO,
@@ -214,7 +215,7 @@ async function exportarPdf() {
 function exportarDetalhado() {
   downloadCsv(
     stampFilename('sobras_perdas_detalhado'),
-    ['Data', 'Tipo', 'Base', 'Produto', 'Tanque', 'Referência', 'Movimentação-base', 'Resultado', 'Percentual', 'Status'],
+    ['Data', 'Tipo', 'Base', 'Produto', 'Tanque', 'Referência', 'NF / CACL', 'Movimentação-base', 'Resultado', 'Percentual', 'Status'],
     eventos.value.map(item => [
       item.data_operacional,
       nomeTipoResultado(item.tipo_resultado),
@@ -222,6 +223,7 @@ function exportarDetalhado() {
       item.produto_nome,
       item.tanque_referencia,
       item.referencia,
+      documentoSobraPerda(item),
       item.movimentacao_base_litros,
       item.resultado_litros,
       item.percentual,
@@ -580,6 +582,8 @@ onMounted(consultar)
                 Tanque
               </th><th class="px-3 py-2">
                 Referência
+              </th><th class="px-3 py-2">
+                NF / CACL
               </th>
               <th class="px-3 py-2 text-right">
                 Base
@@ -614,6 +618,9 @@ onMounted(consultar)
                 {{ item.tanque_referencia || '—' }}
               </td><td class="px-3 py-2">
                 {{ item.referencia }}
+              </td>
+              <td class="max-w-64 break-words px-3 py-2">
+                {{ documentoSobraPerda(item) }}
               </td>
               <td class="px-3 py-2 text-right">
                 {{ litros(item.movimentacao_base_litros) }}
@@ -654,7 +661,7 @@ onMounted(consultar)
             </tr>
             <tr v-if="!eventos.length">
               <td
-                colspan="11"
+                colspan="12"
                 class="px-3 py-10 text-center text-muted"
               >
                 Nenhum evento encontrado.

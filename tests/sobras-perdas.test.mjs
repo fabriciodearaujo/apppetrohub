@@ -1,6 +1,29 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { eventosOperacionais, percentualDasSomas, resumirSobrasPerdas } from '../app/utils/sobrasPerdas.ts'
+import { documentoSobraPerda, eventosOperacionais, percentualDasSomas, resumirSobrasPerdas } from '../app/utils/sobrasPerdas.ts'
+
+test('documentos preservam NF composta, removem duplicatas e identificam ausências', () => {
+  const e = { tipo_resultado: 'descarga', detalhes: { nota_fiscal: ' 00123/124 ' } }
+  assert.equal(documentoSobraPerda(e), '00123/124')
+  assert.equal(documentoSobraPerda({ ...e, detalhes: null }), 'Não informada')
+  assert.equal(documentoSobraPerda({ ...e, detalhes: { nota_fiscal: '  ' } }), 'Não informada')
+  assert.equal(documentoSobraPerda({ ...e, tipo_resultado: 'devolucao_armazenagem', detalhes: {
+    notas_fiscais: ['003', '001', '003', null, ' '], nf_pendente: true
+  } }), '001; 003; Não informada (parte do grupo)')
+  assert.equal(documentoSobraPerda({ ...e, tipo_resultado: 'tanque', referencia: '220' }), 'CACL 220')
+})
+
+test('migration acrescenta só metadados fiscais, sem mudar fórmulas e agrupamento', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const antigo = await readFile(new URL('../supabase/migrations/101_relatorio_excluir_cacl_cancelado.sql', import.meta.url), 'utf8')
+  const novo = await readFile(new URL('../supabase/migrations/107_sobras_perdas_notas_fiscais.sql', import.meta.url), 'utf8')
+  const normalizar = s => s.slice(s.indexOf('create or replace view')).replace(/\r/g, '').trim()
+  const semMetadados = novo
+    .replace(/,\n    array_agg\(distinct nullif\(btrim\(m.nota_fiscal\)[\s\S]*?as nf_pendente/, '')
+    .replace(/,\n      'notas_fiscais',[\s\S]*?'nf_pendente', v.nf_pendente/, '')
+  assert.equal(normalizar(semMetadados), normalizar(antigo))
+  assert.match(novo, /security_invoker = true/)
+})
 
 const evento = (resultado, base, produto = 'Gasolina') => ({
   tipo_resultado: 'tanque',

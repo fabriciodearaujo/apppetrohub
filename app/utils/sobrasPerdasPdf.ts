@@ -1,4 +1,4 @@
-import { nomeTipoResultado, percentualDasSomas, resumirSobrasPerdas, type EventoSobraPerda } from './sobrasPerdas.ts'
+import { documentoSobraPerda, nomeTipoResultado, percentualDasSomas, resumirSobrasPerdas, type EventoSobraPerda } from './sobrasPerdas.ts'
 
 export interface FiltrosPdfSobrasPerdas {
   inicio: string
@@ -186,8 +186,8 @@ export async function gerarPdfSobrasPerdas(
           [65, 145, 90, 90, 90, 100, 110, largura - 690], g.linhas.map(e => [dataBr(e.data_operacional), `${e.referencia || '-'} / ${e.tanque_referencia || '-'}`,
             valor(e, 'abertura_20'), valor(e, 'entradas_20'), valor(e, 'saidas_20'), valor(e, 'fechamento_fisico_20'), num(e.resultado_litros), percentualEvento(e)]))
       } else {
-        tabela(['Data', 'Ordem', g.tipo === 'descarga' ? 'Fiscal 20 C (L)' : 'Ambiente (L)', 'Fisico 20 C (L)', 'Resultado (L)', '%'],
-          [80, 170, 145, 145, 140, largura - 680], g.linhas.map(e => [dataBr(e.data_operacional), e.referencia || '-',
+        tabela(['Data', 'Ordem', 'NF', g.tipo === 'descarga' ? 'Fiscal 20 C (L)' : 'Ambiente (L)', 'Fisico 20 C (L)', 'Resultado (L)', '%'],
+          [65, 85, 180, 115, 115, 120, largura - 680], g.linhas.map(e => [dataBr(e.data_operacional), e.referencia || '-', documentoSobraPerda(e),
             valor(e, g.tipo === 'descarga' ? 'volume_fiscal_20' : 'volume_ambiente'), valor(e, g.tipo === 'descarga' ? 'volume_fisico_20' : 'volume_20'), num(e.resultado_litros), percentualEvento(e)]))
       }
       paragrafo(`Subtotal: sobras ${num(g.resumo.sobra)} L | perdas ${num(g.resumo.perda)} L | liquido ${num(g.resumo.liquido)} L | ${pct(g.resumo.percentual)}`, true)
@@ -196,9 +196,9 @@ export async function gerarPdfSobrasPerdas(
   if (modelo.pendentes.length) {
     contextoTabela = 'Pendencias fora dos totais'
     paragrafo('PENDENCIAS - NAO INCLUIDAS NOS TOTAIS', true)
-    tabela(['Data', 'Tipo', 'Base / produto / tanque', 'Referencia', 'Situacao'], [65, 130, largura - 415, 90, 130],
+    tabela(['Data', 'Tipo', 'Base / produto / tanque', 'Referencia', 'NF / CACL', 'Situacao'], [65, 110, largura - 525, 80, 150, 120],
       modelo.pendentes.map(e => [dataBr(e.data_operacional), nomeTipoResultado(e.tipo_resultado),
-        `${e.terminal_nome || '-'} / ${e.produto_nome || '-'} / ${e.tanque_referencia || '-'}`, e.referencia || '-', e.status]))
+        `${e.terminal_nome || '-'} / ${e.produto_nome || '-'} / ${e.tanque_referencia || '-'}`, e.referencia || '-', documentoSobraPerda(e), e.status]))
   }
   const paginas = pdf.getPages()
   paginas.forEach((p, i) => p.drawText(`PetroHub | Dados da consulta autorizada | Pagina ${i + 1}/${paginas.length}`, { x: margem, y: 24, size: 8, font: fonte, color: azul }))

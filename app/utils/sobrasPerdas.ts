@@ -49,6 +49,19 @@ export function nomeTipoResultado(tipo: string) {
   return TIPOS_RESULTADO.find(item => item.value === tipo)?.label ?? tipo
 }
 
+/** Documento de origem, sem confundir ajustes de tanque com notas fiscais. */
+export function documentoSobraPerda(evento: EventoSobraPerda): string {
+  if (evento.tipo_resultado === 'tanque') return `CACL ${evento.referencia || 'não informado'}`
+  const d = evento.detalhes
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return 'Não informada'
+  const valores = Array.isArray(d.notas_fiscais) ? d.notas_fiscais : [d.nota_fiscal]
+  const notas = [...new Set(valores.filter((v): v is string => typeof v === 'string')
+    .map(v => v.trim()).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, 'pt-BR', { numeric: true }))
+  if (!notas.length) return 'Não informada'
+  return notas.join('; ') + (d.nf_pendente === true ? '; Não informada (parte do grupo)' : '')
+}
+
 export function percentualDasSomas(resultado: number, base: number) {
   return base > 0 ? resultado / base * 100 : null
 }

@@ -64,6 +64,7 @@ test('gera versões válidas, detalhada paginada e relatório vazio', async () =
   const detalhado = await gerarPdfSobrasPerdas(amostra, filtros, 'detalhado', new Date('2026-11-03T15:00:00Z'))
   const vazio = await gerarPdfSobrasPerdas([], filtros, 'resumido')
   const a = await PDFDocument.load(resumido), b = await PDFDocument.load(detalhado)
+  assert.equal(a.getPageCount(), 3, 'resumo separa os três tipos sem repetir gráficos e detalhes')
   assert.ok(b.getPageCount() > a.getPageCount())
   assert.ok((await PDFDocument.load(vazio)).getPageCount() >= 1)
   if (process.env.PDF_QA_DIR) {
@@ -73,4 +74,12 @@ test('gera versões válidas, detalhada paginada e relatório vazio', async () =
       await writeFile(`${process.env.PDF_QA_DIR}/sobras-perdas-${nome}.pdf`, bytes)
     }
   }
+})
+
+test('resumo pagina listas extensas e aceita relatório apenas com pendências', async () => {
+  const muitos = Array.from({ length: 60 }, (_, i) => evento({ produto_id: `produto-${i}`, produto_nome: `Produto ${i} com descricao longa para conferir a quebra de linha`, resultado_litros: -15 }))
+  const pdf = await PDFDocument.load(await gerarPdfSobrasPerdas(muitos, filtros, 'resumido'))
+  assert.ok(pdf.getPageCount() > 1)
+  const pendente = await PDFDocument.load(await gerarPdfSobrasPerdas([evento({ status: 'pendente_fechamento', resultado_litros: null })], filtros, 'resumido'))
+  assert.equal(pendente.getPageCount(), 1)
 })

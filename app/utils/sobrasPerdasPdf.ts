@@ -78,7 +78,7 @@ export async function gerarPdfSobrasPerdas(
     cabecalho()
   }
   function espaco(n: number) {
-    if (y - n < 48) novaPagina()
+    if (y - n < (modo === 'resumido' ? 85 : 48)) novaPagina()
   }
   function quebrar(s: string, max: number, size = 9) {
     const linhas: string[] = []
@@ -110,11 +110,11 @@ export async function gerarPdfSobrasPerdas(
     }
     y -= 5
   }
-  function tabela(headers: string[], widths: number[], rows: string[][]) {
+  function tabela(headers: string[], widths: number[], rows: string[][], gerencial = false) {
     function linha(cells: string[], header = false) {
       const partes = cells.map((c, i) => quebrar(c, widths[i]! - 12, 8))
       const altura = Math.max(...partes.map(p => p.length)) * 11 + 10
-      if (y - altura < 48) {
+      if (y - altura < (modo === 'resumido' ? 85 : 48)) {
         novaPagina()
         if (contextoTabela) paragrafo(`${contextoTabela} (continuacao)`, true)
         if (!header) linha(headers, true)
@@ -122,7 +122,14 @@ export async function gerarPdfSobrasPerdas(
       pagina.drawRectangle({ x: margem, y: y - altura + 4, width: largura, height: altura, color: header ? cinza : rgb(1, 1, 1) })
       let x = margem
       partes.forEach((ls, i) => {
-        ls.forEach((s, j) => texto(s, x + 6, y - 9 - j * 11, 8, header))
+        ls.forEach((s, j) => {
+          const direita = gerencial && i > 0
+          const pos = direita ? x + widths[i]! - 6 - (header ? bold : fonte).widthOfTextAtSize(seguro(s), 8) : x + 6
+          const cor = !header && gerencial
+            ? i === 1 ? verde : i === 2 ? vermelho : i === 3 ? (s.startsWith('-') ? vermelho : verde) : tinta
+            : tinta
+          texto(s, pos, y - 9 - j * 11, 8, header, cor)
+        })
         x += widths[i]!
       })
       y -= altura
@@ -134,73 +141,139 @@ export async function gerarPdfSobrasPerdas(
     y -= 16
   }
   cabecalho()
-  paragrafo(`Filtros: ${filtros.base} | ${filtros.produto} | ${filtros.tanque}`)
-  paragrafo(`Tipos: ${filtros.tipos.map(nomeTipoResultado).join(', ')}. Empresas identificadas em cada grupo.`)
-  paragrafo(`Situacao: ${modelo.validos.length} eventos consolidados; ${modelo.pendentes.length} pendentes/provisorios fora dos totais. Cancelados excluidos.`, true)
-  paragrafo('Cobertura nao certificada: ausencia de CACL nao significa resultado zero. Sem calendario operacional, este relatorio nao declara o mes completo. Bombeios nao incluidos.')
-  paragrafo('Percentual = saldo liquido / soma da movimentacao-base x 100; base zero: percentual indisponivel. Nao ha soma geral entre tipos de apuracao.')
-  if (!modelo.grupos.length) paragrafo('Nenhum resultado consolidado para os filtros consultados.')
-  for (const tipo of [...new Set(modelo.grupos.map(g => g.tipo))]) {
-    espaco(110)
-    paragrafo(nomeTipoResultado(tipo).toUpperCase(), true)
-    paragrafo(tipo === 'tanque'
-      ? 'Litros a 20 C. Base percentual: saidas a 20 C. Resultado: estoque fisico menos estoque esperado.'
-      : tipo === 'descarga'
-        ? 'Litros a 20 C. Base percentual: volume fisico recebido. Resultado: recebido menos nota fiscal.'
-        : 'Resultado: volume ambiente menos volume a 20 C. Base percentual: volume ambiente das saidas; nao e perda fisica de tanque.')
-    const grupos = modelo.grupos.filter(g => g.tipo === tipo)
-    contextoTabela = nomeTipoResultado(tipo)
-    tabela(['Base / empresa / produto', 'Base (L)', 'Sobras (L)', 'Perdas (L)', 'Liquido (L)', '%', 'Eventos'],
-      [largura - 460, 90, 75, 75, 80, 80, 60], grupos.map(g => [
-        [g.base, g.empresa, g.produto].filter(Boolean).join(' / '), num(g.resumo.movimentacaoBase), num(g.resumo.sobra),
-        num(g.resumo.perda), num(g.resumo.liquido), pct(g.resumo.percentual), String(g.resumo.eventos)
-      ]))
-    const total = resumirSobrasPerdas(grupos.flatMap(g => g.linhas), 'tipo')[0]!
-    paragrafo(`Total ${nomeTipoResultado(tipo)}: sobras ${num(total.sobra)} L | perdas ${num(total.perda)} L | liquido ${num(total.liquido)} L | ${pct(total.percentual)}`, true)
-    paragrafo('Comparativo por produto: verde = sobra; vermelho = perda (mesma escala neste tipo).')
-    const maximo = Math.max(1, ...grupos.flatMap(g => [g.resumo.sobra, g.resumo.perda]))
-    for (const g of grupos) {
-      const labels = quebrar([g.base, g.produto, g.empresa].filter(Boolean).join(' / '), 310, 8)
-      const altura = Math.max(32, labels.length * 11 + 8)
-      espaco(altura)
-      labels.forEach((s, i) => texto(s, margem, y - i * 11, 8))
-      pagina.drawRectangle({ x: 355, y: y - 2, width: 270 * g.resumo.sobra / maximo, height: 7, color: verde })
-      pagina.drawRectangle({ x: 355, y: y - 13, width: 270 * g.resumo.perda / maximo, height: 7, color: vermelho })
-      texto(`+ ${num(g.resumo.sobra)} L`, 640, y - 1, 8)
-      texto(`- ${num(g.resumo.perda)} L`, 640, y - 12, 8)
-      y -= altura
+  if (modo === 'resumido') {
+    const tipos = [...new Set(modelo.grupos.map(g => g.tipo))]
+    if (!tipos.length) {
+      paragrafo(`Base: ${filtros.base}`)
+      paragrafo(`Filtros: ${filtros.produto} / ${filtros.tanque}`)
+      paragrafo('Nenhum resultado consolidado para os filtros consultados.', true)
     }
-  }
-  if (modo === 'detalhado') {
-    for (const g of modelo.grupos) {
-      novaPagina()
-      contextoTabela = [nomeTipoResultado(g.tipo), g.base, g.empresa, g.produto].filter(Boolean).join(' / ')
-      paragrafo(contextoTabela, true)
-      const percentualEvento = (e: EventoSobraPerda) => pct(percentualDasSomas(e.resultado_litros!, e.movimentacao_base_litros!))
-      const valor = (e: EventoSobraPerda, chave: string) => {
-        const d = e.detalhes && typeof e.detalhes === 'object' && !Array.isArray(e.detalhes) ? e.detalhes : {}
-        return num(d[chave])
+    for (const [indice, tipo] of tipos.entries()) {
+      if (indice > 0) novaPagina()
+      const grupos = modelo.grupos.filter(g => g.tipo === tipo)
+      const total = resumirSobrasPerdas(grupos.flatMap(g => g.linhas), 'tipo')[0]!
+      contextoTabela = nomeTipoResultado(tipo)
+      paragrafo(tipo === 'tanque' ? 'RESULTADO DOS TANQUES' : nomeTipoResultado(tipo).toUpperCase(), true)
+      paragrafo(`Base: ${filtros.base} | ${filtros.produto} | ${filtros.tanque}`)
+      paragrafo(`${total.eventos} eventos consolidados | ${modelo.pendentes.filter(e => e.tipo_resultado === tipo).length} pendentes fora dos totais`)
+      const cards = [
+        { titulo: 'SOBRAS', valor: total.sobra, cor: verde },
+        { titulo: 'PERDAS', valor: total.perda, cor: vermelho },
+        { titulo: 'SALDO LIQUIDO', valor: total.liquido, cor: total.liquido < 0 ? vermelho : verde }
+      ]
+      const cardW = (largura - 24) / 3
+      cards.forEach((card, i) => {
+        const x = margem + i * (cardW + 12)
+        pagina.drawRectangle({ x, y: y - 63, width: cardW, height: 63, color: cinza })
+        texto(card.titulo, x + 12, y - 17, 9, true)
+        const valor = `${num(card.valor)} L`
+        const size = Math.min(22, (cardW - 24) / bold.widthOfTextAtSize(seguro(valor), 1))
+        texto(valor, x + 12, y - 45, size, true, card.cor)
+      })
+      y -= 83
+      tabela(['Produto / base / empresa', 'Sobras (L)', 'Perdas (L)', 'Saldo (L)', '%'],
+        [largura - 440, 115, 115, 120, 90], grupos.map(g => [
+          [g.produto, g.base, g.empresa].filter(Boolean).join(' / '),
+          num(g.resumo.sobra), num(g.resumo.perda), num(g.resumo.liquido), pct(g.resumo.percentual)
+        ]), true)
+      espaco(65)
+      paragrafo(`Indice do tipo: ${pct(total.percentual)} | Movimentacao-base: ${num(total.movimentacaoBase)} L`, true)
+      paragrafo(tipo === 'tanque'
+        ? 'Tanques: fisico menos esperado, a 20 C. Percentual sobre as saidas a 20 C.'
+        : tipo === 'descarga'
+          ? 'Descargas: recebido menos nota fiscal, a 20 C. Percentual sobre o volume recebido.'
+          : 'Armazenagem: ambiente menos 20 C. Percentual sobre as saidas ambiente; nao e perda fisica de tanque.')
+    }
+  } else {
+    paragrafo(`Filtros: ${filtros.base} | ${filtros.produto} | ${filtros.tanque}`)
+    paragrafo(`Tipos: ${filtros.tipos.map(nomeTipoResultado).join(', ')}. Empresas identificadas em cada grupo.`)
+    paragrafo(`Situacao: ${modelo.validos.length} eventos consolidados; ${modelo.pendentes.length} pendentes/provisorios fora dos totais. Cancelados excluidos.`, true)
+    paragrafo('Cobertura nao certificada: ausencia de CACL nao significa resultado zero. Sem calendario operacional, este relatorio nao declara o mes completo. Bombeios nao incluidos.')
+    paragrafo('Percentual = saldo liquido / soma da movimentacao-base x 100; base zero: percentual indisponivel. Nao ha soma geral entre tipos de apuracao.')
+    if (!modelo.grupos.length) paragrafo('Nenhum resultado consolidado para os filtros consultados.')
+    for (const tipo of [...new Set(modelo.grupos.map(g => g.tipo))]) {
+      espaco(110)
+      paragrafo(nomeTipoResultado(tipo).toUpperCase(), true)
+      paragrafo(tipo === 'tanque'
+        ? 'Litros a 20 C. Base percentual: saidas a 20 C. Resultado: estoque fisico menos estoque esperado.'
+        : tipo === 'descarga'
+          ? 'Litros a 20 C. Base percentual: volume fisico recebido. Resultado: recebido menos nota fiscal.'
+          : 'Resultado: volume ambiente menos volume a 20 C. Base percentual: volume ambiente das saidas; nao e perda fisica de tanque.')
+      const grupos = modelo.grupos.filter(g => g.tipo === tipo)
+      contextoTabela = nomeTipoResultado(tipo)
+      tabela(['Base / empresa / produto', 'Base (L)', 'Sobras (L)', 'Perdas (L)', 'Liquido (L)', '%', 'Eventos'],
+        [largura - 460, 90, 75, 75, 80, 80, 60], grupos.map(g => [
+          [g.base, g.empresa, g.produto].filter(Boolean).join(' / '), num(g.resumo.movimentacaoBase), num(g.resumo.sobra),
+          num(g.resumo.perda), num(g.resumo.liquido), pct(g.resumo.percentual), String(g.resumo.eventos)
+        ]))
+      const total = resumirSobrasPerdas(grupos.flatMap(g => g.linhas), 'tipo')[0]!
+      paragrafo(`Total ${nomeTipoResultado(tipo)}: sobras ${num(total.sobra)} L | perdas ${num(total.perda)} L | liquido ${num(total.liquido)} L | ${pct(total.percentual)}`, true)
+      paragrafo('Comparativo por produto: verde = sobra; vermelho = perda (mesma escala neste tipo).')
+      const maximo = Math.max(1, ...grupos.flatMap(g => [g.resumo.sobra, g.resumo.perda]))
+      for (const g of grupos) {
+        const labels = quebrar([g.base, g.produto, g.empresa].filter(Boolean).join(' / '), 310, 8)
+        const altura = Math.max(32, labels.length * 11 + 8)
+        espaco(altura)
+        labels.forEach((s, i) => texto(s, margem, y - i * 11, 8))
+        pagina.drawRectangle({ x: 355, y: y - 2, width: 270 * g.resumo.sobra / maximo, height: 7, color: verde })
+        pagina.drawRectangle({ x: 355, y: y - 13, width: 270 * g.resumo.perda / maximo, height: 7, color: vermelho })
+        texto(`+ ${num(g.resumo.sobra)} L`, 640, y - 1, 8)
+        texto(`- ${num(g.resumo.perda)} L`, 640, y - 12, 8)
+        y -= altura
       }
-      if (g.tipo === 'tanque') {
-        tabela(['Data', 'CACL / tanque', 'Inicial 20 C', 'Entradas 20 C', 'Saidas 20 C', 'Fisico final 20 C', 'Resultado (L)', '%'],
-          [65, 145, 90, 90, 90, 100, 110, largura - 690], g.linhas.map(e => [dataBr(e.data_operacional), `${e.referencia || '-'} / ${e.tanque_referencia || '-'}`,
-            valor(e, 'abertura_20'), valor(e, 'entradas_20'), valor(e, 'saidas_20'), valor(e, 'fechamento_fisico_20'), num(e.resultado_litros), percentualEvento(e)]))
-      } else {
-        tabela(['Data', 'Ordem', 'NF', g.tipo === 'descarga' ? 'Fiscal 20 C (L)' : 'Ambiente (L)', 'Fisico 20 C (L)', 'Resultado (L)', '%'],
-          [65, 85, 180, 115, 115, 120, largura - 680], g.linhas.map(e => [dataBr(e.data_operacional), e.referencia || '-', documentoSobraPerda(e),
-            valor(e, g.tipo === 'descarga' ? 'volume_fiscal_20' : 'volume_ambiente'), valor(e, g.tipo === 'descarga' ? 'volume_fisico_20' : 'volume_20'), num(e.resultado_litros), percentualEvento(e)]))
+    }
+    {
+      for (const g of modelo.grupos) {
+        novaPagina()
+        contextoTabela = [nomeTipoResultado(g.tipo), g.base, g.empresa, g.produto].filter(Boolean).join(' / ')
+        paragrafo(contextoTabela, true)
+        const percentualEvento = (e: EventoSobraPerda) => pct(percentualDasSomas(e.resultado_litros!, e.movimentacao_base_litros!))
+        const valor = (e: EventoSobraPerda, chave: string) => {
+          const d = e.detalhes && typeof e.detalhes === 'object' && !Array.isArray(e.detalhes) ? e.detalhes : {}
+          return num(d[chave])
+        }
+        if (g.tipo === 'tanque') {
+          tabela(['Data', 'CACL / tanque', 'Inicial 20 C', 'Entradas 20 C', 'Saidas 20 C', 'Fisico final 20 C', 'Resultado (L)', '%'],
+            [65, 145, 90, 90, 90, 100, 110, largura - 690], g.linhas.map(e => [dataBr(e.data_operacional), `${e.referencia || '-'} / ${e.tanque_referencia || '-'}`,
+              valor(e, 'abertura_20'), valor(e, 'entradas_20'), valor(e, 'saidas_20'), valor(e, 'fechamento_fisico_20'), num(e.resultado_litros), percentualEvento(e)]))
+        } else {
+          tabela(['Data', 'Ordem', 'NF', g.tipo === 'descarga' ? 'Fiscal 20 C (L)' : 'Ambiente (L)', 'Fisico 20 C (L)', 'Resultado (L)', '%'],
+            [65, 85, 180, 115, 115, 120, largura - 680], g.linhas.map(e => [dataBr(e.data_operacional), e.referencia || '-', documentoSobraPerda(e),
+              valor(e, g.tipo === 'descarga' ? 'volume_fiscal_20' : 'volume_ambiente'), valor(e, g.tipo === 'descarga' ? 'volume_fisico_20' : 'volume_20'), num(e.resultado_litros), percentualEvento(e)]))
+        }
+        paragrafo(`Subtotal: sobras ${num(g.resumo.sobra)} L | perdas ${num(g.resumo.perda)} L | liquido ${num(g.resumo.liquido)} L | ${pct(g.resumo.percentual)}`, true)
       }
-      paragrafo(`Subtotal: sobras ${num(g.resumo.sobra)} L | perdas ${num(g.resumo.perda)} L | liquido ${num(g.resumo.liquido)} L | ${pct(g.resumo.percentual)}`, true)
     }
   }
   if (modelo.pendentes.length) {
-    contextoTabela = 'Pendencias fora dos totais'
-    paragrafo('PENDENCIAS - NAO INCLUIDAS NOS TOTAIS', true)
-    tabela(['Data', 'Tipo', 'Base / produto / tanque', 'Referencia', 'NF / CACL', 'Situacao'], [65, 110, largura - 525, 80, 150, 120],
-      modelo.pendentes.map(e => [dataBr(e.data_operacional), nomeTipoResultado(e.tipo_resultado),
-        `${e.terminal_nome || '-'} / ${e.produto_nome || '-'} / ${e.tanque_referencia || '-'}`, e.referencia || '-', documentoSobraPerda(e), e.status]))
+    if (modo === 'resumido') {
+      espaco(160)
+      contextoTabela = 'Pendencias fora dos totais'
+      paragrafo('PENDENCIAS FORA DOS TOTAIS', true)
+      paragrafo(`Registros pendentes: ${modelo.pendentes.length}. Consulte o PDF detalhado para identificar cada ordem ou CACL.`)
+      const gruposPendentes = new Map<string, { tipo: string, base: string, produto: string, status: string, quantidade: number }>()
+      for (const e of modelo.pendentes) {
+        const chave = JSON.stringify([e.tipo_resultado, e.terminal_id ?? e.terminal_nome, e.produto_id ?? e.produto_nome, e.status])
+        const grupo = gruposPendentes.get(chave) ?? { tipo: e.tipo_resultado, base: e.terminal_nome || 'Base não informada', produto: e.produto_nome || 'Produto não informado', status: e.status, quantidade: 0 }
+        grupo.quantidade++
+        gruposPendentes.set(chave, grupo)
+      }
+      const situacoes: Record<string, string> = { pendente_fiscal: 'Volume fiscal pendente', pendente_certificado: 'Certificado pendente', pendente_saida: 'Saida pendente', provisorio: 'Conversao provisoria', pendente_fechamento: 'Fechamento pendente', consolidado: 'Valores incompletos' }
+      tabela(['Tipo', 'Base / produto', 'Pendencia', 'Registros'], [150, largura - 390, 170, 70],
+        [...gruposPendentes.values()].map(g => [nomeTipoResultado(g.tipo), `${g.base} / ${g.produto}`, situacoes[g.status] || g.status, String(g.quantidade)]))
+    } else {
+      contextoTabela = 'Pendencias fora dos totais'
+      paragrafo('PENDENCIAS - NAO INCLUIDAS NOS TOTAIS', true)
+      tabela(['Data', 'Tipo', 'Base / produto / tanque', 'Referencia', 'NF / CACL', 'Situacao'], [65, 110, largura - 525, 80, 150, 120],
+        modelo.pendentes.map(e => [dataBr(e.data_operacional), nomeTipoResultado(e.tipo_resultado),
+          `${e.terminal_nome || '-'} / ${e.produto_nome || '-'} / ${e.tanque_referencia || '-'}`, e.referencia || '-', documentoSobraPerda(e), e.status]))
+    }
   }
   const paginas = pdf.getPages()
+  if (modo === 'resumido') paginas.forEach((p) => {
+    p.drawText('Tipos de apuracao separados. Percentuais pela razao das somas; base zero: indisponivel. Bombeios nao incluidos.', { x: margem, y: 53, size: 8, font: fonte, color: tinta })
+    p.drawText('Cancelados excluidos. Ausencia de CACL nao significa resultado zero nem confirma cobertura completa do periodo.', { x: margem, y: 40, size: 8, font: fonte, color: tinta })
+  })
   paginas.forEach((p, i) => p.drawText(`PetroHub | Dados da consulta autorizada | Pagina ${i + 1}/${paginas.length}`, { x: margem, y: 24, size: 8, font: fonte, color: azul }))
   return pdf.save()
 }

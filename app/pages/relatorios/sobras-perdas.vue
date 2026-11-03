@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Database, Json } from '~/types/database.types'
 import { downloadCsv, stampFilename } from '~/utils/exportCsv'
+import { gerarPdfSobrasPerdas, type FiltrosPdfSobrasPerdas, type ModoPdfSobrasPerdas } from '~/utils/sobrasPerdasPdf'
 import {
   eventosOperacionais,
   nomeTipoResultado,
@@ -27,6 +28,15 @@ const tanqueId = ref<string | undefined>()
 const tipos = ref<TipoResultado[]>(TIPOS_RESULTADO.map(item => item.value))
 const dimensao = ref<DimensaoResultado>('tipo')
 const carregando = ref(false)
+const baixandoPdf = ref(false)
+const modoPdf = ref<ModoPdfSobrasPerdas>('resumido')
+const consultaPdf = shallowRef<{ chave: string, filtros: FiltrosPdfSobrasPerdas } | null>(null)
+const chaveFiltros = computed(() => JSON.stringify([
+  dataIni.value, dataFim.value, terminalId.value, produtoId.value, tanqueId.value,
+  [...tipos.value].sort(), auth.usuario?.terminalId
+]))
+const podeExportarPdf = computed(() => !!consultaPdf.value
+  && consultaPdf.value.chave === chaveFiltros.value && !carregando.value && !baixandoPdf.value)
 // Os detalhes são JSON arbitrário; shallowRef evita que o Vue tente tipar/desembrulhar
 // recursivamente toda a árvore ao consolidar os eventos.
 const eventos = shallowRef<EventoSobraPerda[]>([])
@@ -127,6 +137,7 @@ function alternarTipo(tipo: TipoResultado, ativo: boolean | 'indeterminate') {
 }
 
 async function consultar() {
+  if (carregando.value) return
   if (!dataIni.value || !dataFim.value || dataIni.value > dataFim.value) {
     toast.add({ title: 'Informe um período válido.', color: 'warning' })
     return
@@ -136,24 +147,67 @@ async function consultar() {
     return
   }
 
+  const chave = chaveFiltros.value
+  const filtros: FiltrosPdfSobrasPerdas = {
+    inicio: dataIni.value, fim: dataFim.value,
+    base: terminalItems.value.find(i => i.value === terminalId.value)?.label || 'Base selecionada',
+    produto: produtoItems.value.find(i => i.value === produtoId.value)?.label || 'Produto selecionado',
+    tanque: tanqueItems.value.find(i => i.value === tanqueId.value)?.label || 'Tanque selecionado',
+    tipos: [...tipos.value]
+  }
+  const parametros = {
+    p_data_inicial: dataIni.value,
+    p_data_final: dataFim.value,
+    p_terminal_ids: terminalId.value ? [terminalId.value] : null,
+    p_produto_ids: produtoId.value ? [produtoId.value] : null,
+    p_tanque_ids: tanqueId.value ? [tanqueId.value] : null,
+    p_tipos: [...tipos.value],
+    p_status: null
+  }
   carregando.value = true
+  consultaPdf.value = null
   try {
-    const { data, error } = await client.rpc('consultar_sobras_perdas', {
-      p_data_inicial: dataIni.value,
-      p_data_final: dataFim.value,
-      p_terminal_ids: terminalId.value ? [terminalId.value] : null,
-      p_produto_ids: produtoId.value ? [produtoId.value] : null,
-      p_tanque_ids: tanqueId.value ? [tanqueId.value] : null,
-      p_tipos: tipos.value,
-      p_status: null
-    })
-    if (error) throw error
-    eventos.value = eventosOperacionais(data || [])
+    const todos: EventoSobraPerda[] = []
+    // Evita truncar o relatório mensal no limite de linhas do PostgREST.
+    for (let offset = 0; ; offset += 500) {
+      const { data, error } = await client.rpc('consultar_sobras_perdas', parametros)
+        .order('data_operacional', { ascending: false }).order('tipo_resultado').order('evento_id')
+        .range(offset, offset + 499)
+      if (error) throw error
+      todos.push(...(data || []))
+      if (!data || data.length < 500) break
+    }
+    eventos.value = eventosOperacionais(todos)
+    consultaPdf.value = { chave, filtros }
   } catch (error) {
     eventos.value = []
     toast.add({ title: error instanceof Error ? error.message : 'Não foi possível consultar as apurações.', color: 'error' })
   } finally {
     carregando.value = false
+  }
+}
+
+async function exportarPdf() {
+  if (!import.meta.client || !podeExportarPdf.value || !consultaPdf.value) return
+  const { filtros } = consultaPdf.value
+  const modo = modoPdf.value
+  const dados = [...eventos.value]
+  baixandoPdf.value = true
+  try {
+    const bytes = await gerarPdfSobrasPerdas(dados, filtros, modo)
+    const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `sobras-perdas-${filtros.inicio}-${filtros.fim}-${modo}.pdf`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (error) {
+    console.error('Falha ao exportar sobras e perdas', error)
+    toast.add({ title: 'Não foi possível gerar o PDF. Tente novamente.', color: 'error' })
+  } finally {
+    baixandoPdf.value = false
   }
 }
 
@@ -206,6 +260,21 @@ onMounted(consultar)
         </p>
       </div>
       <div class="flex flex-wrap gap-2">
+        <USelect
+          v-model="modoPdf"
+          aria-label="Formato do relatório PDF"
+          :items="[{ label: 'PDF resumido', value: 'resumido' }, { label: 'PDF detalhado', value: 'detalhado' }]"
+          :disabled="baixandoPdf"
+          class="w-44"
+        />
+        <UButton
+          icon="i-lucide-file-down"
+          :disabled="!podeExportarPdf"
+          :loading="baixandoPdf"
+          @click="exportarPdf"
+        >
+          Exportar PDF
+        </UButton>
         <UButton
           icon="i-lucide-file-down"
           color="neutral"
@@ -226,6 +295,14 @@ onMounted(consultar)
         </UButton>
       </div>
     </div>
+
+    <UAlert
+      v-if="consultaPdf && consultaPdf.chave !== chaveFiltros"
+      title="Filtros alterados"
+      description="Clique em Consultar para atualizar os dados e liberar a exportação em PDF."
+      color="warning"
+      variant="subtle"
+    />
 
     <UAlert
       title="Bombeio ainda não entra neste consolidado"

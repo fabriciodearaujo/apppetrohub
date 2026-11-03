@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { PDFDocument } from 'pdf-lib'
+import { gerarPdfSobrasPerdas, prepararSobrasPerdasPdf } from '../app/utils/sobrasPerdasPdf.ts'
+
+const evento = (extra = {}) => ({
+  tipo_resultado: 'tanque', evento_id: 'evento', movimentacao_id: null,
+  ordem_id: null, analise_id: null, cacl_id: 'cacl', data_operacional: '2026-10-01',
+  terminal_id: 'janauba', terminal_nome: 'Janaúba', empresa_id: 'petroserra', empresa_nome: 'Petroserra',
+  produto_id: 's10', produto_nome: 'Diesel A S-10', tanque_id: 'tq6', tanque_referencia: 'TQ-06',
+  referencia: '208', resultado_litros: 10, movimentacao_base_litros: 1000, percentual: 1,
+  status: 'consolidado', detalhes: { abertura_20: 100000, entradas_20: 2000, saidas_20: 1000, fechamento_fisico_20: 101010 },
+  ...extra
+})
+const filtros = { inicio: '2026-10-01', fim: '2026-10-31', base: 'Todas as bases autorizadas', produto: 'Todos os produtos', tanque: 'Todos os tanques', tipos: ['tanque', 'descarga', 'devolucao_armazenagem'] }
+
+test('PDF exclui cancelados e não soma provisórios nem nulos', () => {
+  const m = prepararSobrasPerdasPdf([evento(), evento({ status: 'cancelado', resultado_litros: 900 }),
+    evento({ status: 'provisorio', resultado_litros: 800 }), evento({ resultado_litros: null }), evento({ movimentacao_base_litros: null })])
+  assert.equal(m.validos.length, 1)
+  assert.equal(m.pendentes.length, 3)
+  assert.equal(m.grupos[0].resumo.liquido, 10)
+})
+test('PDF mantém sobras/perdas e bases/empresas/tipos separados por identidade', () => {
+  const m = prepararSobrasPerdasPdf([evento(), evento({ resultado_litros: -4, movimentacao_base_litros: 9000 }),
+    evento({ terminal_id: 'jequie' }), evento({ empresa_id: 'outra' }), evento({ tipo_resultado: 'descarga' })])
+  assert.equal(m.grupos.length, 4)
+  const r = m.grupos.find(g => g.resumo.eventos === 2).resumo
+  assert.equal(r.sobra, 10)
+  assert.equal(r.perda, 4)
+  assert.equal(r.liquido, 6)
+  assert.equal(r.percentual, 0.06)
+})
+test('resultado com saída zero permanece no total sem percentual inventado', () => {
+  const m = prepararSobrasPerdasPdf([evento({ movimentacao_base_litros: 0 })])
+  assert.equal(m.grupos[0].resumo.liquido, 10)
+  assert.equal(m.grupos[0].resumo.percentual, null)
+})
+
+export const amostra = Array.from({ length: 72 }, (_, i) => evento({
+  evento_id: `evento-${i}`, referencia: String(200 + i), data_operacional: `2026-10-${String(i % 30 + 1).padStart(2, '0')}`,
+  resultado_litros: i % 3 === 0 ? -123.456 : 215.123, movimentacao_base_litros: 100000,
+  produto_id: `p${i % 3}`, produto_nome: ['Diesel A S-10', 'Gasolina A', 'Biodiesel B100'][i % 3]
+})).concat([
+  evento({ tipo_resultado: 'descarga', detalhes: { volume_fiscal_20: 62000, volume_fisico_20: 62010 } }),
+  evento({ tipo_resultado: 'devolucao_armazenagem', detalhes: { volume_ambiente: 1000, volume_20: 990 } }),
+  evento({ status: 'pendente_fechamento', resultado_litros: null }),
+  evento({ terminal_nome: 'Base com nome extenso para conferir a quebra de linha no relatório gerencial', terminal_id: 'outra', empresa_nome: 'Empresa com razão social extensa para validação do documento', produto_nome: 'Produto especial com descrição extensa', resultado_litros: 1234567.891 })
+])
+
+test('gera versões válidas, detalhada paginada e relatório vazio', async () => {
+  const resumido = await gerarPdfSobrasPerdas(amostra, filtros, 'resumido', new Date('2026-11-03T15:00:00Z'))
+  const detalhado = await gerarPdfSobrasPerdas(amostra, filtros, 'detalhado', new Date('2026-11-03T15:00:00Z'))
+  const vazio = await gerarPdfSobrasPerdas([], filtros, 'resumido')
+  const a = await PDFDocument.load(resumido), b = await PDFDocument.load(detalhado)
+  assert.ok(b.getPageCount() > a.getPageCount())
+  assert.ok((await PDFDocument.load(vazio)).getPageCount() >= 1)
+  if (process.env.PDF_QA_DIR) {
+    const { mkdir, writeFile } = await import('node:fs/promises')
+    await mkdir(process.env.PDF_QA_DIR, { recursive: true })
+    for (const [nome, bytes] of [['resumido', resumido], ['detalhado', detalhado]]) {
+      await writeFile(`${process.env.PDF_QA_DIR}/sobras-perdas-${nome}.pdf`, bytes)
+    }
+  }
+})

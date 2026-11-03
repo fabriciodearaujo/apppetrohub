@@ -32,6 +32,7 @@ const form = reactive({
   veic_parcial: false
 })
 const compartimentos = ref<Compartimento[]>([])
+const notasPorGrupo = ref<Record<string, string>>({})
 
 const { data: veiculos } = await useAsyncData('venda-veiculos', async () => {
   return buscarTodasPaginas(async (inicio, fim) => {
@@ -247,6 +248,11 @@ async function salvar() {
     return
   }
   salvando.value = true
+  if (gruposPorProduto.value.some(grupo => !notasPorGrupo.value[grupo.chave]?.trim())) {
+    salvando.value = false
+    toast.add({ title: 'Informe a Nota Fiscal de cada venda.', color: 'warning' })
+    return
+  }
   try {
     const { data: ordens, error } = await client.rpc('criar_vendas_programadas_com_aditivacao', {
       p_ordem: {
@@ -265,6 +271,7 @@ async function salvar() {
         capacidade_l: c.capacidadeL,
         quantidade_amb: c.capacidadeL,
         produto_id: c.produto_id!,
+        nota_fiscal: notasPorGrupo.value[gruposPorProduto.value.find(grupo => grupo.numeros.includes(i + 1))!.chave]!.trim(),
         aditivado: c.aditivado,
         cliente: c.cliente.trim(),
         forma_pagamento: c.forma_pagamento!
@@ -435,7 +442,7 @@ async function salvar() {
       <h2 class="font-medium mb-2">
         Vendas que serão criadas
       </h2>
-      <p
+      <div
         v-for="grupo in gruposPorProduto"
         :key="grupo.chave"
         class="text-sm text-muted"
@@ -445,7 +452,18 @@ async function salvar() {
         <template v-if="grupo.aditivado">
           · aditivado · previsão {{ grupo.aditivoLitros.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) }} L de aditivo
         </template>
-      </p>
+        <UFormField
+          label="Número da Nota Fiscal"
+          required
+          class="mt-2 mb-4"
+          help="Informe a nota desta venda. Preserve os zeros à esquerda, se houver."
+        >
+          <UInput
+            v-model="notasPorGrupo[grupo.chave]"
+            class="w-full"
+          />
+        </UFormField>
+      </div>
     </UCard>
 
     <div class="flex justify-end gap-2">

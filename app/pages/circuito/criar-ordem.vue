@@ -457,6 +457,10 @@ const gruposPorProduto = computed(() => {
 })
 
 async function salvar() {
+  if (['compra', 'venda'].includes(form.tipo_op) && !form.nota_fiscal.trim()) {
+    toast.add({ title: 'Informe o número da Nota Fiscal.', color: 'warning' })
+    return
+  }
   if (form.tipo_op === 'compra' && form.sentido !== 'entrada') {
     toast.add({ title: 'Compra deve ser uma entrada no terminal.', color: 'warning' })
     return
@@ -1015,7 +1019,11 @@ async function salvar() {
         Nota fiscal
       </h2>
       <div class="grid gap-4 md:grid-cols-2">
-        <UFormField label="Número NF">
+        <UFormField
+          label="Número da Nota Fiscal"
+          :required="['compra', 'venda'].includes(form.tipo_op)"
+          help="Obrigatório para compras e vendas. Para clientes diferentes, lance cada nota em sua própria ordem."
+        >
           <UInput
             v-model="form.nota_fiscal"
             class="w-full"

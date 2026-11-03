@@ -84,7 +84,7 @@ test('gera versões válidas, detalhada paginada e relatório vazio', async () =
     assert.equal(pdf.getAuthor(), 'PETROSERRA')
     for (const pagina of pdf.getPages()) assert.ok(pagina.node.Resources().get(PDFName.of('XObject')), 'logo incorporada em todas as páginas')
   }
-  assert.equal(a.getPageCount(), 3, 'resumo separa os três tipos sem repetir gráficos e detalhes')
+  assert.equal(a.getPageCount(), 4, 'resumo apresenta consolidado e depois os três tipos separados')
   assert.ok(b.getPageCount() > a.getPageCount())
   assert.ok((await PDFDocument.load(vazio)).getPageCount() >= 1)
   if (process.env.PDF_QA_DIR) {
@@ -101,5 +101,5 @@ test('resumo pagina listas extensas e aceita relatório apenas com pendências',
   const pdf = await PDFDocument.load(await gerarPdfSobrasPerdas(muitos, filtros, 'resumido'))
   assert.ok(pdf.getPageCount() > 1)
   const pendente = await PDFDocument.load(await gerarPdfSobrasPerdas([evento({ status: 'pendente_fechamento', resultado_litros: null })], filtros, 'resumido'))
-  assert.equal(pendente.getPageCount(), 1)
+  assert.equal(pendente.getPageCount(), 2, 'consolidado e página de pendências')
 })

@@ -14,6 +14,17 @@ const evento = (extra = {}) => ({
 })
 const filtros = { inicio: '2026-10-01', fim: '2026-10-31', base: 'Todas as bases autorizadas', produto: 'Todos os produtos', tanque: 'Todos os tanques', tipos: ['tanque', 'descarga', 'devolucao_armazenagem'] }
 
+test('omite empresa ausente sem substituir ou misturar empresas identificadas', () => {
+  const m = prepararSobrasPerdasPdf([
+    evento({ empresa_id: null, empresa_nome: null }),
+    evento(),
+    evento({ empresa_id: 'outra', empresa_nome: '   ' })
+  ])
+  assert.equal(m.grupos.length, 3)
+  assert.equal(m.grupos.filter(g => g.empresa === '').length, 2)
+  assert.ok(m.grupos.some(g => g.empresa === 'Petroserra'))
+})
+
 test('PDF exclui cancelados e não soma provisórios nem nulos', () => {
   const m = prepararSobrasPerdasPdf([evento(), evento({ status: 'cancelado', resultado_litros: 900 }),
     evento({ status: 'provisorio', resultado_litros: 800 }), evento({ resultado_litros: null }), evento({ movimentacao_base_litros: null })])

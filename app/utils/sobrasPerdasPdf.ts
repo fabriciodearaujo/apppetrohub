@@ -30,7 +30,7 @@ export function prepararSobrasPerdasPdf(eventos: EventoSobraPerda[]) {
     grupos: [...grupos.values()].map(linhas => ({
       tipo: linhas[0]!.tipo_resultado,
       base: linhas[0]!.terminal_nome || 'Base não informada',
-      empresa: linhas[0]!.empresa_nome || 'Empresa não informada',
+      empresa: linhas[0]!.empresa_nome?.trim() || '',
       produto: linhas[0]!.produto_nome || 'Produto não informado',
       linhas: [...linhas].sort((a, b) => a.data_operacional.localeCompare(b.data_operacional)
         || (a.referencia || '').localeCompare(b.referencia || '', 'pt-BR', { numeric: true })),
@@ -152,7 +152,7 @@ export async function gerarPdfSobrasPerdas(
     contextoTabela = nomeTipoResultado(tipo)
     tabela(['Base / empresa / produto', 'Base (L)', 'Sobras (L)', 'Perdas (L)', 'Liquido (L)', '%', 'Eventos'],
       [largura - 460, 90, 75, 75, 80, 80, 60], grupos.map(g => [
-        `${g.base} / ${g.empresa} / ${g.produto}`, num(g.resumo.movimentacaoBase), num(g.resumo.sobra),
+        [g.base, g.empresa, g.produto].filter(Boolean).join(' / '), num(g.resumo.movimentacaoBase), num(g.resumo.sobra),
         num(g.resumo.perda), num(g.resumo.liquido), pct(g.resumo.percentual), String(g.resumo.eventos)
       ]))
     const total = resumirSobrasPerdas(grupos.flatMap(g => g.linhas), 'tipo')[0]!
@@ -160,7 +160,7 @@ export async function gerarPdfSobrasPerdas(
     paragrafo('Comparativo por produto: verde = sobra; vermelho = perda (mesma escala neste tipo).')
     const maximo = Math.max(1, ...grupos.flatMap(g => [g.resumo.sobra, g.resumo.perda]))
     for (const g of grupos) {
-      const labels = quebrar(`${g.base} / ${g.produto} / ${g.empresa}`, 310, 8)
+      const labels = quebrar([g.base, g.produto, g.empresa].filter(Boolean).join(' / '), 310, 8)
       const altura = Math.max(32, labels.length * 11 + 8)
       espaco(altura)
       labels.forEach((s, i) => texto(s, margem, y - i * 11, 8))
@@ -174,7 +174,7 @@ export async function gerarPdfSobrasPerdas(
   if (modo === 'detalhado') {
     for (const g of modelo.grupos) {
       novaPagina()
-      contextoTabela = `${nomeTipoResultado(g.tipo)} / ${g.base} / ${g.empresa} / ${g.produto}`
+      contextoTabela = [nomeTipoResultado(g.tipo), g.base, g.empresa, g.produto].filter(Boolean).join(' / ')
       paragrafo(contextoTabela, true)
       const percentualEvento = (e: EventoSobraPerda) => pct(percentualDasSomas(e.resultado_litros!, e.movimentacao_base_litros!))
       const valor = (e: EventoSobraPerda, chave: string) => {

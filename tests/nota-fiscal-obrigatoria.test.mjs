@@ -8,8 +8,20 @@ const venda = ler('../app/pages/vendas/nova.vue')
 const sql = ler('../supabase/migrations/106_nota_fiscal_obrigatoria.sql')
 
 test('circuito bloqueia compras e vendas sem NF antes de chamar o banco', () => {
-  assert.match(circuito, /\['compra', 'venda'\]\.includes\(form.tipo_op\) && !form.nota_fiscal.trim\(\)/)
+  assert.match(circuito, /form.tipo_op === 'compra' && !form.nota_fiscal.trim\(\)/)
+  assert.match(circuito, /c.ativo && !c.nota_fiscal.trim\(\)/)
+  assert.match(circuito, /nota_fiscal: form.tipo_op === 'venda' \? c.nota_fiscal.trim\(\) : null/)
   assert.ok(circuito.indexOf('Informe o número da Nota Fiscal.') < circuito.indexOf("client.rpc('criar_ordens_e_cadastrar_frota'"))
+})
+
+test('circuito separa NF na prévia e não usa a NF geral em vendas', () => {
+  assert.match(circuito, /JSON.stringify\(\[produtoId, cliente.toLocaleLowerCase\('pt-BR'\), c.aditivado, c.nota_fiscal.trim\(\)\]\)/)
+  assert.match(circuito, /v-model="c.nota_fiscal"/)
+  assert.match(circuito, /nota_fiscal: form.tipo_op === 'venda' \? null : form.nota_fiscal.trim\(\)/)
+  const migracao = ler('../supabase/migrations/109_nf_por_compartimento_venda.sql')
+  assert.match(migracao, /group by produto, lower\(cliente\), pagamento, nf/)
+  assert.match(migracao, /'nota_fiscal', v_grupo.nf/)
+  assert.match(migracao, /Informe a Nota Fiscal de cada compartimento/)
 })
 
 test('programação exige NF de cada grupo e envia a nota nos compartimentos', () => {

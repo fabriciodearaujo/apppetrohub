@@ -17,6 +17,7 @@ type Compartimento = {
   aditivado: boolean
   quantidade_amb: string
   cliente: string
+  nota_fiscal: string
 }
 
 const salvando = ref(false)
@@ -360,7 +361,8 @@ function novoCompartimento(capacidadeL: number): Compartimento {
     produto_id: undefined,
     aditivado: false,
     quantidade_amb: String(capacidadeL),
-    cliente: ''
+    cliente: '',
+    nota_fiscal: ''
   }
 }
 
@@ -422,6 +424,7 @@ const gruposPorProduto = computed(() => {
     produtoId: string
     nome: string
     cliente: string
+    notaFiscal: string
     numeros: number[]
     quantidade: number
     aditivado: boolean
@@ -433,13 +436,14 @@ const gruposPorProduto = computed(() => {
       ? c.cliente.trim() || form.destino.trim()
       : ''
     const chave = form.tipo_op === 'venda'
-      ? `${produtoId}|${cliente.toLocaleLowerCase('pt-BR')}|${c.aditivado}`
+      ? JSON.stringify([produtoId, cliente.toLocaleLowerCase('pt-BR'), c.aditivado, c.nota_fiscal.trim()])
       : produtoId
     const grupo = grupos.get(chave) ?? {
       chave,
       produtoId,
       nome: produtoItems.value.find(item => item.value === produtoId)?.label || 'Produto',
       cliente,
+      notaFiscal: form.tipo_op === 'venda' ? c.nota_fiscal.trim() : '',
       numeros: [],
       quantidade: 0,
       aditivado: form.tipo_op === 'venda' && c.aditivado,
@@ -457,7 +461,7 @@ const gruposPorProduto = computed(() => {
 })
 
 async function salvar() {
-  if (['compra', 'venda'].includes(form.tipo_op) && !form.nota_fiscal.trim()) {
+  if (form.tipo_op === 'compra' && !form.nota_fiscal.trim()) {
     toast.add({ title: 'Informe o número da Nota Fiscal.', color: 'warning' })
     return
   }
@@ -524,6 +528,11 @@ async function salvar() {
     return
   }
   if (form.tipo_op === 'venda') {
+    const semNota = compartimentos.value.findIndex(c => c.ativo && !c.nota_fiscal.trim())
+    if (semNota >= 0) {
+      toast.add({ title: `Informe a Nota Fiscal do compartimento ${semNota + 1}.`, color: 'warning' })
+      return
+    }
     const semCliente = compartimentos.value.findIndex(c =>
       c.ativo && !(c.cliente.trim() || form.destino.trim())
     )
@@ -592,6 +601,7 @@ async function salvar() {
         quantidade_20: quantidade20,
         produto_id: c.produto_id!,
         aditivado: form.tipo_op === 'venda' && c.aditivado,
+        nota_fiscal: form.tipo_op === 'venda' ? c.nota_fiscal.trim() : null,
         cliente: form.tipo_op === 'venda'
           ? c.cliente.trim() || form.destino.trim()
           : null
@@ -606,7 +616,7 @@ async function salvar() {
         data_ordem: form.data_ordem,
         origem: form.origem.trim() || null,
         destino: form.destino.trim() || null,
-        nota_fiscal: form.nota_fiscal.trim() || null,
+        nota_fiscal: form.tipo_op === 'venda' ? null : form.nota_fiscal.trim() || null,
         data_emissao: form.data_emissao || null,
         valor_unit: form.valor_unit ? Number(form.valor_unit) : null,
         valor_nf: form.valor_nf ? Number(form.valor_nf) : null,
@@ -641,7 +651,10 @@ async function salvar() {
     })
     await navigateTo('/circuito/visao-geral', { replace: true })
   } catch (e) {
-    toast.add({ title: e instanceof Error ? e.message : 'Erro ao salvar', color: 'error' })
+    const mensagem = e && typeof e === 'object' && 'message' in e && typeof e.message === 'string'
+      ? e.message
+      : 'Erro ao salvar'
+    toast.add({ title: mensagem, color: 'error' })
   } finally {
     salvando.value = false
   }
@@ -965,6 +978,26 @@ async function salvar() {
               class="w-full"
             />
           </UFormField>
+          <UFormField
+            v-if="form.tipo_op === 'venda'"
+            label="NF desta boca"
+            required
+            help="Repita o número se a mesma NF cobrir mais de uma boca."
+          >
+            <UInput
+              v-model="c.nota_fiscal"
+              placeholder="Número da NF"
+              class="w-full"
+            />
+            <UButton
+              variant="link"
+              size="xs"
+              :disabled="!c.nota_fiscal.trim()"
+              @click="compartimentos.forEach(outro => { if (outro.ativo && !outro.nota_fiscal.trim()) outro.nota_fiscal = c.nota_fiscal.trim() })"
+            >
+              Copiar para bocas sem NF
+            </UButton>
+          </UFormField>
         </div>
       </template>
     </CircuitoCompartimentosVeiculo>
@@ -983,6 +1016,9 @@ async function salvar() {
         </template>
         · compartimento{{ grupo.numeros.length > 1 ? 's' : '' }}
         {{ grupo.numeros.join(' e ') }} · {{ grupo.quantidade.toLocaleString('pt-BR') }} L
+        <template v-if="form.tipo_op === 'venda'">
+          · NF {{ grupo.notaFiscal || 'pendente' }}
+        </template>
         <template v-if="grupo.aditivado">
           · aditivado · previsão {{ grupo.aditivoLitros.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) }} L de aditivo
         </template>
@@ -1010,7 +1046,7 @@ async function salvar() {
         v-if="gruposPorProduto.length > 1"
         class="mt-2 text-xs text-muted"
       >
-        Produtos, clientes ou tipos de aditivação diferentes geram ordens separadas. Duas bocas do mesmo produto, cliente e tipo permanecem juntas.
+        Produtos, clientes, tipos de aditivação ou NFs diferentes geram ordens separadas. Bocas com os mesmos dados permanecem juntas.
       </p>
     </UCard>
 
@@ -1020,9 +1056,10 @@ async function salvar() {
       </h2>
       <div class="grid gap-4 md:grid-cols-2">
         <UFormField
+          v-if="form.tipo_op !== 'venda'"
           label="Número da Nota Fiscal"
           :required="['compra', 'venda'].includes(form.tipo_op)"
-          help="Obrigatório para compras e vendas. Para clientes diferentes, lance cada nota em sua própria ordem."
+          help="Obrigatório para compras e vendas. O texto informado será vinculado a todas as ordens deste lançamento."
         >
           <UInput
             v-model="form.nota_fiscal"
@@ -1063,7 +1100,7 @@ async function salvar() {
         v-if="gruposPorProduto.length > 1"
         class="mt-2 text-xs text-muted"
       >
-        Com produtos diferentes, o número da NF é vinculado a cada ordem com sua quantidade. Para clientes diferentes, deixe também o número da NF em branco e informe-o separadamente depois.
+        Nas vendas, as ordens são separadas por produto, cliente, aditivação e NF de cada boca. Nas compras, a NF informada é vinculada a cada ordem com sua quantidade. Informe valores financeiros separadamente em cada ordem.
       </p>
     </UCard>
 

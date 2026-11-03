@@ -57,7 +57,7 @@ export async function gerarPdfSobrasPerdas(
   const modelo = prepararSobrasPerdasPdf(eventos)
   const pdf = await PDFDocument.create()
   pdf.setTitle(`Sobras e perdas - ${filtros.inicio} a ${filtros.fim}`)
-  pdf.setAuthor('PetroHub')
+  pdf.setAuthor('PETROSERRA')
   const fonte = await pdf.embedFont(StandardFonts.Helvetica)
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold)
   const azul = rgb(0.08, 0.24, 0.45), tinta = rgb(0.15, 0.19, 0.23)
@@ -69,7 +69,7 @@ export async function gerarPdfSobrasPerdas(
     pagina.drawText(seguro(s), { x, y: pos, size, font: forte ? bold : fonte, color: cor })
   function cabecalho() {
     pagina.drawRectangle({ x: 0, y: h - 66, width: w, height: 66, color: azul })
-    texto(`PETROHUB / SOBRAS E PERDAS / ${modo.toUpperCase()}`, margem, h - 27, 15, true, rgb(1, 1, 1))
+    texto(`PETROSERRA / SOBRAS E PERDAS / ${modo.toUpperCase()}`, margem, h - 27, 15, true, rgb(1, 1, 1))
     texto(`${dataBr(filtros.inicio)} a ${dataBr(filtros.fim)} | Emissao: ${emitidoEm.toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })} (Brasilia)`, margem, h - 48, 9, false, rgb(1, 1, 1))
   }
   function novaPagina() {
@@ -274,6 +274,6 @@ export async function gerarPdfSobrasPerdas(
     p.drawText('Tipos de apuracao separados. Percentuais pela razao das somas; base zero: indisponivel. Bombeios nao incluidos.', { x: margem, y: 53, size: 8, font: fonte, color: tinta })
     p.drawText('Cancelados excluidos. Ausencia de CACL nao significa resultado zero nem confirma cobertura completa do periodo.', { x: margem, y: 40, size: 8, font: fonte, color: tinta })
   })
-  paginas.forEach((p, i) => p.drawText(`PetroHub | Dados da consulta autorizada | Pagina ${i + 1}/${paginas.length}`, { x: margem, y: 24, size: 8, font: fonte, color: azul }))
+  paginas.forEach((p, i) => p.drawText(`PETROSERRA | Dados da consulta autorizada | Pagina ${i + 1}/${paginas.length}`, { x: margem, y: 24, size: 8, font: fonte, color: azul }))
   return pdf.save()
 }

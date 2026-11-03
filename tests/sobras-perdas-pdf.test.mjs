@@ -15,6 +15,20 @@ const evento = (extra = {}) => ({
 })
 const filtros = { inicio: '2026-10-01', fim: '2026-10-31', base: 'Todas as bases autorizadas', produto: 'Todos os produtos', tanque: 'Todos os tanques', tipos: ['tanque', 'descarga', 'devolucao_armazenagem'] }
 
+test('consolidado soma os três líquidos com sinal e exclui registros não consolidados', () => {
+  const m = prepararSobrasPerdasPdf([
+    evento({ tipo_resultado: 'devolucao_armazenagem', resultado_litros: 100 }),
+    evento({ resultado_litros: -40 }), evento({ resultado_litros: 10 }),
+    evento({ tipo_resultado: 'descarga', resultado_litros: -20 }),
+    ...['cancelado', 'provisorio', 'pendente_fechamento'].map(status => evento({ status, resultado_litros: 999 })),
+    evento({ resultado_litros: null }), evento({ resultado_litros: Infinity })
+  ])
+  assert.deepEqual(m.consolidado.componentes.map(c => c.liquido), [100, -30, -20])
+  assert.equal(m.consolidado.liquido, 50)
+  assert.equal(prepararSobrasPerdasPdf([evento({ resultado_litros: -15 })]).consolidado.liquido, -15)
+  assert.equal(prepararSobrasPerdasPdf([]).consolidado.liquido, 0)
+})
+
 test('omite empresa ausente sem substituir ou misturar empresas identificadas', () => {
   const m = prepararSobrasPerdasPdf([
     evento({ empresa_id: null, empresa_nome: null }),

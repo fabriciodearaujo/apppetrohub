@@ -17,6 +17,10 @@ export function prepararSobrasPerdasPdf(eventos: EventoSobraPerda[]) {
     && e.movimentacao_base_litros != null && Number.isFinite(e.movimentacao_base_litros))
   const ids = new Set(validos)
   const pendentes = visiveis.filter(e => !ids.has(e))
+  const componentes = (['devolucao_armazenagem', 'tanque', 'descarga'] as const).map((tipo) => {
+    const linhas = validos.filter(e => e.tipo_resultado === tipo)
+    return { tipo, eventos: linhas.length, liquido: linhas.reduce((soma, e) => soma + e.resultado_litros!, 0) }
+  })
   const grupos = new Map<string, EventoSobraPerda[]>()
   for (const e of validos) {
     const chave = JSON.stringify([e.tipo_resultado, e.terminal_id ?? e.terminal_nome,
@@ -27,6 +31,7 @@ export function prepararSobrasPerdasPdf(eventos: EventoSobraPerda[]) {
   }
   return {
     validos, pendentes,
+    consolidado: { componentes, liquido: componentes.reduce((soma, c) => soma + c.liquido, 0) },
     grupos: [...grupos.values()].map(linhas => ({
       tipo: linhas[0]!.tipo_resultado,
       base: linhas[0]!.terminal_nome || 'Base não informada',
@@ -192,11 +197,29 @@ export async function gerarPdfSobrasPerdas(
           : 'Armazenagem: ambiente menos 20 C. Percentual sobre as saidas ambiente; nao e perda fisica de tanque.')
     }
   } else {
+    paragrafo('CONSOLIDADO LIQUIDO (L)', true)
+    paragrafo(`Filtros: ${filtros.base} | ${filtros.produto} | ${filtros.tanque}`)
+    paragrafo(`Tipos selecionados: ${filtros.tipos.map(nomeTipoResultado).join(', ')}.`)
+    contextoTabela = 'Consolidado liquido'
+    tabela(['Componente', 'Eventos consolidados', 'Liquido (L)'], [largura - 300, 150, 150],
+      modelo.consolidado.componentes.map(c => [nomeTipoResultado(c.tipo), String(c.eventos), num(c.liquido)]))
+    pagina.drawRectangle({ x: margem, y: y - 64, width: largura, height: 64, color: cinza })
+    texto('CONSOLIDADO LIQUIDO (L)', margem + 12, y - 18, 10, true)
+    const totalConsolidado = `${num(modelo.consolidado.liquido)} L`
+    const tamanhoTotal = Math.min(24, (largura - 24) / bold.widthOfTextAtSize(seguro(totalConsolidado), 1))
+    texto(totalConsolidado, margem + 12, y - 49, tamanhoTotal, true, modelo.consolidado.liquido < 0 ? vermelho : verde)
+    y -= 85
+    paragrafo('Soma dos liquidos: devolucao de armazenagem + tanques + descargas. Valores negativos reduzem o total.')
+    paragrafo('Somente eventos consolidados nos filtros consultados. Pendentes, provisorios e cancelados nao entram na soma.')
+    paragrafo('Componente sem eventos consolidados contribui com zero; isso nao comprova ausencia de movimentacao ou cobertura completa.')
+    paragrafo('Indicador combinado de apuracoes distintas: nao representa lucro financeiro nem exclusivamente ganho fisico. Sem percentual global.')
+    novaPagina()
+    contextoTabela = ''
     paragrafo(`Filtros: ${filtros.base} | ${filtros.produto} | ${filtros.tanque}`)
     paragrafo(`Tipos: ${filtros.tipos.map(nomeTipoResultado).join(', ')}. Empresas identificadas em cada grupo.`)
     paragrafo(`Situacao: ${modelo.validos.length} eventos consolidados; ${modelo.pendentes.length} pendentes/provisorios fora dos totais. Cancelados excluidos.`, true)
     paragrafo('Cobertura nao certificada: ausencia de CACL nao significa resultado zero. Sem calendario operacional, este relatorio nao declara o mes completo. Bombeios nao incluidos.')
-    paragrafo('Percentual = saldo liquido / soma da movimentacao-base x 100; base zero: percentual indisponivel. Nao ha soma geral entre tipos de apuracao.')
+    paragrafo('Percentual por tipo = saldo liquido / soma da movimentacao-base x 100; base zero: percentual indisponivel. O consolidado combina os liquidos, sem somar percentuais.')
     if (!modelo.grupos.length) paragrafo('Nenhum resultado consolidado para os filtros consultados.')
     for (const tipo of [...new Set(modelo.grupos.map(g => g.tipo))]) {
       espaco(110)

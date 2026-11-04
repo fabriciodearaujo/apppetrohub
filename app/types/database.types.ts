@@ -1,3 +1,5 @@
+import type { EventoAuditoria } from '../utils/auditoria'
+
 export type Json
   = | string
     | number
@@ -9,6 +11,12 @@ export type Json
 export interface Database {
   public: {
     Tables: {
+      auditoria_eventos: {
+        Row: EventoAuditoria
+        Insert: never
+        Update: never
+        Relationships: []
+      }
       empresas: {
         Row: {
           id: string

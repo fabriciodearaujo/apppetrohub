@@ -43,6 +43,7 @@ export const SESSOES_MENU: SessaoMenu[] = [
 /** Catálogo local (fonte de rotas/ícones). Seed do DB alinha por `tipo`. */
 export const CARDS_CATALOGO: CardCatalogo[] = [
   // Configurações
+  { tipo: 'auditoria', titulo: 'Auditoria', sessao: 'Configurações', descricao: 'Histórico de ações dos usuários', icone: 'i-lucide-scan-eye', ordem: 40, rota: '/configuracoes/auditoria' },
   { tipo: 'usuarios', titulo: 'Usuários', sessao: 'Configurações', descricao: 'Gestão de usuários', icone: 'i-lucide-users', ordem: 10, rota: '/configuracoes/usuarios' },
   { tipo: 'controle_acesso', titulo: 'Controle de acesso', sessao: 'Configurações', descricao: 'Permissões por módulo', icone: 'i-lucide-shield', ordem: 20, rota: '/configuracoes/controle-acesso' },
   { tipo: 'cadastros_base', titulo: 'Cadastros', sessao: 'Configurações', descricao: 'Empresas, terminais e produtos', icone: 'i-lucide-library', ordem: 30, rota: '/configuracoes/cadastros' },

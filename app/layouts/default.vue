@@ -280,7 +280,7 @@ function isActive(slug: string) {
             :items="basesItems"
             value-key="value"
             label-key="label"
-            aria-label="Base ativa"
+            aria-label="Terminal ativo"
             class="w-32 sm:w-44"
             @update:model-value="trocarBase(String($event))"
           />

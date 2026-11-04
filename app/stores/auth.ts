@@ -14,7 +14,6 @@ export interface UsuarioSessao {
   terminalId: string | null
   terminalNome: string | null
   basesAutorizadas: { id: string, nome: string }[]
-  filialId: string | null
   cardsPermitidosIds: string[]
   senhaTemporaria: boolean
   layout: number
@@ -44,7 +43,7 @@ export const useAuthStore = defineStore('auth', () => {
   function selecionarBase(terminalId: string) {
     const base = usuario.value?.basesAutorizadas.find(item => item.id === terminalId)
     if (!usuario.value || !base) {
-      throw new Error('Você não tem acesso a essa base.')
+      throw new Error('Você não tem acesso a esse terminal.')
     }
     const baseSalva = useCookie<string | null>('petrohub_base_ativa', { sameSite: 'lax' })
     baseSalva.value = base.id
@@ -75,7 +74,6 @@ export const useAuthStore = defineStore('auth', () => {
           nivel,
           empresa_id,
           terminal_id,
-          filial_id,
           senha_temporaria,
           layout,
           status,
@@ -148,7 +146,6 @@ export const useAuthStore = defineStore('auth', () => {
         terminalId: baseAtiva?.id ?? null,
         terminalNome: baseAtiva?.nome ?? null,
         basesAutorizadas,
-        filialId: row.filial_id,
         cardsPermitidosIds,
         senhaTemporaria: row.senha_temporaria,
         layout: row.layout,

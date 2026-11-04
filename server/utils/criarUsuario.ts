@@ -12,7 +12,6 @@ export interface NovoUsuarioPayload {
   empresa_id?: string | null
   terminal_id?: string | null
   terminal_ids?: string[]
-  filial_id?: string | null
   senha: string
 }
 
@@ -40,7 +39,7 @@ export function validarNovoUsuario(input: Partial<NovoUsuarioPayload> | undefine
     throw createError({ statusCode: 400, message: 'Nível inválido.' })
   }
   if (terminalIds.length && (!terminalPrincipal || !terminalIds.includes(terminalPrincipal))) {
-    throw createError({ statusCode: 400, message: 'A base principal deve estar entre as bases autorizadas.' })
+    throw createError({ statusCode: 400, message: 'O terminal principal deve estar entre os terminais autorizados.' })
   }
 
   const texto = (valor: string | null | undefined) => valor?.trim() || null
@@ -55,7 +54,6 @@ export function validarNovoUsuario(input: Partial<NovoUsuarioPayload> | undefine
     empresa_id: input?.empresa_id || null,
     terminal_id: terminalPrincipal,
     terminal_ids: terminalIds.length ? terminalIds : terminalPrincipal ? [terminalPrincipal] : [],
-    filial_id: input?.filial_id || null,
     senha
   }
 }
@@ -72,7 +70,7 @@ export async function criarUsuarioApp(event: H3Event, payload: NovoUsuarioPayloa
     const { data: bases, error: basesError } = await service.from('terminais')
       .select('id').in('id', payload.terminal_ids).eq('ativo', true)
     if (basesError || bases?.length !== payload.terminal_ids.length) {
-      throw createError({ statusCode: 400, message: 'Uma das bases autorizadas não existe ou está inativa.' })
+      throw createError({ statusCode: 400, message: 'Um dos terminais autorizados não existe ou está inativo.' })
     }
   }
 
@@ -111,7 +109,6 @@ export async function criarUsuarioApp(event: H3Event, payload: NovoUsuarioPayloa
     nivel: payload.nivel,
     empresa_id: payload.empresa_id,
     terminal_id: payload.terminal_id,
-    filial_id: payload.filial_id,
     senha_temporaria: true,
     status: 'ativo'
   })

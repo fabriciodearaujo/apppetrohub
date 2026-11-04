@@ -58,15 +58,6 @@ const { data: vinculosBases, refresh: refreshVinculosBases } = await useAsyncDat
   return data
 })
 
-const { data: filiais } = await useAsyncData('config-filiais', async () => {
-  const { data, error } = await client
-    .from('filiais')
-    .select('id, nome, terminal_id, ativo')
-    .order('nome')
-  if (error) throw error
-  return data
-})
-
 const editando = ref<UsuarioLista | null>(null)
 const basesEditando = ref<string[]>([])
 const salvando = ref(false)
@@ -97,13 +88,6 @@ const terminalItems = computed(() =>
   }))
 )
 
-const filialItems = computed(() =>
-  (filiais.value ?? []).filter(f => f.ativo).map(f => ({
-    label: f.nome,
-    value: f.id
-  }))
-)
-
 function abrirEdicao(u: UsuarioLista) {
   editando.value = { ...u }
   basesEditando.value = [...new Set([
@@ -131,11 +115,11 @@ watch(() => editando.value?.terminal_id, (id) => {
 async function salvar() {
   if (!editando.value) return
   if (basesEditando.value.length && !editando.value.terminal_id) {
-    toast.add({ title: 'Selecione uma base principal.', color: 'warning' })
+    toast.add({ title: 'Selecione um terminal principal.', color: 'warning' })
     return
   }
   if (editando.value.terminal_id && !basesEditando.value.includes(editando.value.terminal_id)) {
-    toast.add({ title: 'A base principal precisa estar entre as autorizadas.', color: 'warning' })
+    toast.add({ title: 'O terminal principal precisa estar entre os autorizados.', color: 'warning' })
     return
   }
   salvando.value = true
@@ -150,8 +134,8 @@ async function salvar() {
         nivel: editando.value.nivel,
         status: editando.value.status,
         senha_temporaria: editando.value.senha_temporaria,
-        empresa_id: editando.value.empresa_id,
-        filial_id: editando.value.filial_id
+        // Não envia filial_id: preserva vínculos legados sem usá-los para acesso.
+        empresa_id: editando.value.empresa_id
       })
       .eq('id', editando.value.id)
 
@@ -199,7 +183,6 @@ const novo = reactive({
   empresa_id: undefined as string | undefined,
   terminal_id: undefined as string | undefined,
   terminal_ids: [] as string[],
-  filial_id: undefined as string | undefined,
   senha: ''
 })
 
@@ -225,7 +208,6 @@ function abrirCriacao(prefill?: Partial<typeof novo>) {
     empresa_id: undefined,
     terminal_id: undefined,
     terminal_ids: [],
-    filial_id: undefined,
     senha: gerarSenha(),
     ...prefill
   })
@@ -248,7 +230,6 @@ async function criarUsuario() {
         empresa_id: novo.empresa_id ?? null,
         terminal_id: novo.terminal_id ?? null,
         terminal_ids: novo.terminal_ids,
-        filial_id: novo.filial_id ?? null,
         senha: novo.senha
       }
     })
@@ -667,8 +648,8 @@ async function rejeitar(c: CadastroPendente) {
             />
           </UFormField>
           <UFormField
-            label="Base principal"
-            help="Será a base aberta automaticamente após o login."
+            label="Terminal principal"
+            help="Será o terminal aberto automaticamente após o login."
           >
             <USelect
               :model-value="editando.terminal_id ?? undefined"
@@ -681,7 +662,7 @@ async function rejeitar(c: CadastroPendente) {
             />
           </UFormField>
           <UFormField
-            label="Bases autorizadas"
+            label="Terminais autorizados"
             class="sm:col-span-2"
           >
             <div class="grid max-h-36 grid-cols-1 gap-2 overflow-y-auto rounded-lg border border-default p-3 sm:grid-cols-2">
@@ -693,17 +674,6 @@ async function rejeitar(c: CadastroPendente) {
                 @update:model-value="alternarBaseEditando(base.value, Boolean($event))"
               />
             </div>
-          </UFormField>
-          <UFormField label="Filial">
-            <USelect
-              :model-value="editando.filial_id ?? undefined"
-              :items="filialItems"
-              value-key="value"
-              label-key="label"
-              placeholder="Sem vínculo"
-              class="w-full"
-              @update:model-value="editando.filial_id = ($event as string) || null"
-            />
           </UFormField>
           <UCheckbox
             v-model="editando.senha_temporaria"
@@ -808,7 +778,7 @@ async function rejeitar(c: CadastroPendente) {
             />
           </UFormField>
 
-          <UFormField label="Base principal">
+          <UFormField label="Terminal principal">
             <USelect
               v-model="novo.terminal_id"
               :items="terminalItems"
@@ -820,7 +790,7 @@ async function rejeitar(c: CadastroPendente) {
           </UFormField>
 
           <UFormField
-            label="Bases autorizadas"
+            label="Terminais autorizados"
             class="sm:col-span-2"
           >
             <div class="grid max-h-36 grid-cols-1 gap-2 overflow-y-auto rounded-lg border border-default p-3 sm:grid-cols-2">
@@ -832,20 +802,6 @@ async function rejeitar(c: CadastroPendente) {
                 @update:model-value="alternarBaseNova(base.value, Boolean($event))"
               />
             </div>
-          </UFormField>
-
-          <UFormField
-            label="Filial"
-            class="sm:col-span-2"
-          >
-            <USelect
-              v-model="novo.filial_id"
-              :items="filialItems"
-              value-key="value"
-              label-key="label"
-              placeholder="Sem vínculo"
-              class="w-full"
-            />
           </UFormField>
 
           <UFormField

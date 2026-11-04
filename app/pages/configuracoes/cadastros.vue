@@ -10,13 +10,12 @@ const toast = useToast()
 
 type Empresa = Database['public']['Tables']['empresas']['Row']
 type Terminal = Database['public']['Tables']['terminais']['Row']
-type Filial = Database['public']['Tables']['filiais']['Row']
 type Produto = Database['public']['Tables']['produtos']['Row']
 type ProdutoComposicao = Database['public']['Tables']['produto_composicoes']['Row'] & {
   itens: Database['public']['Tables']['produto_composicao_itens']['Row'][]
 }
 
-type AbaId = 'empresas' | 'terminais' | 'filiais' | 'produtos'
+type AbaId = 'empresas' | 'terminais' | 'produtos'
 
 interface Aba {
   id: AbaId
@@ -28,7 +27,6 @@ interface Aba {
 const ABAS: Aba[] = [
   { id: 'empresas', label: 'Empresas', novo: 'Nova empresa', colunas: ['Nome', 'Nome alternativo', 'Abreviação'] },
   { id: 'terminais', label: 'Terminais', novo: 'Novo terminal', colunas: ['Nome', 'Nome alternativo', 'Cidade'] },
-  { id: 'filiais', label: 'Filiais', novo: 'Nova filial', colunas: ['Nome', 'Terminal', ''] },
   { id: 'produtos', label: 'Produtos', novo: 'Novo produto', colunas: ['Nome', 'Nome alternativo', 'Código'] }
 ]
 
@@ -53,15 +51,6 @@ const { data: terminais, pending: loadTerminais, refresh: refreshTerminais } = a
     const { data, error } = await client.from('terminais').select('*').order('nome')
     if (error) throw error
     return data as Terminal[]
-  }
-)
-
-const { data: filiais, pending: loadFiliais, refresh: refreshFiliais } = await useAsyncData(
-  'cad-filiais',
-  async () => {
-    const { data, error } = await client.from('filiais').select('*').order('nome')
-    if (error) throw error
-    return data as Filial[]
   }
 )
 
@@ -103,21 +92,8 @@ const { data: composicoes, refresh: refreshComposicoes } = await useAsyncData(
 const carregando = computed(() => {
   if (aba.value === 'empresas') return loadEmpresas.value
   if (aba.value === 'terminais') return loadTerminais.value
-  if (aba.value === 'filiais') return loadFiliais.value
   return loadProdutos.value
 })
-
-/** Terminal desativado continua sendo traduzido em telas de histórico. */
-function nomeTerminal(id: string | null) {
-  if (!id) return '—'
-  return terminais.value?.find(t => t.id === id)?.nome || '—'
-}
-
-const terminalItems = computed(() =>
-  (terminais.value ?? [])
-    .filter(t => t.ativo)
-    .map(t => ({ label: t.nome, value: t.id }))
-)
 
 interface Linha {
   id: string
@@ -146,16 +122,6 @@ const linhas = computed<Linha[]>(() => {
       c1: t.nome,
       c2: t.nome_dois || '—',
       c3: t.cidade || '—',
-      marcadores: []
-    }))
-  }
-  if (aba.value === 'filiais') {
-    return (filiais.value ?? []).map(f => ({
-      id: f.id,
-      ativo: f.ativo,
-      c1: f.nome,
-      c2: nomeTerminal(f.terminal_id),
-      c3: '',
       marcadores: []
     }))
   }
@@ -199,7 +165,6 @@ const form = reactive({
   nome_abrev: '',
   cidade: '',
   modo_produtos_compostos: 'produto_misturado' as 'produto_misturado' | 'componentes_separados',
-  terminal_id: undefined as string | undefined,
   codigo: '',
   aditivo: false,
   tabela_alcool: false,
@@ -255,7 +220,6 @@ function limpar() {
     nome_abrev: '',
     cidade: '',
     modo_produtos_compostos: 'produto_misturado',
-    terminal_id: undefined,
     codigo: '',
     aditivo: false,
     tabela_alcool: false,
@@ -299,14 +263,6 @@ function editar(id: string) {
         ? 'componentes_separados'
         : 'produto_misturado',
       ativo: t.ativo
-    })
-  } else if (aba.value === 'filiais') {
-    const f = filiais.value?.find(x => x.id === id)
-    if (!f) return
-    Object.assign(form, {
-      nome: f.nome,
-      terminal_id: f.terminal_id || undefined,
-      ativo: f.ativo
     })
   } else {
     const p = produtos.value?.find(x => x.id === id)
@@ -380,20 +336,6 @@ async function gravar() {
       : await client.from('terminais').insert(payload)
     if (error) throw error
     await refreshTerminais()
-    return
-  }
-
-  if (aba.value === 'filiais') {
-    const payload = {
-      nome,
-      terminal_id: form.terminal_id || null,
-      ativo: form.ativo
-    }
-    const { error } = form.id
-      ? await client.from('filiais').update(payload).eq('id', form.id)
-      : await client.from('filiais').insert(payload)
-    if (error) throw error
-    await refreshFiliais()
     return
   }
 
@@ -496,10 +438,6 @@ async function alternarAtivo(linha: Linha) {
       const { error } = await client.from('terminais').update({ ativo }).eq('id', linha.id)
       if (error) throw error
       await refreshTerminais()
-    } else if (aba.value === 'filiais') {
-      const { error } = await client.from('filiais').update({ ativo }).eq('id', linha.id)
-      if (error) throw error
-      await refreshFiliais()
     } else {
       const { error } = await client.from('produtos').update({ ativo }).eq('id', linha.id)
       if (error) throw error
@@ -523,7 +461,7 @@ async function alternarAtivo(linha: Linha) {
           Cadastros
         </h1>
         <p class="text-sm text-muted mt-0.5">
-          Empresas, terminais, filiais e produtos usados por todo o sistema.
+          Empresas, terminais e produtos usados por todo o sistema.
         </p>
       </div>
       <div class="flex gap-2">
@@ -558,6 +496,15 @@ async function alternarAtivo(linha: Linha) {
         {{ item.label }}
       </UButton>
     </div>
+
+    <UAlert
+      v-if="aba === 'terminais'"
+      color="neutral"
+      variant="subtle"
+      icon="i-lucide-map-pin"
+      title="Um único cadastro para cada local de operação"
+      description="Base e terminal são o mesmo local. Cadastre-o somente aqui. O seletor usa terminais ativos e o acesso é definido em Usuários → Terminais autorizados. Vínculos antigos de filial permanecem preservados no histórico."
+    />
 
     <div class="flex flex-wrap items-center gap-4">
       <UInput
@@ -698,7 +645,6 @@ async function alternarAtivo(linha: Linha) {
           </UFormField>
 
           <UFormField
-            v-if="aba !== 'filiais'"
             label="Nome alternativo"
             help="Usado nas telas e relatórios quando o nome completo é longo."
           >
@@ -731,7 +677,7 @@ async function alternarAtivo(linha: Linha) {
           <UFormField
             v-if="aba === 'terminais'"
             label="Estoque de produtos compostos"
-            help="Define se a base armazena o produto final pronto ou forma a mistura durante o carregamento."
+            help="Define se o terminal armazena o produto final pronto ou forma a mistura durante o carregamento."
           >
             <USelect
               v-model="form.modo_produtos_compostos"
@@ -741,20 +687,6 @@ async function alternarAtivo(linha: Linha) {
               ]"
               value-key="value"
               label-key="label"
-              class="w-full"
-            />
-          </UFormField>
-
-          <UFormField
-            v-if="aba === 'filiais'"
-            label="Terminal"
-          >
-            <USelect
-              v-model="form.terminal_id"
-              :items="terminalItems"
-              value-key="value"
-              label-key="label"
-              placeholder="Sem vínculo"
               class="w-full"
             />
           </UFormField>

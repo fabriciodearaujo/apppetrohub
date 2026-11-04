@@ -77,10 +77,17 @@ const { data: terminais } = await useAsyncData('lab-terminais', async () => {
 })
 
 const { data: movimentacoes, refresh: refreshMovimentacoes } = await useAsyncData('lab-movimentacoes', async () => {
+  // Recalcula a cada abertura do formulário, inclusive após a virada do dia.
+  // Usa a data operacional, não a data de criação da ordem ou o filtro do histórico.
+  const hoje = dataHojeSaoPaulo()
+  const inicio = new Date(`${hoje}T00:00:00-03:00`).toISOString()
+  const fim = new Date(`${deslocarDiaISO(hoje, 1)}T00:00:00-03:00`).toISOString()
   const { data, error } = await client
     .from('movimentacoes')
     .select('id, ordem_id, placa, produto_id, tipo_op, tipo_mov_orig, tipo_mov_dest, terminal_orig_id, terminal_dest_id, n_compartimento, compartimentos, ordens(n_controle,tipo,terminal_id,terminal_id_orig,terminal_id_dest)')
     .in('tipo_op', ['compra', 'venda'])
+    .gte('data_mov', inicio)
+    .lt('data_mov', fim)
     .or(`terminal_orig_id.eq.${baseId},terminal_dest_id.eq.${baseId}`)
     .order('created_at', { ascending: false })
     .limit(300)
@@ -670,7 +677,7 @@ function fmtLitros(n: number | null | undefined) {
           <UFormField
             v-if="form.escopo === 'veiculo'"
             label="Ordem / movimentação"
-            help="Selecione a movimentação para vincular a análise ao caminhão correto."
+            help="Somente movimentações de hoje (horário de Brasília) no terminal ativo. Selecione a ordem ou placa para vincular a análise."
           >
             <USelectMenu
               v-model="form.movimentacao_id"

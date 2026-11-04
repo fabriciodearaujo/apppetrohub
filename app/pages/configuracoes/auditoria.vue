@@ -228,7 +228,7 @@ onMounted(() => carregar())
       :open="!!selecionado"
       title="Detalhes da ação"
       :ui="{ content: 'sm:max-w-4xl' }"
-      @update:open="if (!$event) selecionado = null"
+      @update:open="(aberto) => { if (!aberto) selecionado = null }"
     >
       <template #body>
         <div

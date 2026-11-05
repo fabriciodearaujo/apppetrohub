@@ -1638,6 +1638,8 @@ export interface Database {
           medicao_laboratorio_id: string | null
           componentes_estoque: Json
           modo_estoque_composto: string | null
+          recebimento_rodas: { movimentacao_id: string, compartimento: number, placa: string, volume_amb: number, volume_20?: number, nota_fiscal?: string }[]
+          recebimento_efetivo: string | null
           created_at: string
         }
         Insert: {
@@ -1682,6 +1684,8 @@ export interface Database {
           medicao_laboratorio_id?: string | null
           componentes_estoque?: Json
           modo_estoque_composto?: string | null
+          recebimento_rodas?: Json
+          recebimento_efetivo?: string | null
           created_at?: string
         }
         Update: {
@@ -1726,6 +1730,8 @@ export interface Database {
           medicao_laboratorio_id?: string | null
           componentes_estoque?: Json
           modo_estoque_composto?: string | null
+          recebimento_rodas?: Json
+          recebimento_efetivo?: string | null
           created_at?: string
         }
         Relationships: []
@@ -2171,6 +2177,8 @@ export interface Database {
       }
     }
     Functions: {
+      consultar_sobre_rodas: { Args: { p_terminal: string, p_ate?: string }, Returns: Json }
+      descarregar_sobre_rodas: { Args: { p_id: string, p_lote: string, p_tanque: string, p_data: string, p_volume_amb: number, p_volume_20: number, p_observacoes: string }, Returns: string }
       listar_produtos_operacao: { Args: { p_terminal_id: string, p_tipo: string }, Returns: Database['public']['Tables']['produtos']['Row'][] }
       buscar_clientes: { Args: { p_busca: string }, Returns: Cliente[] }
       salvar_pedido_venda: {

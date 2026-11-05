@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
 import { hojeISO, litros, ontemISO } from '~/utils/estoque'
+import type { ConsultaRodas } from '~/utils/sobreRodas'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -29,6 +30,11 @@ const dataIni = ref(hojeISO())
 const dataFim = ref(hojeISO())
 const carregando = ref(false)
 const linhas = ref<LinhaEstoque[]>([])
+const rodas = ref<ConsultaRodas | null>(null)
+watch([terminalId, dataIni, dataFim], () => {
+  rodas.value = null
+  linhas.value = []
+})
 
 const terminalItems = computed(() =>
   (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id }))
@@ -59,9 +65,15 @@ async function consultar() {
     })
     if (error) throw error
     linhas.value = (data as LinhaEstoque[]) || []
+    const { data: sobreRodas, error: erroRodas } = await client.rpc('consultar_sobre_rodas', {
+      p_terminal: terminalId.value, p_ate: `${dataFim.value}T23:59:59.999-03:00`
+    })
+    if (erroRodas) throw erroRodas
+    rodas.value = sobreRodas as unknown as ConsultaRodas
   } catch (e) {
     toast.add({ title: e instanceof Error ? e.message : 'Erro na consulta', color: 'error' })
     linhas.value = []
+    rodas.value = null
   } finally {
     carregando.value = false
   }
@@ -160,6 +172,30 @@ onMounted(() => {
       </div>
     </UCard>
 
+    <UCard v-if="rodas?.posicoes.length">
+      <div class="flex flex-wrap justify-between gap-3 mb-3">
+        <h2 class="font-semibold">
+          Consolidado da base no fim do período · litros a 20 °C
+        </h2>
+        <UButton
+          to="/estoques/sobre-rodas"
+          variant="soft"
+        >
+          Gerenciar estoque sobre rodas
+        </UButton>
+      </div>
+      <div
+        v-for="p in rodas.posicoes"
+        :key="p.produto_id"
+        class="py-2 border-b border-default"
+      >
+        {{ p.produto_nome }}: tanques {{ litros(p.tanques_20) }} + sobre rodas {{ litros(p.sobre_rodas_20) }} =
+        <strong>{{ litros(Number(p.tanques_20) + Number(p.sobre_rodas_20)) }} L</strong>
+      </div>
+      <p class="text-sm text-muted mt-3">
+        Os indicadores abaixo são do estoque físico. Entradas nos tanques incluem descargas do saldo sobre rodas, que não são novas compras.
+      </p>
+    </UCard>
     <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
       <UCard>
         <p class="text-xs text-muted">

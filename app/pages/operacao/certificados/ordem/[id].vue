@@ -7,6 +7,7 @@ import { mensagemDeErro } from '~/utils/erroApi'
 import { numerosCompartimentosMovimentos } from '~/utils/movimentacaoCompartimentos'
 import { statusOrdemCircuito } from '~/utils/circuito'
 import { lerDadosLaboratoriais } from '~/utils/medicaoCompartimentos'
+import { validarParcelasRodas, type ParcelaRodas, type ConsultaRodas } from '~/utils/sobreRodas'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -46,6 +47,8 @@ type ComponenteEstoque = {
 }
 
 type Apuracao = {
+  parcelas_rodas: ParcelaRodas[]
+  recebimento_efetivo: string
   movimento: Movimento
   movimentos: Movimento[]
   compartimentos_texto: string
@@ -237,6 +240,17 @@ const { data, pending, refresh } = await useAsyncData(
   }
 )
 
+const terminalRodas = computed(() => data.value?.ordem.terminal_id_dest || data.value?.ordem.terminal_id)
+const { data: configRodas } = await useAsyncData(() => `ordem-rodas-${ordemId.value}`, async () => {
+  if (!terminalRodas.value || data.value?.ordem.tipo !== 'compra') return null
+  const { data: resultado, error } = await client.rpc('consultar_sobre_rodas', { p_terminal: terminalRodas.value })
+  if (error) throw error
+  return resultado as unknown as ConsultaRodas
+}, { watch: [terminalRodas] })
+function permiteRodas(apuracao: Apuracao) {
+  return destino(apuracao) && configRodas.value?.posicoes.some(p => p.produto_id === apuracao.movimento.produto_id)
+}
+
 const ordemEmOperacao = computed(() => data.value?.ordem
   ? statusOrdemCircuito(data.value.ordem) === '3'
   : false
@@ -360,6 +374,8 @@ function criarApuracoes() {
         }))
     return {
       movimento,
+      parcelas_rodas: [] as ParcelaRodas[],
+      recebimento_efetivo: '',
       movimentos,
       compartimentos_texto: numeros.join(' e ') || '—',
       multiplos_compartimentos: numeros.length > 1,
@@ -715,6 +731,13 @@ async function calcularConversao(apuracao: Apuracao, avisar = true) {
 
 async function emitir(apuracao: Apuracao) {
   if (apuracao.analise) return
+  if (apuracao.parcelas_rodas.length) {
+    const erro = !permiteRodas(apuracao) ? 'Sobre rodas não habilitado.' : validarParcelasRodas(apuracao.parcelas_rodas, volumeDestinoAmbiente(apuracao) ?? 0)
+    if (erro || !apuracao.recebimento_efetivo) {
+      toast.add({ title: erro || 'Informe o horário efetivo do recebimento.', color: 'warning' })
+      return
+    }
+  }
   const movimento = apuracao.movimento
   let dadosAnaliseManual: ReturnType<typeof lerDadosLaboratoriais> = null
   if (analiseNaOrdem(apuracao)) {
@@ -842,6 +865,8 @@ async function emitir(apuracao: Apuracao) {
         hora_analise: agora.toTimeString().slice(0, 8),
         tipo_operacao: movimento.tipo_op,
         tanque_id: tanquePrincipal,
+        recebimento_rodas: apuracao.parcelas_rodas,
+        recebimento_efetivo: apuracao.parcelas_rodas.length ? new Date(`${apuracao.recebimento_efetivo}:00-03:00`).toISOString() : null,
         componentes_estoque: componentesEstoque
       })
       .select('*')
@@ -1374,6 +1399,26 @@ async function aoCancelarCertificado() {
         </div>
       </div>
 
+      <div
+        v-if="!apuracao.analise && permiteRodas(apuracao)"
+        class="mt-5 space-y-3"
+      >
+        <RecebimentoSobreRodas
+          v-model="apuracao.parcelas_rodas"
+          :movimentos="apuracao.movimentos"
+          :total="volumeDestinoAmbiente(apuracao) ?? 0"
+        />
+        <UFormField
+          v-if="apuracao.parcelas_rodas.length"
+          label="Horário efetivo do recebimento (Brasília)"
+          required
+        >
+          <UInput
+            v-model="apuracao.recebimento_efetivo"
+            type="datetime-local"
+          />
+        </UFormField>
+      </div>
       <div
         v-if="!apuracao.analise && (!analiseNaOrdem(apuracao) || ordemEmOperacao)"
         class="mt-5 flex justify-end"

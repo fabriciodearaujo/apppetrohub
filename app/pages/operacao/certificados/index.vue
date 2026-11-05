@@ -6,6 +6,7 @@ import { litros } from '~/utils/estoque'
 import { mensagemDeErro } from '~/utils/erroApi'
 import { numerosCompartimentos, numerosCompartimentosMovimentos } from '~/utils/movimentacaoCompartimentos'
 import { lerDadosLaboratoriais } from '~/utils/medicaoCompartimentos'
+import { validarParcelasRodas, type ParcelaRodas, type ConsultaRodas } from '~/utils/sobreRodas'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -67,6 +68,24 @@ const form = reactive({
   destino_ambiente: '',
   destino_20c: '',
   valor_seta: ''
+})
+
+const parcelasRodas = ref<ParcelaRodas[]>([])
+const recebimentoEfetivo = ref('')
+const { data: configuracaoRodas } = await useAsyncData('certificado-config-rodas', async () => {
+  if (!form.terminal_id) return null
+  const { data, error } = await client.rpc('consultar_sobre_rodas', { p_terminal: form.terminal_id })
+  if (error) throw error
+  return data as unknown as ConsultaRodas
+}, { watch: [() => form.terminal_id] })
+const permiteRodas = computed(() => form.tipo_analise === 'destino' && configuracaoRodas.value?.posicoes.some(p => p.produto_id === form.produto_id))
+const movimentosRodas = computed(() => {
+  const mov = movsDisponiveis.value.find(m => m.id === form.movimentacao_id)
+  return mov ? movimentosMesmoProduto(mov) : []
+})
+watch([() => form.movimentacao_id, () => form.tipo_analise, open], () => {
+  parcelasRodas.value = []
+  recebimentoEfetivo.value = ''
 })
 
 type AcaoSeta = 'retirar' | 'completar' | 'na_seta'
@@ -654,6 +673,13 @@ function novo() {
 }
 
 async function emitir() {
+  if (parcelasRodas.value.length) {
+    const erro = !permiteRodas.value ? 'Sobre rodas não habilitado.' : validarParcelasRodas(parcelasRodas.value, numOrNull(form.destino_ambiente) ?? 0)
+    if (erro || !recebimentoEfetivo.value) {
+      toast.add({ title: erro || 'Informe o horário efetivo do recebimento.', color: 'warning' })
+      return
+    }
+  }
   if (!form.movimentacao_id) {
     toast.add({ title: 'Selecione uma movimentação da ordem.', color: 'warning' })
     return
@@ -777,6 +803,8 @@ async function emitir() {
         hora_analise: agora.toTimeString().slice(0, 8),
         tipo_operacao: mov?.tipo_op || null,
         tanque_id: tanqueCertificado,
+        recebimento_rodas: parcelasRodas.value,
+        recebimento_efetivo: parcelasRodas.value.length ? new Date(`${recebimentoEfetivo.value}:00-03:00`).toISOString() : null,
         componentes_estoque: componentesPayload
       })
       .select('id, numero_controle')
@@ -1430,6 +1458,23 @@ async function aoCancelarCertificado() {
               </UFormField>
             </template>
           </div>
+          <template v-if="permiteRodas">
+            <RecebimentoSobreRodas
+              v-model="parcelasRodas"
+              :movimentos="movimentosRodas"
+              :total="numOrNull(form.destino_ambiente) ?? 0"
+            />
+            <UFormField
+              v-if="parcelasRodas.length"
+              label="Horário efetivo do recebimento (Brasília)"
+              required
+            >
+              <UInput
+                v-model="recebimentoEfetivo"
+                type="datetime-local"
+              />
+            </UFormField>
+          </template>
         </div>
       </template>
       <template #footer>

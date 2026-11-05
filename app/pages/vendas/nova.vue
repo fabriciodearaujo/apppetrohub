@@ -17,6 +17,7 @@ type Compartimento = {
   produto_id: string | undefined
   aditivado: boolean
   cliente: string
+  nota_fiscal: string
   forma_pagamento: string | undefined
   ativo: boolean
 }
@@ -32,7 +33,6 @@ const form = reactive({
   veic_parcial: false
 })
 const compartimentos = ref<Compartimento[]>([])
-const notasPorGrupo = ref<Record<string, string>>({})
 
 const { data: veiculos } = await useAsyncData('venda-veiculos', async () => {
   return buscarTodasPaginas(async (inicio, fim) => {
@@ -165,6 +165,7 @@ watch([veiculoId, reboqueUmId, reboqueDoisId], () => {
     produto_id: undefined,
     aditivado: false,
     cliente: '',
+    nota_fiscal: '',
     forma_pagamento: undefined,
     ativo: true
   }))
@@ -183,6 +184,7 @@ const gruposPorProduto = computed(() => {
     nome: string
     cliente: string
     pagamento: string
+    notaFiscal: string
     aditivado: boolean
     aditivoLitros: number
     numeros: number[]
@@ -192,13 +194,15 @@ const gruposPorProduto = computed(() => {
     const produtoId = c.produto_id!
     const cliente = c.cliente.trim()
     const pagamento = c.forma_pagamento!
-    const chave = `${produtoId}|${cliente.toLocaleLowerCase('pt-BR')}|${pagamento}|${c.aditivado}`
+    const notaFiscal = c.nota_fiscal.trim()
+    const chave = JSON.stringify([produtoId, cliente.toLocaleLowerCase('pt-BR'), pagamento, c.aditivado, notaFiscal])
     const grupo = grupos.get(chave) ?? {
       chave,
       produtoId,
       nome: produtoItems.value.find(item => item.value === produtoId)?.label || 'Produto',
       cliente,
       pagamento,
+      notaFiscal,
       aditivado: c.aditivado,
       aditivoLitros: 0,
       numeros: [],
@@ -247,12 +251,12 @@ async function salvar() {
     toast.add({ title: `O produto do compartimento ${regraInvalida + 1} não possui regra de aditivação.`, color: 'warning' })
     return
   }
-  salvando.value = true
-  if (gruposPorProduto.value.some(grupo => !notasPorGrupo.value[grupo.chave]?.trim())) {
-    salvando.value = false
-    toast.add({ title: 'Informe a Nota Fiscal de cada venda.', color: 'warning' })
+  const semNota = compartimentos.value.findIndex(c => c.ativo && !c.nota_fiscal.trim())
+  if (semNota >= 0) {
+    toast.add({ title: `Informe a Nota Fiscal do compartimento ${semNota + 1}.`, color: 'warning' })
     return
   }
+  salvando.value = true
   try {
     const { data: ordens, error } = await client.rpc('criar_vendas_programadas_com_aditivacao', {
       p_ordem: {
@@ -271,7 +275,7 @@ async function salvar() {
         capacidade_l: c.capacidadeL,
         quantidade_amb: c.capacidadeL,
         produto_id: c.produto_id!,
-        nota_fiscal: notasPorGrupo.value[gruposPorProduto.value.find(grupo => grupo.numeros.includes(i + 1))!.chave]!.trim(),
+        nota_fiscal: c.nota_fiscal.trim(),
         aditivado: c.aditivado,
         cliente: c.cliente.trim(),
         forma_pagamento: c.forma_pagamento!
@@ -282,7 +286,7 @@ async function salvar() {
     toast.add({
       title: ordens?.length === 1
         ? `Venda #${ordens[0]?.n_controle ?? ''} criada`
-        : `${ordens?.length ?? 0} vendas criadas por produto, cliente e aditivação`,
+        : `${ordens?.length ?? 0} vendas criadas por produto, cliente, pagamento, aditivação e NF`,
       color: 'success'
     })
     await router.push('/vendas/programacao')
@@ -302,7 +306,7 @@ async function salvar() {
           Nova venda
         </h1>
         <p class="text-sm text-muted mt-1">
-          Programa vendas por produto, cliente, pagamento e aditivação.
+          Programa vendas por produto, cliente, pagamento, aditivação e Nota Fiscal.
         </p>
       </div>
       <UButton
@@ -422,6 +426,17 @@ async function salvar() {
             />
           </UFormField>
           <UFormField
+            label="Nota Fiscal"
+            required
+            help="NF desta boca. Pode repetir a mesma nota em outros compartimentos. Preserve os zeros à esquerda."
+          >
+            <UInput
+              v-model="c.nota_fiscal"
+              placeholder="Número da NF"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField
             v-if="regraAditivo(c.produto_id)"
             label="Aditivação"
             :help="regraAditivo(c.produto_id)?.padrao_aditivado
@@ -452,17 +467,7 @@ async function salvar() {
         <template v-if="grupo.aditivado">
           · aditivado · previsão {{ grupo.aditivoLitros.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) }} L de aditivo
         </template>
-        <UFormField
-          label="Número da Nota Fiscal"
-          required
-          class="mt-2 mb-4"
-          help="Informe a nota desta venda. Preserve os zeros à esquerda, se houver."
-        >
-          <UInput
-            v-model="notasPorGrupo[grupo.chave]"
-            class="w-full"
-          />
-        </UFormField>
+        · NF {{ grupo.notaFiscal || 'não informada' }}
       </div>
     </UCard>
 

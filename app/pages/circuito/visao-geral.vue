@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
+import { useDataCircuito } from '~/composables/useDataCircuito'
 import {
   STATUS_CIRCUITO,
   labelStatusCircuito,
   ordemEhEntrada,
+  ordemDisponivelNoCircuito,
   statusOrdemCircuito
 } from '~/utils/circuito'
 import { litros } from '~/utils/estoque'
@@ -59,7 +61,7 @@ const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined
 const dataRetorno = typeof route.query.data === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.data)
   ? route.query.data
   : null
-const dataFiltro = ref(dataRetorno || new Date().toISOString().slice(0, 10))
+const { hoje, dataFiltro } = useDataCircuito(dataRetorno)
 const busca = ref('')
 const avancando = ref<string | null>(null)
 const selecionadas = ref<string[]>([])
@@ -98,9 +100,9 @@ const { data, pending, refresh } = await useAsyncData(
 
     const { data, error } = await q
     if (error) throw error
-    return (data || []) as unknown as OrdemRow[]
+    return ((data || []) as unknown as OrdemRow[]).filter(ordem => ordemDisponivelNoCircuito(ordem, hoje.value))
   },
-  { watch: [terminalId, dataFiltro] }
+  { watch: [terminalId, dataFiltro, hoje] }
 )
 
 const terminalItems = computed(() =>

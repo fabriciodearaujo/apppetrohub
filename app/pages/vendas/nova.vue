@@ -4,6 +4,7 @@ import { FORMAS_PAGAMENTO } from '~/utils/circuito'
 import { m3ParaLitros, normalizarPlaca } from '~/utils/frota'
 import { cadastroEhReboque } from '~/utils/frotaClassificacao'
 import { buscarTodasPaginas } from '~/utils/supabasePaginacao'
+import { hojeOperacional, intervaloDiaOperacional } from '~/utils/extratoTanque'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -35,7 +36,7 @@ const capacidadesReboqueDoisAvulso = ref<string[]>([])
 const form = reactive({
   terminal_id: (auth.usuario?.terminalId || undefined) as string | undefined,
   empresa_id: (auth.usuario?.empresaId || undefined) as string | undefined,
-  data_ordem: new Date().toISOString().slice(0, 10),
+  data_ordem: hojeOperacional(),
   veic_parcial: false
 })
 const compartimentos = ref<Compartimento[]>([])
@@ -418,6 +419,12 @@ const gruposPorProduto = computed(() => {
 
 async function salvar() {
   if (salvando.value) return
+  try {
+    intervaloDiaOperacional(form.data_ordem)
+  } catch {
+    toast.add({ title: 'Escolha uma data válida para entrada no circuito.', color: 'warning' })
+    return
+  }
   const capacidadesAvulsas = [
     ...(placaReboqueUmAvulsa.value ? capacidadesReboqueUmAvulso.value : []),
     ...(placaReboqueDoisAvulsa.value ? capacidadesReboqueDoisAvulso.value : [])
@@ -510,7 +517,7 @@ async function salvar() {
         : `${ordens?.length ?? 0} vendas criadas por produto, cliente, pagamento, aditivação e NF`,
       color: 'success'
     })
-    await router.push('/vendas/programacao')
+    await router.push({ path: '/vendas/programacao', query: { data: form.data_ordem } })
   } catch (e) {
     toast.add({ title: e instanceof Error ? e.message : 'Erro ao salvar', color: 'error' })
   } finally {
@@ -548,7 +555,8 @@ async function salvar() {
     <UCard>
       <div class="grid gap-4 md:grid-cols-2">
         <UFormField
-          label="Data"
+          label="Data de entrada no circuito"
+          help="Escolha hoje ou uma data futura. A venda fica na programação e aparece no circuito somente a partir desse dia. Horário de Brasília."
           required
         >
           <UInput

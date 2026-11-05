@@ -1,4 +1,8 @@
 /** Status do circuito / terminal (Flutter: status_term_* / status_circuito_*). */
+export function ordemDisponivelNoCircuito(ordem: { tipo: string, data_ordem: string }, hoje: string) {
+  return ordem.tipo !== 'venda' || ordem.data_ordem <= hoje
+}
+
 export const STATUS_CIRCUITO = [
   { value: '1', label: 'Programado', color: 'neutral' as const },
   { value: '2', label: 'Em fila', color: 'info' as const },

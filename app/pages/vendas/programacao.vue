@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
+import { useDataCircuito } from '~/composables/useDataCircuito'
 import { colorStatusCircuito, labelStatusCircuito } from '~/utils/circuito'
 import { downloadCsv, stampFilename } from '~/utils/exportCsv'
 import { litros } from '~/utils/estoque'
+import { intervaloDiaOperacional } from '~/utils/extratoTanque'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -30,7 +32,9 @@ type Row = {
   produtos: { nome: string, nome_dois: string | null, codigo: string | null } | null
 }
 
-const dataFiltro = ref(new Date().toISOString().slice(0, 10))
+const route = useRoute()
+const dataInicial = typeof route.query.data === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.data) ? route.query.data : null
+const { dataFiltro } = useDataCircuito(dataInicial)
 const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
 const empresaId = ref<string | undefined>(auth.usuario?.empresaId || undefined)
 const busca = ref('')
@@ -50,8 +54,7 @@ const { data: empresas } = await useAsyncData('vendas-prog-emp', async () => {
 const { data, pending, refresh } = await useAsyncData(
   'vendas-programacao',
   async () => {
-    const ini = `${dataFiltro.value}T00:00:00`
-    const fim = `${dataFiltro.value}T23:59:59.999`
+    const { inicio, fim } = intervaloDiaOperacional(dataFiltro.value)
     let q = client
       .from('movimentacoes')
       .select(`
@@ -61,8 +64,8 @@ const { data, pending, refresh } = await useAsyncData(
         produtos ( nome, nome_dois, codigo )
       `)
       .eq('tipo_op', 'venda')
-      .gte('data_mov', ini)
-      .lte('data_mov', fim)
+      .gte('data_mov', inicio)
+      .lt('data_mov', fim)
       .order('data_mov', { ascending: false })
 
     if (terminalId.value) q = q.eq('terminal_orig_id', terminalId.value)
@@ -127,7 +130,7 @@ function exportar() {
           Programação
         </h1>
         <p class="text-sm text-muted mt-1">
-          Vendas programadas do dia.
+          Vendas da data escolhida. Agendamentos futuros ficam aqui até o dia de entrada no circuito.
         </p>
       </div>
       <div class="flex gap-2">

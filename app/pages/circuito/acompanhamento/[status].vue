@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
+import { useDataCircuito } from '~/composables/useDataCircuito'
 import {
   colorStatusCircuito,
   labelStatusCircuito,
+  ordemDisponivelNoCircuito,
   statusOrdemCircuito,
   STATUS_CIRCUITO
 } from '~/utils/circuito'
@@ -21,7 +23,7 @@ const status = computed(() => {
   return STATUS_CIRCUITO.some(x => x.value === s) ? s : '1'
 })
 
-const dataFiltro = ref(String(route.query.data || new Date().toISOString().slice(0, 10)))
+const { hoje, dataFiltro } = useDataCircuito(typeof route.query.data === 'string' ? route.query.data : null)
 const busca = ref('')
 
 type OrdemRow = {
@@ -74,9 +76,10 @@ const { data, pending, refresh } = await useAsyncData(
     const { data, error } = await q
     if (error) throw error
     return ((data || []) as unknown as OrdemRow[])
+      .filter(ordem => ordemDisponivelNoCircuito(ordem, hoje.value))
       .filter(ordem => String(statusOrdemCircuito(ordem) || '1') === status.value)
   },
-  { watch: [status, dataFiltro] }
+  { watch: [status, dataFiltro, hoje] }
 )
 
 const terminalNome = computed(() => (terminais.value ?? []).find(t => t.id === baseId)?.nome ?? 'Base ativa')

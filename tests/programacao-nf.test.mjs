@@ -17,7 +17,7 @@ test('NF da boca é obrigatória antes da RPC e enviada como texto', () => {
   assert.match(source, /findIndex\(c => c.ativo && !c.nota_fiscal.trim\(\)\)/)
   assert.ok(source.indexOf('if (semNota >= 0)') < source.indexOf('client.rpc(\'criar_vendas_programadas_com_aditivacao\''))
   assert.match(source, /nota_fiscal: c.nota_fiscal.trim\(\)/)
-  assert.match(source, /JSON.stringify\(\[produtoId, cliente.toLocaleLowerCase\('pt-BR'\), pagamento, c.aditivado, notaFiscal, c.pedido_id\]\)/)
+  assert.match(source, /JSON.stringify\(\[produtoId, cliente.toLocaleLowerCase\('pt-BR'\), pagamento, c.aditivado, notaFiscal\]\)/)
 })
 
 test('RPC existente encaminha compartimentos à rotina que agrupa por NF', () => {

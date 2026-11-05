@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url'
 import { parse, compileTemplate } from '@vue/compiler-sfc'
 
 test('telas de compra, pedido e programação usam catálogo do terminal', () => {
-  for (const file of ['circuito/criar-ordem.vue', 'vendas/pedidos.vue', 'vendas/nova.vue']) {
+  for (const file of ['circuito/criar-ordem.vue', 'vendas/nova.vue']) {
     const source = readFileSync(new URL('../app/pages/' + file, import.meta.url), 'utf8')
     assert.match(source, /useProdutosOperacao/)
     const { descriptor, errors } = parse(source)

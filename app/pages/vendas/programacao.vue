@@ -138,13 +138,6 @@ function exportar() {
           Clientes
         </UButton>
         <UButton
-          to="/vendas/pedidos"
-          variant="soft"
-          icon="i-lucide-notebook-pen"
-        >
-          Pedidos de venda
-        </UButton>
-        <UButton
           to="/sessoes/vendas"
           variant="ghost"
           color="neutral"

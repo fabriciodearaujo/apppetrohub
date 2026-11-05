@@ -40,10 +40,10 @@ watch(busca, (termo, _, onCleanup) => {
         </p>
       </div>
       <UButton
-        to="/vendas/pedidos"
+        to="/vendas/nova"
         variant="soft"
       >
-        Pedidos de venda
+        Programar venda
       </UButton>
     </div>
     <UInput

@@ -93,5 +93,17 @@ test('banco: pedidos, revisões, programação atômica, saldo e RLS', { skip: !
     await assert.rejects(db.query('select * from criar_vendas_programadas_sem_conferencia_interno($1,$2)', ['{}', '[]']), /permission denied/)
     await db.exec('reset role; set test.permitido=\'nao\'')
     await assert.rejects(salvar(dados), /Sem permissão/)
+    // A migração de retirada libera programação direta e mantém vínculos antigos.
+    await db.exec('alter table cards add column ativo boolean default true')
+    await db.exec(readFileSync(new URL('../supabase/migrations/116_programacao_direta_sem_rascunhos.sql', import.meta.url), 'utf8'))
+    await assert.rejects(programar([{ ...boca, pedido_id: undefined }]), /Sem permissão/)
+    await db.exec('set test.permitido=\'sim\'')
+    await programar([{ ...boca, pedido_id: undefined, cliente: 'Cliente direto' }])
+    assert.equal((await db.query('select count(*) n from ordens')).rows[0].n, 2)
+    assert.equal((await db.query('select count(*) n from pedidos_venda_programacoes')).rows[0].n, 1)
+    await assert.rejects(programar([{ ...boca, pedido_id: undefined, nota_fiscal: '' }]), /NF/)
+    await assert.rejects(programar([boca, boca]), /repetido/)
+    await db.exec('set role authenticated')
+    await assert.rejects(salvar(dados), /permission denied/)
   } finally { await db.close() }
 })

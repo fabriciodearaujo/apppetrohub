@@ -79,7 +79,6 @@ export const CARDS_CATALOGO: CardCatalogo[] = [
 
   // Vendas
   { tipo: 'clientes', titulo: 'Clientes', sessao: 'Vendas', descricao: 'Busca por código ERP, nome e CPF/CNPJ', icone: 'i-lucide-contact-round', ordem: 3, rota: '/vendas/clientes' },
-  { tipo: 'pedidos_venda', titulo: 'Pedidos de venda', sessao: 'Vendas', descricao: 'Rascunhos e conferência da programação', icone: 'i-lucide-notebook-pen', ordem: 5, rota: '/vendas/pedidos' },
   { tipo: 'programacao', titulo: 'Programação', sessao: 'Vendas', descricao: 'Programação de carregamentos', icone: 'i-lucide-calendar-clock', ordem: 10, rota: '/vendas/programacao' },
   { tipo: 'movimentacoes', titulo: 'Relatório de saídas', sessao: 'Vendas', descricao: 'Saídas / vendas', icone: 'i-lucide-file-bar-chart', ordem: 20, rota: '/vendas/saidas' },
 

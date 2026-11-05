@@ -783,6 +783,7 @@ async function salvar() {
           >
             <ClienteBusca
               v-model="c.cliente"
+              consultar-anp
               class="w-full"
             />
           </UFormField>

@@ -195,6 +195,26 @@ async function avancar() {
 
     <template v-else-if="data?.ordem">
       <PedidoConferenciaOrdem :ordem-id="data.ordem.id" />
+      <UCard v-if="data.ordem.tipo === 'venda'">
+        <template #header>
+          Consulta de postos na ANP
+        </template>
+        <p class="text-sm text-muted">
+          Confira novamente no dia da operação. A consulta cadastral não libera a venda automaticamente.
+        </p>
+        <ConsultaAnp
+          v-for="mov in data.movs.filter(m => m.tipo_op === 'venda' && m.cliente)"
+          :key="mov.id"
+          :cliente="mov.cliente!"
+          :movimentacao-id="mov.id"
+        />
+        <HistoricoAnp
+          v-for="mov in data.movs.filter(m => m.tipo_op === 'venda')"
+          :key="mov.id"
+          :movimentacao-id="mov.id"
+          :consulta-inicial-id="mov.anp_consulta_id"
+        />
+      </UCard>
       <div class="flex flex-wrap gap-2">
         <UBadge
           v-for="s in STATUS_CIRCUITO"

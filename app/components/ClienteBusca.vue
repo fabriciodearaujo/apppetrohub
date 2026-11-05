@@ -3,7 +3,7 @@ import type { Database } from '~/types/database.types'
 import type { Cliente } from '~/utils/clientes'
 import { referenciaCliente, formatarDocumento } from '~/utils/clientes'
 
-const props = defineProps<{ modelValue: string }>()
+const props = defineProps<{ modelValue: string, consultarAnp?: boolean }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 const client = useSupabaseClient<Database>()
 const busca = ref('')
@@ -58,5 +58,9 @@ watch(busca, (termo, _, onCleanup) => {
     >
       {{ modelValue }}
     </p>
+    <ConsultaAnp
+      v-if="consultarAnp"
+      :cliente="modelValue"
+    />
   </div>
 </template>

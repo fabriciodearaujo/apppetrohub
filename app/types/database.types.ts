@@ -10,9 +10,22 @@ export type Json
     | { [key: string]: Json | undefined }
     | Json[]
 
+export type ConsultaAnpRegistro = {
+  id: string
+  usuario_id: string
+  cliente_id: string
+  cliente_referencia: string
+  cnpj: string
+  consultado_em: string
+  movimentacao_id: string | null
+  resultado: Json
+  resposta: Json
+}
+
 export interface Database {
   public: {
     Tables: {
+      anp_consultas: { Row: ConsultaAnpRegistro, Insert: Omit<ConsultaAnpRegistro, 'id'>, Update: never, Relationships: [] }
       clientes: { Row: Cliente, Insert: Partial<Cliente> & Pick<Cliente, 'codigo' | 'nome'>, Update: Partial<Cliente>, Relationships: [] }
       pedidos_venda: { Row: PedidoVenda, Insert: never, Update: never, Relationships: [] }
       pedidos_venda_historico: { Row: HistoricoPedido, Insert: never, Update: never, Relationships: [] }
@@ -1115,6 +1128,7 @@ export interface Database {
       movimentacoes: {
         Row: {
           id: string
+          anp_consulta_id: string | null
           ordem_id: string | null
           tipo_op: string
           aditivado: boolean

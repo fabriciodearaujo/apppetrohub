@@ -1,4 +1,5 @@
 import type { EventoAuditoria } from '../utils/auditoria'
+import type { Cliente } from '../utils/clientes'
 import type { PedidoVenda, ProgramacaoPedido, HistoricoPedido } from '../utils/pedidosVenda'
 
 export type Json
@@ -12,6 +13,7 @@ export type Json
 export interface Database {
   public: {
     Tables: {
+      clientes: { Row: Cliente, Insert: Partial<Cliente> & Pick<Cliente, 'codigo' | 'nome'>, Update: Partial<Cliente>, Relationships: [] }
       pedidos_venda: { Row: PedidoVenda, Insert: never, Update: never, Relationships: [] }
       pedidos_venda_historico: { Row: HistoricoPedido, Insert: never, Update: never, Relationships: [] }
       pedidos_venda_programacoes: { Row: ProgramacaoPedido, Insert: never, Update: never, Relationships: [] }
@@ -2169,6 +2171,7 @@ export interface Database {
       }
     }
     Functions: {
+      buscar_clientes: { Args: { p_busca: string }, Returns: Cliente[] }
       salvar_pedido_venda: {
         Args: { p_dados: Json, p_id?: string, p_revisao?: number }
         Returns: string

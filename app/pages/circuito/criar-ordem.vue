@@ -807,7 +807,7 @@ async function salvar() {
           label="Cliente padrão"
           help="Opcional. Preenche as bocas que ficarem sem cliente individual."
         >
-          <UInput
+          <ClienteBusca
             v-model="form.destino"
             placeholder="Use quando todas ou várias bocas forem do mesmo cliente"
             class="w-full"
@@ -972,7 +972,7 @@ async function salvar() {
             :help="form.destino.trim() ? `Em branco usa: ${form.destino.trim()}` : undefined"
             :required="!form.destino.trim()"
           >
-            <UInput
+            <ClienteBusca
               v-model="c.cliente"
               placeholder="Informe o cliente"
               class="w-full"

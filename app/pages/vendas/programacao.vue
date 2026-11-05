@@ -132,6 +132,12 @@ function exportar() {
       </div>
       <div class="flex gap-2">
         <UButton
+          to="/vendas/clientes"
+          variant="ghost"
+        >
+          Clientes
+        </UButton>
+        <UButton
           to="/vendas/pedidos"
           variant="soft"
           icon="i-lucide-notebook-pen"

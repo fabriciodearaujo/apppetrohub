@@ -105,6 +105,12 @@ async function salvar(status: PedidoVenda['status']) {
       </div>
       <div class="flex gap-2">
         <UButton
+          to="/vendas/clientes"
+          variant="ghost"
+        >
+          Clientes
+        </UButton>
+        <UButton
           to="/vendas/programacao"
           variant="outline"
         >
@@ -217,7 +223,7 @@ async function salvar(status: PedidoVenda['status']) {
               label="Cliente"
               required
             >
-              <UInput
+              <ClienteBusca
                 v-model="form.cliente"
                 class="w-full"
               />

@@ -28,7 +28,7 @@ test('programação exige NF de cada boca e envia a nota nos compartimentos', ()
   assert.match(venda, /findIndex\(c => c.ativo && !c.nota_fiscal.trim\(\)\)/)
   assert.match(venda, /nota_fiscal: c.nota_fiscal.trim\(\)/)
   assert.match(venda, /v-model="c.nota_fiscal"/)
-  assert.ok(venda.indexOf('if (semNota >= 0)') < venda.indexOf('client.rpc(\'criar_vendas_programadas_com_aditivacao\''))
+  assert.ok(venda.indexOf('if (semNota >= 0)') < venda.indexOf('client.rpc(\'criar_ordens_e_cadastrar_frota\''))
 })
 
 test('proteção do banco cobre inserts e impede apagar NF sem bloquear atualizações legadas', () => {

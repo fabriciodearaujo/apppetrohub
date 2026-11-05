@@ -15,15 +15,16 @@ test('programação compila o campo de NF de cada boca', () => {
 
 test('NF da boca é obrigatória antes da RPC e enviada como texto', () => {
   assert.match(source, /findIndex\(c => c.ativo && !c.nota_fiscal.trim\(\)\)/)
-  assert.ok(source.indexOf('if (semNota >= 0)') < source.indexOf('client.rpc(\'criar_vendas_programadas_com_aditivacao\''))
+  assert.ok(source.indexOf('if (semNota >= 0)') < source.indexOf('client.rpc(\'criar_ordens_e_cadastrar_frota\''))
   assert.match(source, /nota_fiscal: c.nota_fiscal.trim\(\)/)
   assert.match(source, /JSON.stringify\(\[produtoId, cliente.toLocaleLowerCase\('pt-BR'\), pagamento, c.aditivado, notaFiscal\]\)/)
 })
 
 test('RPC existente encaminha compartimentos à rotina que agrupa por NF', () => {
-  const programacao = readFileSync(new URL('../supabase/migrations/102_programacao_vendas_com_aditivacao.sql', import.meta.url), 'utf8')
+  const programacao = readFileSync(new URL('../supabase/migrations/098_controle_aditivacao_carregamentos.sql', import.meta.url), 'utf8')
   const notas = readFileSync(new URL('../supabase/migrations/109_nf_por_compartimento_venda.sql', import.meta.url), 'utf8')
   assert.match(programacao, /criar_ordens_por_alocacao\(p_ordem, v_grupo.itens\)/)
+  assert.match(programacao, /perform public.cadastrar_frota_da_ordem\(p_frota\)/)
   assert.match(notas, /group by produto, lower\(cliente\), pagamento, nf/)
   assert.match(notas, /Informe a Nota Fiscal de cada compartimento da venda/)
 })

@@ -19,8 +19,8 @@ test('migration acrescenta só metadados fiscais, sem mudar fórmulas e agrupame
   const novo = await readFile(new URL('../supabase/migrations/107_sobras_perdas_notas_fiscais.sql', import.meta.url), 'utf8')
   const normalizar = s => s.slice(s.indexOf('create or replace view')).replace(/\r/g, '').trim()
   const semMetadados = novo
-    .replace(/,\n    array_agg\(distinct nullif\(btrim\(m.nota_fiscal\)[\s\S]*?as nf_pendente/, '')
-    .replace(/,\n      'notas_fiscais',[\s\S]*?'nf_pendente', v.nf_pendente/, '')
+    .replace(/,\n {4}array_agg\(distinct nullif\(btrim\(m.nota_fiscal\)[\s\S]*?as nf_pendente/, '')
+    .replace(/,\n {6}'notas_fiscais',[\s\S]*?'nf_pendente', v.nf_pendente/, '')
   assert.equal(normalizar(semMetadados), normalizar(antigo))
   assert.match(novo, /security_invoker = true/)
 })

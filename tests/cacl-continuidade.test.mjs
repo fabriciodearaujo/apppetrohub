@@ -16,7 +16,7 @@ test('abertura procura o último emitido anterior, não somente ontem', () => {
 test('uma falha na emissão reaproveita o registro persistido', () => {
   const saving = page.slice(page.indexOf('async function salvar'), page.indexOf('async function cancelar'))
   assert.ok(saving.indexOf('editId.value = created.id') > saving.indexOf('caclId = created.id'))
-  assert.ok(saving.indexOf('editId.value = created.id') < saving.indexOf("client.rpc('emitir_cacl_reconciliado'"))
+  assert.ok(saving.indexOf('editId.value = created.id') < saving.indexOf('client.rpc(\'emitir_cacl_reconciliado\''))
 })
 
 test('exceção automática mantém tanque, terminal, produto e janela sem movimento', () => {
@@ -24,10 +24,10 @@ test('exceção automática mantém tanque, terminal, produto e janela sem movim
     'anterior.tanque_id = v_cacl.tanque_id',
     'anterior.terminal_id = v_cacl.terminal_id',
     'anterior.produto_id = v_cacl.produto_id',
-    "anterior.status = 'emitido'",
+    'anterior.status = \'emitido\'',
     'anterior.volume_20_final is not null',
     'mt.data_mov >', 'mt.data_mov <=',
-    "at time zone 'America/Sao_Paulo'",
+    'at time zone \'America/Sao_Paulo\'',
     'raise exception', 'cacl_tem_excecao_continuidade'
   ]) assert.ok(migration.includes(required), required)
   assert.doesNotMatch(migration, /grant |disable row level security/i)

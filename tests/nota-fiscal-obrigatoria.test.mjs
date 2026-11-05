@@ -11,7 +11,7 @@ test('circuito bloqueia compras e vendas sem NF antes de chamar o banco', () => 
   assert.match(circuito, /form.tipo_op === 'compra' && !form.nota_fiscal.trim\(\)/)
   assert.match(circuito, /c.ativo && !c.nota_fiscal.trim\(\)/)
   assert.match(circuito, /nota_fiscal: form.tipo_op === 'venda' \? c.nota_fiscal.trim\(\) : null/)
-  assert.ok(circuito.indexOf('Informe o número da Nota Fiscal.') < circuito.indexOf("client.rpc('criar_ordens_e_cadastrar_frota'"))
+  assert.ok(circuito.indexOf('Informe o número da Nota Fiscal.') < circuito.indexOf('client.rpc(\'criar_ordens_e_cadastrar_frota\''))
 })
 
 test('circuito separa NF na prévia e não usa a NF geral em vendas', () => {
@@ -24,10 +24,11 @@ test('circuito separa NF na prévia e não usa a NF geral em vendas', () => {
   assert.match(migracao, /Informe a Nota Fiscal de cada compartimento/)
 })
 
-test('programação exige NF de cada grupo e envia a nota nos compartimentos', () => {
-  assert.match(venda, /gruposPorProduto.value.some\(grupo => !notasPorGrupo.value\[grupo.chave\]\?\.trim\(\)\)/)
-  assert.match(venda, /nota_fiscal: notasPorGrupo.value\[/)
-  assert.match(venda, /v-model="notasPorGrupo\[grupo.chave\]"/)
+test('programação exige NF de cada boca e envia a nota nos compartimentos', () => {
+  assert.match(venda, /findIndex\(c => c.ativo && !c.nota_fiscal.trim\(\)\)/)
+  assert.match(venda, /nota_fiscal: c.nota_fiscal.trim\(\)/)
+  assert.match(venda, /v-model="c.nota_fiscal"/)
+  assert.ok(venda.indexOf('if (semNota >= 0)') < venda.indexOf('client.rpc(\'criar_vendas_programadas_com_aditivacao\''))
 })
 
 test('proteção do banco cobre inserts e impede apagar NF sem bloquear atualizações legadas', () => {

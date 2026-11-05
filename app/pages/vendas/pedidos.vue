@@ -12,6 +12,7 @@ const auth = useAuthStore()
 const toast = useToast()
 const terminalId = auth.usuario?.terminalId
 if (!terminalId) throw createError({ statusCode: 403, statusMessage: 'Selecione um terminal.' })
+const { ids: produtosPermitidos, error: erroProdutos } = await useProdutosOperacao(terminalId, 'venda')
 const busca = ref('')
 const filtro = ref('abertos')
 const aberto = ref(false)
@@ -40,7 +41,7 @@ const { data, pending, error, refresh } = await useAsyncData(`pedidos-venda-${te
   })
   return { pedidos, programacoes: programacoes.filter(p => ids.has(p.pedido_id)) }
 })
-const produtosItems = computed(() => (catalogos.value?.produtos ?? []).filter(p => p.ativo && p.permite_venda).map(p => ({ label: p.nome, value: p.id })))
+const produtosItems = computed(() => (catalogos.value?.produtos ?? []).filter(p => produtosPermitidos.value.has(p.id)).map(p => ({ label: p.nome, value: p.id })))
 const produtoNome = (id: string) => catalogos.value?.produtos.find(p => p.id === id)?.nome || id
 const regra = (id: string) => catalogos.value?.regras.find(r => r.produto_id === id)
 const estado = (p: PedidoVenda) => statusPedido(p, data.value?.programacoes ?? [])
@@ -95,6 +96,11 @@ async function salvar(status: PedidoVenda['status']) {
 
 <template>
   <div class="space-y-5">
+    <UAlert
+      v-if="erroProdutos"
+      color="error"
+      title="Não foi possível carregar os produtos permitidos neste terminal. Atualize a página."
+    />
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-semibold">

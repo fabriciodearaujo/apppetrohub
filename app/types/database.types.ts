@@ -2171,6 +2171,7 @@ export interface Database {
       }
     }
     Functions: {
+      listar_produtos_operacao: { Args: { p_terminal_id: string, p_tipo: string }, Returns: Database['public']['Tables']['produtos']['Row'][] }
       buscar_clientes: { Args: { p_busca: string }, Returns: Cliente[] }
       salvar_pedido_venda: {
         Args: { p_dados: Json, p_id?: string, p_revisao?: number }

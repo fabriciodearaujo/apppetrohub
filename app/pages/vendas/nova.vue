@@ -37,6 +37,7 @@ const form = reactive({
   veic_parcial: false
 })
 const compartimentos = ref<Compartimento[]>([])
+const { ids: produtosPermitidos, error: erroProdutos } = await useProdutosOperacao(() => form.terminal_id, 'venda')
 const { data: pedidosData, error: pedidosErro } = await useAsyncData('programacao-pedidos', async () => {
   const pedidos = await buscarTodasPaginas(async (inicio, fim) => client.from('pedidos_venda').select('*').eq('status', 'confirmado').order('numero').range(inicio, fim))
   const programacoes = await buscarTodasPaginas(async (inicio, fim) => client.from('pedidos_venda_programacoes').select('*').order('id').range(inicio, fim))
@@ -156,7 +157,7 @@ const empresaItems = computed(() =>
 )
 const produtoItems = computed(() =>
   (produtos.value ?? [])
-    .filter(p => p.ativo && p.permite_venda)
+    .filter(p => produtosPermitidos.value.has(p.id))
     .map(p => ({ label: p.nome_dois || p.nome, value: p.id }))
 )
 
@@ -342,6 +343,11 @@ async function salvar() {
 
 <template>
   <div class="flex w-full max-w-6xl flex-col gap-6">
+    <UAlert
+      v-if="erroProdutos"
+      color="error"
+      title="Não foi possível carregar os produtos permitidos neste terminal. Atualize a página."
+    />
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-semibold">

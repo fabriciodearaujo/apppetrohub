@@ -52,6 +52,10 @@ const tipoOpItems = [
   { label: 'Venda', value: 'venda' },
   { label: 'Transferência / Outro', value: 'outro' }
 ]
+const { ids: produtosPermitidos, error: erroProdutos } = await useProdutosOperacao(
+  () => form.terminal_id,
+  () => ['compra', 'venda'].includes(form.tipo_op) ? form.tipo_op : 'transf'
+)
 
 const sentidoItems = [
   { label: 'Entrada', value: 'entrada' },
@@ -168,16 +172,11 @@ const empresaItems = computed(() =>
 )
 const produtoItems = computed(() =>
   (produtos.value ?? [])
-    .filter((produto) => {
-      if (!produto.ativo) return false
-      if (form.tipo_op === 'compra') return produto.permite_compra
-      if (form.tipo_op === 'venda') return produto.permite_venda
-      return produto.permite_transferencia
-    })
+    .filter(produto => produtosPermitidos.value.has(produto.id))
     .map(p => ({ label: p.nome_dois || p.nome, value: p.id }))
 )
 
-watch(() => form.tipo_op, () => {
+watch(produtoItems, () => {
   const permitidos = new Set(produtoItems.value.map(item => item.value))
   for (const compartimento of compartimentos.value) {
     if (compartimento.produto_id && !permitidos.has(compartimento.produto_id)) {
@@ -663,6 +662,11 @@ async function salvar() {
 
 <template>
   <div class="flex w-full max-w-6xl flex-col gap-6">
+    <UAlert
+      v-if="erroProdutos"
+      color="error"
+      title="Não foi possível carregar os produtos permitidos neste terminal. Atualize a página."
+    />
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-semibold">

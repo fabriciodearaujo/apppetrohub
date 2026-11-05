@@ -13,9 +13,10 @@ test('programação compila o campo de NF de cada boca', () => {
   assert.doesNotMatch(source, /notasPorGrupo/)
 })
 
-test('NF da boca é obrigatória antes da RPC e enviada como texto', () => {
-  assert.match(source, /findIndex\(c => c.ativo && !c.nota_fiscal.trim\(\)\)/)
-  assert.ok(source.indexOf('if (semNota >= 0)') < source.indexOf('client.rpc(\'criar_ordens_e_cadastrar_frota\''))
+test('NF da boca é opcional e enviada como texto quando informada', () => {
+  assert.doesNotMatch(source, /const semNota|if \(semNota/)
+  assert.match(source, /label="Nota Fiscal \(opcional\)"/)
+  assert.match(source, /client.rpc\('programar_vendas_com_frota'/)
   assert.match(source, /nota_fiscal: c.nota_fiscal.trim\(\)/)
   assert.match(source, /JSON.stringify\(\[produtoId, cliente.toLocaleLowerCase\('pt-BR'\), pagamento, c.aditivado, notaFiscal\]\)/)
 })

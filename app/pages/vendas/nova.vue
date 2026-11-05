@@ -462,14 +462,9 @@ async function salvar() {
     toast.add({ title: `O produto do compartimento ${regraInvalida + 1} não possui regra de aditivação.`, color: 'warning' })
     return
   }
-  const semNota = compartimentos.value.findIndex(c => c.ativo && !c.nota_fiscal.trim())
-  if (semNota >= 0) {
-    toast.add({ title: `Informe a Nota Fiscal do compartimento ${semNota + 1}.`, color: 'warning' })
-    return
-  }
   salvando.value = true
   try {
-    const { data: ordens, error } = await client.rpc('criar_ordens_e_cadastrar_frota', {
+    const { data: ordens, error } = await client.rpc('programar_vendas_com_frota', {
       p_ordem: {
         sentido: 'saida',
         tipo_op: 'venda',
@@ -794,9 +789,8 @@ async function salvar() {
             />
           </UFormField>
           <UFormField
-            label="Nota Fiscal"
-            required
-            help="NF desta boca. Pode repetir a mesma nota em outros compartimentos. Preserve os zeros à esquerda."
+            label="Nota Fiscal (opcional)"
+            help="Informe se disponível. Pode repetir a mesma nota em outros compartimentos. Preserve os zeros à esquerda."
           >
             <UInput
               v-model="c.nota_fiscal"

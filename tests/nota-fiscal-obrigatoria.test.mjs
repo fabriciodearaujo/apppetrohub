@@ -24,11 +24,11 @@ test('circuito separa NF na prévia e não usa a NF geral em vendas', () => {
   assert.match(migracao, /Informe a Nota Fiscal de cada compartimento/)
 })
 
-test('programação exige NF de cada boca e envia a nota nos compartimentos', () => {
-  assert.match(venda, /findIndex\(c => c.ativo && !c.nota_fiscal.trim\(\)\)/)
+test('programação permite NF opcional sem deixar de enviar a nota informada', () => {
+  assert.doesNotMatch(venda, /const semNota/)
   assert.match(venda, /nota_fiscal: c.nota_fiscal.trim\(\)/)
   assert.match(venda, /v-model="c.nota_fiscal"/)
-  assert.ok(venda.indexOf('if (semNota >= 0)') < venda.indexOf('client.rpc(\'criar_ordens_e_cadastrar_frota\''))
+  assert.match(venda, /client.rpc\('programar_vendas_com_frota'/)
 })
 
 test('proteção do banco cobre inserts e impede apagar NF sem bloquear atualizações legadas', () => {

@@ -28,7 +28,7 @@ function montar() {
 
 test('programação oferece criar placa nos três campos e usa cadastro atômico do circuito', () => {
   assert.equal((source.match(/\screate-item\s/g) ?? []).length, 3)
-  assert.match(source, /client.rpc\('criar_ordens_e_cadastrar_frota'/)
+  assert.match(source, /client.rpc\('programar_vendas_com_frota'/)
   assert.match(source, /p_frota: \{/)
   assert.match(source, /forma_pagamento: c.forma_pagamento!/)
   assert.match(source, /capacidadesAvulsas.some/)

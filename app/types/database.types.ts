@@ -2268,6 +2268,15 @@ export interface Database {
           movimentacao_id: string
         }[]
       }
+      programar_vendas_com_frota: {
+        Args: { p_ordem: Json, p_compartimentos: Json, p_frota: Json }
+        Returns: {
+          ordem_id: string
+          n_controle: number
+          produto_id: string
+          movimentacao_id: string
+        }[]
+      }
       criar_vendas_programadas_com_aditivacao: {
         Args: { p_ordem: Json, p_compartimentos: Json }
         Returns: {

@@ -1,4 +1,5 @@
 import type { EventoAuditoria } from '../utils/auditoria'
+import type { PedidoVenda, ProgramacaoPedido, HistoricoPedido } from '../utils/pedidosVenda'
 
 export type Json
   = | string
@@ -11,6 +12,9 @@ export type Json
 export interface Database {
   public: {
     Tables: {
+      pedidos_venda: { Row: PedidoVenda, Insert: never, Update: never, Relationships: [] }
+      pedidos_venda_historico: { Row: HistoricoPedido, Insert: never, Update: never, Relationships: [] }
+      pedidos_venda_programacoes: { Row: ProgramacaoPedido, Insert: never, Update: never, Relationships: [] }
       auditoria_eventos: {
         Row: EventoAuditoria
         Insert: never
@@ -2165,6 +2169,10 @@ export interface Database {
       }
     }
     Functions: {
+      salvar_pedido_venda: {
+        Args: { p_dados: Json, p_id?: string, p_revisao?: number }
+        Returns: string
+      }
       salvar_bases_usuario: {
         Args: {
           p_usuario_id: string

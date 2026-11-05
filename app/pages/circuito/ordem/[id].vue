@@ -194,6 +194,7 @@ async function avancar() {
     </div>
 
     <template v-else-if="data?.ordem">
+      <PedidoConferenciaOrdem :ordem-id="data.ordem.id" />
       <div class="flex flex-wrap gap-2">
         <UBadge
           v-for="s in STATUS_CIRCUITO"

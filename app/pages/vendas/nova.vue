@@ -4,6 +4,7 @@ import { FORMAS_PAGAMENTO } from '~/utils/circuito'
 import { m3ParaLitros } from '~/utils/frota'
 import { cadastroEhReboque } from '~/utils/frotaClassificacao'
 import { buscarTodasPaginas } from '~/utils/supabasePaginacao'
+import { conferirProgramacaoPedido, saldoItemPedido } from '~/utils/pedidosVenda'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -11,8 +12,11 @@ const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
 const router = useRouter()
+const route = useRoute()
 
 type Compartimento = {
+  pedido_id: string | undefined
+  quantidadeL: number
   capacidadeL: number
   produto_id: string | undefined
   aditivado: boolean
@@ -33,6 +37,31 @@ const form = reactive({
   veic_parcial: false
 })
 const compartimentos = ref<Compartimento[]>([])
+const { data: pedidosData, error: pedidosErro } = await useAsyncData('programacao-pedidos', async () => {
+  const pedidos = await buscarTodasPaginas(async (inicio, fim) => client.from('pedidos_venda').select('*').eq('status', 'confirmado').order('numero').range(inicio, fim))
+  const programacoes = await buscarTodasPaginas(async (inicio, fim) => client.from('pedidos_venda_programacoes').select('*').order('id').range(inicio, fim))
+  return { pedidos, programacoes }
+})
+const pedidosDisponiveis = computed(() => (pedidosData.value?.pedidos ?? []).filter(p => p.terminal_id === form.terminal_id && p.itens.some(i => saldoItemPedido(p, i, pedidosData.value?.programacoes ?? []) > 0)))
+const pedidoItems = computed(() => pedidosDisponiveis.value.map(p => ({ label: `#${p.numero} · ${p.cliente}`, value: p.id })))
+function selecionarPedido(c: Compartimento) {
+  const pedido = pedidosDisponiveis.value.find(p => p.id === c.pedido_id)
+  c.cliente = pedido?.cliente ?? ''
+  const item = pedido?.itens.length === 1 ? pedido.itens[0] : undefined
+  c.produto_id = item?.produto_id
+  c.aditivado = item?.aditivado ?? false
+}
+function saldoBoca(c: Compartimento) {
+  const pedido = pedidosDisponiveis.value.find(p => p.id === c.pedido_id)
+  const item = pedido?.itens.find(i => i.produto_id === c.produto_id && i.aditivado === c.aditivado)
+  return pedido && item ? saldoItemPedido(pedido, item, pedidosData.value?.programacoes ?? []).toLocaleString('pt-BR') + ' L' : 'Selecione produto e aditivação do pedido'
+}
+watch(() => form.terminal_id, () => {
+  for (const c of compartimentos.value) {
+    c.pedido_id = undefined
+    selecionarPedido(c)
+  }
+})
 
 const { data: veiculos } = await useAsyncData('venda-veiculos', async () => {
   return buscarTodasPaginas(async (inicio, fim) => {
@@ -88,10 +117,12 @@ function regraAditivo(produtoId: string | undefined) {
   return regrasAditivo.value?.find(regra => regra.produto_id === produtoId)
 }
 
-watch(() => compartimentos.value.map(c => c.produto_id), () => {
-  for (const c of compartimentos.value) {
-    c.aditivado = regraAditivo(c.produto_id)?.padrao_aditivado ?? false
-  }
+watch(() => compartimentos.value.map(c => c.produto_id), (ids, anteriores) => {
+  compartimentos.value.forEach((c, i) => {
+    if (ids[i] === anteriores?.[i]) return
+    const itens = pedidosDisponiveis.value.find(p => p.id === c.pedido_id)?.itens.filter(it => it.produto_id === c.produto_id)
+    c.aditivado = itens?.length === 1 ? itens[0]!.aditivado : regraAditivo(c.produto_id)?.padrao_aditivado ?? false
+  })
 })
 
 const idsReboquesVinculados = computed(() => new Set(
@@ -161,6 +192,8 @@ watch([veiculoId, reboqueUmId, reboqueDoisId], () => {
     return
   }
   compartimentos.value = litrosArr.map(capacidadeL => ({
+    pedido_id: pedidosDisponiveis.value.find(p => p.id === route.query.pedido)?.id,
+    quantidadeL: capacidadeL,
     capacidadeL,
     produto_id: undefined,
     aditivado: false,
@@ -169,6 +202,7 @@ watch([veiculoId, reboqueUmId, reboqueDoisId], () => {
     forma_pagamento: undefined,
     ativo: true
   }))
+  for (const c of compartimentos.value) selecionarPedido(c)
 })
 
 const preenchidos = computed(() =>
@@ -195,7 +229,7 @@ const gruposPorProduto = computed(() => {
     const cliente = c.cliente.trim()
     const pagamento = c.forma_pagamento!
     const notaFiscal = c.nota_fiscal.trim()
-    const chave = JSON.stringify([produtoId, cliente.toLocaleLowerCase('pt-BR'), pagamento, c.aditivado, notaFiscal])
+    const chave = JSON.stringify([produtoId, cliente.toLocaleLowerCase('pt-BR'), pagamento, c.aditivado, notaFiscal, c.pedido_id])
     const grupo = grupos.get(chave) ?? {
       chave,
       produtoId,
@@ -209,9 +243,9 @@ const gruposPorProduto = computed(() => {
       quantidade: 0
     }
     grupo.numeros.push(i + 1)
-    grupo.quantidade += c.capacidadeL
+    grupo.quantidade += Number(c.quantidadeL)
     if (grupo.aditivado) {
-      grupo.aditivoLitros += c.capacidadeL
+      grupo.aditivoLitros += Number(c.quantidadeL)
         * Number(regraAditivo(produtoId)?.dose_ml_por_1000_l || 0) / 1_000_000
     }
     grupos.set(chave, grupo)
@@ -220,6 +254,13 @@ const gruposPorProduto = computed(() => {
 })
 
 async function salvar() {
+  if (salvando.value) return
+  const bocas = compartimentos.value.filter(c => c.ativo)
+  const divergencia = conferirProgramacaoPedido(bocas.map(c => ({ ...c, quantidade_amb: Number(c.quantidadeL) })), pedidosData.value?.pedidos ?? [], pedidosData.value?.programacoes ?? [], form.terminal_id)
+  if (divergencia || bocas.some(c => Number(c.quantidadeL) > c.capacidadeL)) {
+    toast.add({ title: divergencia || 'Quantidade supera a capacidade do compartimento.', color: 'warning' })
+    return
+  }
   if (!form.terminal_id) {
     toast.add({ title: 'Selecione o terminal.', color: 'warning' })
     return
@@ -271,9 +312,10 @@ async function salvar() {
         anp: false
       },
       p_compartimentos: preenchidos.value.map(({ c, i }) => ({
+        pedido_id: c.pedido_id!,
         numero: i + 1,
         capacidade_l: c.capacidadeL,
-        quantidade_amb: c.capacidadeL,
+        quantidade_amb: Number(c.quantidadeL),
         produto_id: c.produto_id!,
         nota_fiscal: c.nota_fiscal.trim(),
         aditivado: c.aditivado,
@@ -319,6 +361,18 @@ async function salvar() {
       </UButton>
     </div>
 
+    <UAlert
+      v-if="pedidosErro"
+      color="error"
+      title="Não foi possível carregar os pedidos. Atualize a página antes de programar."
+    />
+    <UButton
+      to="/vendas/pedidos"
+      variant="soft"
+      class="self-start"
+    >
+      Consultar / criar pedido de venda
+    </UButton>
     <UCard>
       <div class="grid gap-4 md:grid-cols-2">
         <UFormField
@@ -397,6 +451,32 @@ async function salvar() {
       <template #default="{ compartimento: c }">
         <div class="grid gap-3 md:grid-cols-2 lg:grid-cols-4">
           <UFormField
+            label="Pedido confirmado"
+            required
+            :help="`Saldo disponível: ${saldoBoca(c)}`"
+          >
+            <UInputMenu
+              v-model="c.pedido_id"
+              :items="pedidoItems"
+              value-key="value"
+              class="w-full"
+              @update:model-value="selecionarPedido(c)"
+            />
+          </UFormField>
+          <UFormField
+            label="Quantidade (L ambiente)"
+            required
+          >
+            <UInput
+              v-model="c.quantidadeL"
+              type="number"
+              :min="0.001"
+              :max="c.capacidadeL"
+              :step="0.001"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField
             label="Produto"
             required
           >
@@ -412,6 +492,7 @@ async function salvar() {
           >
             <UInput
               v-model="c.cliente"
+              readonly
               class="w-full"
             />
           </UFormField>

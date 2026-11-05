@@ -19,6 +19,7 @@ export type EventoAuditoria = {
 }
 
 export const entidadesAuditoria: Record<string, string> = {
+  pedidos_venda: 'Pedido de venda', pedidos_venda_programacoes: 'Programação vinculada ao pedido',
   cacl: 'CACL', ordens_analises: 'Certificado', ordens: 'Ordem',
   movimentacoes: 'Movimentação', movimentacoes_tanque: 'Estoque do tanque',
   notas_fiscais: 'Nota fiscal', bombeios: 'Bombeio', medicoes: 'Medição',

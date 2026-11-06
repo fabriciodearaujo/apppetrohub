@@ -813,7 +813,6 @@ async function salvar() {
         >
           <ClienteBusca
             v-model="form.destino"
-            consultar-anp
             placeholder="Use quando todas ou várias bocas forem do mesmo cliente"
             class="w-full"
           />
@@ -979,7 +978,6 @@ async function salvar() {
           >
             <ClienteBusca
               v-model="c.cliente"
-              consultar-anp
               placeholder="Informe o cliente"
               class="w-full"
             />

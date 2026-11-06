@@ -10,7 +10,7 @@ import {
   labelStatusCacl,
   numOrNull
 } from '~/utils/operacao'
-import { isAlcoolProduto, volume20CaclFromAmb } from '~/utils/conversao'
+import { volume20CaclFromAmb } from '~/utils/conversao'
 import { mensagemDeErro } from '~/utils/erroApi'
 import { litros } from '~/utils/estoque'
 import { dataHojeSaoPaulo } from '~/utils/variacaoNoturna'
@@ -118,8 +118,7 @@ async function buscarFcv(fase: 'inicial' | 'final') {
       form.produto_id,
       tempAmostra,
       dens,
-      tempTanque,
-      isAlcoolProduto(prod)
+      tempTanque
     )
     if (fase === 'inicial' && aberturaHerdada.value) return
     if (fase === 'inicial') {
@@ -133,7 +132,7 @@ async function buscarFcv(fase: 'inicial' | 'final') {
       const amb = numOrNull(form.volume_ambiente_final)
       if (amb != null) form.volume_20_final = String(volume20CaclFromAmb(amb, r.fcv))
     }
-    toast.add({ title: `FCV ${r.fcv} · coef. ${r.coeficiente} · dens20 ${r.dens20} (${r.fonte})`, color: 'success' })
+    toast.add({ title: `FCV ${r.fcv}${r.coeficiente == null ? '' : ` · coef. ${r.coeficiente}`} · dens20 ${r.dens20} (${r.fonte})`, color: 'success' })
   } catch (e) {
     toast.add({ title: e instanceof Error ? e.message : 'Erro no lookup', color: 'error' })
   } finally {

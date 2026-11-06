@@ -516,6 +516,7 @@ export interface Database {
           ativo: boolean
           tabela_alcool: boolean
           coeficiente_expansao_cacl: number | null
+          metodo_correcao_cacl: 'coeficiente_operacional' | 'tabela_petroleo'
           coeficiente_expansao_saida: number | null
           metodo_media_temperatura_saida: string
           aditivo: boolean
@@ -533,6 +534,7 @@ export interface Database {
           ativo?: boolean
           tabela_alcool?: boolean
           coeficiente_expansao_cacl?: number | null
+          metodo_correcao_cacl?: 'coeficiente_operacional' | 'tabela_petroleo'
           coeficiente_expansao_saida?: number | null
           metodo_media_temperatura_saida?: string
           aditivo?: boolean
@@ -550,6 +552,7 @@ export interface Database {
           ativo?: boolean
           tabela_alcool?: boolean
           coeficiente_expansao_cacl?: number | null
+          metodo_correcao_cacl?: 'coeficiente_operacional' | 'tabela_petroleo'
           coeficiente_expansao_saida?: number | null
           metodo_media_temperatura_saida?: string
           aditivo?: boolean
@@ -2408,6 +2411,10 @@ export interface Database {
       calcular_fcv_cacl: {
         Args: { p_produto_id: string, p_temperatura_tanque: number }
         Returns: { fcv: number, coeficiente: number }[]
+      }
+      calcular_correcao_cacl: {
+        Args: { p_produto_id: string, p_temp_amostra: number, p_dens_obs: number, p_temp_tanque: number }
+        Returns: { dens20: number, fcv: number, coeficiente: number | null, fonte: string }[]
       }
       reconciliar_saidas_diarias_oficiais: {
         Args: { p_cacl_id: string }

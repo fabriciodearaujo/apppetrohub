@@ -4,17 +4,6 @@ import { normalizarDens } from '~/utils/conversao'
 export function useConversao() {
   const client = useSupabaseClient<Database>()
 
-  async function lookupDens20Alcool(temp: number, densObs: number) {
-    const dens = normalizarDens(densObs)
-    const { data, error } = await client.rpc('lookup_tcd_alcool', {
-      p_temp: temp,
-      p_dens: dens
-    })
-    if (error) throw new Error(error.message)
-    if (data?.[0]?.densid_vinte == null) throw new Error('A TCD de álcool não cobre os dados informados.')
-    return { dens20: Number(data[0].densid_vinte), fonte: data[0].fonte }
-  }
-
   async function lookupDens20Petroleo(temp: number, densObs: number) {
     const dens = normalizarDens(densObs)
     const { data, error } = await client.rpc('lookup_tcd_petroleo', {
@@ -93,24 +82,22 @@ export function useConversao() {
     produtoId: string,
     tempAmostra: number,
     densObs: number,
-    tempTanque: number,
-    alcool: boolean
+    tempTanque: number
   ) {
-    const densidade = alcool
-      ? await lookupDens20Alcool(tempAmostra, densObs)
-      : await lookupDens20Petroleo(tempAmostra, densObs)
-    const { data, error } = await client.rpc('calcular_fcv_cacl', {
+    const { data, error } = await client.rpc('calcular_correcao_cacl', {
       p_produto_id: produtoId,
-      p_temperatura_tanque: tempTanque
+      p_temp_amostra: tempAmostra,
+      p_dens_obs: densObs,
+      p_temp_tanque: tempTanque
     })
     if (error) throw new Error(error.message)
     const calculo = data?.[0]
     if (!calculo || calculo.fcv == null) throw new Error('Não foi possível calcular o FCV oficial do CACL.')
     return {
-      dens20: densidade.dens20,
+      dens20: Number(calculo.dens20),
       fcv: Number(calculo.fcv),
-      coeficiente: Number(calculo.coeficiente),
-      fonte: `${densidade.fonte} + fórmula operacional CACL`
+      coeficiente: calculo.coeficiente == null ? null : Number(calculo.coeficiente),
+      fonte: calculo.fonte
     }
   }
 

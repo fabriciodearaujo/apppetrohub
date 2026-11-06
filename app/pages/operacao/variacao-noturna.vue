@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { Database } from '~/types/database.types'
-import { isAlcoolProduto, volume20CaclFromAmb } from '~/utils/conversao'
+import { volume20CaclFromAmb } from '~/utils/conversao'
 import { litros } from '~/utils/estoque'
 import { dataBr, numOrNull } from '~/utils/operacao'
 import {
@@ -160,8 +160,7 @@ async function consultar() {
             produtoId,
             fechamento.temperatura_amostra_final,
             fechamento.densidade_observada_final,
-            leitura.temperatura_tanque,
-            isAlcoolProduto(produto)
+            leitura.temperatura_tanque
           )
           fechamento20 = volume20CaclFromAmb(leitura.volume_ambiente, correcao.fcv)
         } catch (erro) {

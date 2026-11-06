@@ -1,6 +1,8 @@
 /** Status do circuito / terminal (Flutter: status_term_* / status_circuito_*). */
-export function ordemDisponivelNoCircuito(ordem: { tipo: string, data_ordem: string }, hoje: string) {
-  return ordem.tipo !== 'venda' || ordem.data_ordem <= hoje
+export function ordemDisponivelNoCircuito(ordem: { tipo: string, data_ordem: string }, hoje: string, dataConsulta?: string) {
+  // Uma consulta explícita à data futura deve mostrar sua programação,
+  // sem antecipá-la na visão operacional de hoje.
+  return ordem.tipo !== 'venda' || ordem.data_ordem <= hoje || ordem.data_ordem === dataConsulta
 }
 
 export const STATUS_CIRCUITO = [

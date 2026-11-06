@@ -100,7 +100,7 @@ const { data, pending, refresh } = await useAsyncData(
 
     const { data, error } = await q
     if (error) throw error
-    return ((data || []) as unknown as OrdemRow[]).filter(ordem => ordemDisponivelNoCircuito(ordem, hoje.value))
+    return ((data || []) as unknown as OrdemRow[]).filter(ordem => ordemDisponivelNoCircuito(ordem, hoje.value, dataFiltro.value))
   },
   { watch: [terminalId, dataFiltro, hoje] }
 )

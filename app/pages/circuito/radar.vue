@@ -35,7 +35,7 @@ const { data, pending } = await useAsyncData(
     if (error) throw error
     const counts: Record<string, number> = { 1: 0, 2: 0, 3: 0, 4: 0 }
     for (const o of data || []) {
-      if (!ordemDisponivelNoCircuito(o, hoje.value)) continue
+      if (!ordemDisponivelNoCircuito(o, hoje.value, dataFiltro.value)) continue
       const s = String(statusOrdemCircuito(o) || '1')
       counts[s] = (counts[s] || 0) + 1
     }

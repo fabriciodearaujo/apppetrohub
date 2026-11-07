@@ -39,19 +39,23 @@ watch(busca, (termo, _, onCleanup) => {
   <div class="w-full">
     <UInputMenu
       v-model:search-term="busca"
+      mode="autocomplete"
       :model-value="modelValue || undefined"
       :items="items"
       value-key="value"
       :ignore-filter="true"
       :loading="carregando"
-      placeholder="Código, nome ou CPF/CNPJ"
+      placeholder="Digite o nome ou busque por código/CPF/CNPJ"
       class="w-full"
       @update:model-value="emit('update:modelValue', $event ?? '')"
     >
       <template #empty>
-        {{ falha ? 'Não foi possível consultar. Tente novamente.' : busca.trim() ? 'Nenhum cliente encontrado. Use pelo menos 2 caracteres ou o código exato.' : 'Digite o código, nome ou documento do cliente.' }}
+        {{ falha ? 'Busca indisponível. Você pode continuar com o nome digitado.' : busca.trim() ? 'Você pode usar o nome digitado mesmo sem cadastro.' : 'Digite o nome do cliente ou busque um cadastro por código ou CPF/CNPJ.' }}
       </template>
     </UInputMenu>
+    <p class="mt-1 text-xs text-muted">
+      Cliente sem cadastro: informe o nome completo. Ele será salvo na venda, sem criar um cadastro automaticamente.
+    </p>
     <p
       v-if="modelValue"
       class="mt-1 text-xs text-muted"

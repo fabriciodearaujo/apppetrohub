@@ -10,6 +10,15 @@ test('referência distingue códigos e preserva zeros', () => {
   assert.notEqual(referenciaCliente({ codigo: '1', nome: 'CLIENTE' }), referenciaCliente({ codigo: '2', nome: 'CLIENTE' }))
   assert.equal(formatarDocumento('01234567890'), '012.345.678-90')
 })
+
+test('seletor aceita texto livre e preserva a busca sem cadastrar automaticamente', () => {
+  const source = readFileSync(new URL('../app/components/ClienteBusca.vue', import.meta.url), 'utf8')
+  assert.match(source, /mode="autocomplete"/)
+  assert.match(source, /value-key="value"/)
+  assert.match(source, /@update:model-value="emit\('update:modelValue', \$event \?\? ''\)"/)
+  assert.match(source, /client\.rpc\('buscar_clientes'/)
+  assert.doesNotMatch(source, /\.insert\(/)
+})
 test('templates de consulta e seleção compilam', () => {
   for (const file of ['components/ClienteBusca.vue', 'pages/vendas/clientes.vue', 'pages/vendas/pedidos.vue', 'pages/circuito/criar-ordem.vue']) {
     const { descriptor, errors } = parse(readFileSync(new URL('../app/' + file, import.meta.url), 'utf8'))

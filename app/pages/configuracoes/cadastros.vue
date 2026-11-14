@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dataHojeSaoPaulo } from '~/utils/variacaoNoturna'
 import type { Database } from '~/types/database.types'
 
 definePageMeta({
@@ -172,7 +173,7 @@ const form = reactive({
   composicao_ativa: false,
   composicao_id: null as string | null,
   produto_base_id: undefined as string | undefined,
-  vigencia_inicio: new Date().toISOString().slice(0, 10),
+  vigencia_inicio: dataHojeSaoPaulo(),
   vigencia_fim: '',
   componentes: [] as Array<{ produto_id: string | undefined, percentual: string }>,
   ativo: true
@@ -227,7 +228,7 @@ function limpar() {
     composicao_ativa: false,
     composicao_id: null,
     produto_base_id: undefined,
-    vigencia_inicio: new Date().toISOString().slice(0, 10),
+    vigencia_inicio: dataHojeSaoPaulo(),
     vigencia_fim: '',
     componentes: [],
     ativo: true

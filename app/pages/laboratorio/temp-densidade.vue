@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { Database, Json } from '~/types/database.types'
 import { mensagemDeErro } from '~/utils/erroApi'
-import { deslocarDiaISO } from '~/utils/operacao'
-import { dataHojeSaoPaulo } from '~/utils/variacaoNoturna'
+import { intervaloDiaOperacional } from '~/utils/extratoTanque'
+import { agoraSaoPauloInput, dataHojeSaoPaulo, dataHoraSaoPauloParaUtc } from '~/utils/variacaoNoturna'
 import {
   lerDadosLaboratoriais,
   numeroLaboratorial,
@@ -45,9 +45,7 @@ const motivoCancelamento = ref('')
 const detalhesMedicaoId = ref<string | null>(null)
 
 function agoraLocalInput() {
-  const agora = new Date()
-  const local = new Date(agora.getTime() - agora.getTimezoneOffset() * 60000)
-  return local.toISOString().slice(0, 16)
+  return agoraSaoPauloInput()
 }
 
 const form = reactive({
@@ -80,8 +78,7 @@ const { data: movimentacoes, refresh: refreshMovimentacoes } = await useAsyncDat
   // Recalcula a cada abertura do formulário, inclusive após a virada do dia.
   // Usa a data operacional, não a data de criação da ordem ou o filtro do histórico.
   const hoje = dataHojeSaoPaulo()
-  const inicio = new Date(`${hoje}T00:00:00-03:00`).toISOString()
-  const fim = new Date(`${deslocarDiaISO(hoje, 1)}T00:00:00-03:00`).toISOString()
+  const { inicio, fim } = intervaloDiaOperacional(hoje)
   const { data, error } = await client
     .from('movimentacoes')
     .select('id, ordem_id, placa, produto_id, tipo_op, tipo_mov_orig, tipo_mov_dest, terminal_orig_id, terminal_dest_id, n_compartimento, compartimentos, ordens(n_controle,tipo,terminal_id,terminal_id_orig,terminal_id_dest)')
@@ -97,8 +94,7 @@ const { data: movimentacoes, refresh: refreshMovimentacoes } = await useAsyncDat
 
 const { data, pending, refresh } = await useAsyncData('lab-temp-dens', async () => {
   if (!dataFiltro.value) return [] as Medicao[]
-  const inicio = new Date(`${dataFiltro.value}T00:00:00-03:00`).toISOString()
-  const fim = new Date(`${deslocarDiaISO(dataFiltro.value, 1)}T00:00:00-03:00`).toISOString()
+  const { inicio, fim } = intervaloDiaOperacional(dataFiltro.value)
   let q = client.from('temp_e_dens').select('*')
     .gte('data_hora_medicao', inicio)
     .lt('data_hora_medicao', fim)
@@ -297,7 +293,7 @@ async function salvar() {
     toast.add({ title: 'Selecione a ordem/movimentação ou informe a placa do caminhão.', color: 'warning' })
     return
   }
-  const dataHora = new Date(form.data_hora_medicao)
+  const dataHora = new Date(dataHoraSaoPauloParaUtc(form.data_hora_medicao))
   if (!Number.isFinite(dataHora.getTime())) {
     toast.add({ title: 'Informe uma data e hora válidas.', color: 'warning' })
     return
@@ -509,9 +505,9 @@ function fmtLitros(n: number | null | undefined) {
                 :class="m.status === 'cancelada' ? 'opacity-55' : ''"
               >
                 <td class="py-3 pr-3 whitespace-nowrap">
-                  <div>{{ new Date(m.data_hora_medicao).toLocaleString('pt-BR') }}</div>
+                  <div>{{ new Date(m.data_hora_medicao).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) }}</div>
                   <div class="text-xs text-muted mt-0.5">
-                    Válida até {{ new Date(m.validade_ate).toLocaleString('pt-BR') }}
+                    Válida até {{ new Date(m.validade_ate).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) }}
                   </div>
                 </td>
                 <td class="py-3 pr-3">

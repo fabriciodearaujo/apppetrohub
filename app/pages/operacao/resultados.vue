@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dataHojeSaoPaulo, primeiroDiaMesSaoPaulo } from '~/utils/variacaoNoturna'
 import type { Database } from '~/types/database.types'
 import { downloadCsv, stampFilename } from '~/utils/exportCsv'
 import { litros } from '~/utils/estoque'
@@ -35,8 +36,8 @@ type ResumoTanque = {
   dias: number
 }
 
-const dataIni = ref(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10))
-const dataFim = ref(new Date().toISOString().slice(0, 10))
+const dataIni = ref(primeiroDiaMesSaoPaulo())
+const dataFim = ref(dataHojeSaoPaulo())
 const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
 const carregando = ref(false)
 const linhas = ref<Linha[]>([])

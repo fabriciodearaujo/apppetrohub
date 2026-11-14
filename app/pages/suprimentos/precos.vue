@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dataHojeSaoPaulo } from '~/utils/variacaoNoturna'
 import type { Database } from '~/types/database.types'
 import { numOrNull } from '~/utils/operacao'
 
@@ -17,7 +18,7 @@ const editId = ref<string | null>(null)
 const form = reactive({
   terminal_id: undefined as string | undefined,
   produto_id: undefined as string | undefined,
-  vigencia_inicio: new Date().toISOString().slice(0, 10),
+  vigencia_inicio: dataHojeSaoPaulo(),
   vigencia_fim: '',
   preco: '',
   observacao: '',
@@ -66,7 +67,7 @@ function novo() {
   Object.assign(form, {
     terminal_id: undefined,
     produto_id: undefined,
-    vigencia_inicio: new Date().toISOString().slice(0, 10),
+    vigencia_inicio: dataHojeSaoPaulo(),
     vigencia_fim: '',
     preco: '',
     observacao: '',

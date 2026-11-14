@@ -48,7 +48,7 @@ function nomeUsuario(id: string | null) {
 }
 
 function formatData(iso: string) {
-  return new Date(iso).toLocaleString('pt-BR')
+  return new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })
 }
 
 async function atualizarStatus(row: Ajuda, status: string) {

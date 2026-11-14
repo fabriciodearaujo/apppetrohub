@@ -1,3 +1,5 @@
+import { dataHojeSaoPaulo } from './variacaoNoturna.ts'
+
 const FUSO_OPERACIONAL = 'America/Sao_Paulo'
 const DIA_MS = 24 * 60 * 60 * 1000
 
@@ -42,12 +44,7 @@ function meiaNoiteOperacionalUtc(data: string) {
 }
 
 export function hojeOperacional(instante = new Date()) {
-  const partes = new Intl.DateTimeFormat('en-US', {
-    timeZone: FUSO_OPERACIONAL,
-    year: 'numeric', month: '2-digit', day: '2-digit'
-  }).formatToParts(instante)
-  const valor = (tipo: string) => partes.find(parte => parte.type === tipo)?.value
-  return `${valor('year')}-${valor('month')}-${valor('day')}`
+  return dataHojeSaoPaulo(instante)
 }
 
 /** Limite final exclusivo, alinhado ao dia operacional usado pelo CACL. */

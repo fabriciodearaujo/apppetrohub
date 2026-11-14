@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dataHojeSaoPaulo } from '~/utils/variacaoNoturna'
 import type { Database } from '~/types/database.types'
 import { numOrNull } from '~/utils/operacao'
 
@@ -11,14 +12,14 @@ const confirmDialog = useConfirmDialog()
 
 type Analise = Database['public']['Tables']['analises_conformidade']['Row']
 
-const dataIni = ref(new Date().toISOString().slice(0, 10))
-const dataFim = ref(new Date().toISOString().slice(0, 10))
+const dataIni = ref(dataHojeSaoPaulo())
+const dataFim = ref(dataHojeSaoPaulo())
 const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
 const open = ref(false)
 const salvando = ref(false)
 
 const form = reactive({
-  data_analise: new Date().toISOString().slice(0, 10),
+  data_analise: dataHojeSaoPaulo(),
   terminal_id: (auth.usuario?.terminalId || undefined) as string | undefined,
   produto_id: undefined as string | undefined,
   placa: '',
@@ -81,7 +82,7 @@ function colorResultado(r: string) {
 
 function novo() {
   Object.assign(form, {
-    data_analise: new Date().toISOString().slice(0, 10),
+    data_analise: dataHojeSaoPaulo(),
     terminal_id: auth.usuario?.terminalId || terminalId.value || undefined,
     produto_id: undefined,
     placa: '',

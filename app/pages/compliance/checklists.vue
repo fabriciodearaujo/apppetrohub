@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dataHojeSaoPaulo } from '~/utils/variacaoNoturna'
 import type { Database } from '~/types/database.types'
 
 definePageMeta({ middleware: ['auth'] })
@@ -20,7 +21,7 @@ const form = reactive({
   tipo: 'interno',
   titulo: '',
   terminal_id: undefined as string | undefined,
-  data: new Date().toISOString().slice(0, 10),
+  data: dataHojeSaoPaulo(),
   resultado: 'ok',
   observacao: ''
 })
@@ -82,7 +83,7 @@ function novo() {
     tipo: 'interno',
     titulo: '',
     terminal_id: auth.usuario?.terminalId || terminalId.value || undefined,
-    data: new Date().toISOString().slice(0, 10),
+    data: dataHojeSaoPaulo(),
     resultado: 'ok',
     observacao: ''
   })
@@ -95,7 +96,7 @@ function editar(r: Row) {
     tipo: r.tipo,
     titulo: r.titulo || '',
     terminal_id: r.terminal_id || undefined,
-    data: r.data || new Date().toISOString().slice(0, 10),
+    data: r.data || dataHojeSaoPaulo(),
     resultado: r.resultado,
     observacao: r.observacao || ''
   })

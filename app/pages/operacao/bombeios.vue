@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { agoraSaoPauloInput, dataHojeSaoPaulo } from '~/utils/variacaoNoturna'
 import type { Database } from '~/types/database.types'
 import { isAlcoolProduto, volume20FromAmb } from '~/utils/conversao'
 import { labelStatusBombeio, numOrNull } from '~/utils/operacao'
@@ -15,15 +16,15 @@ const buscandoFcv = ref<'inicial' | 'final' | null>(null)
 
 type Bombeio = Database['public']['Tables']['bombeios']['Row']
 
-const dataFiltro = ref(new Date().toISOString().slice(0, 10))
+const dataFiltro = ref(dataHojeSaoPaulo())
 const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
 const open = ref(false)
 const salvando = ref(false)
 const editId = ref<string | null>(null)
 
 const form = reactive({
-  data: new Date().toISOString().slice(0, 10),
-  horario: new Date().toTimeString().slice(0, 5),
+  data: dataHojeSaoPaulo(),
+  horario: agoraSaoPauloInput().slice(11, 16),
   terminal_id: (auth.usuario?.terminalId || undefined) as string | undefined,
   empresa_id: (auth.usuario?.empresaId || undefined) as string | undefined,
   tanque_id: undefined as string | undefined,
@@ -175,7 +176,7 @@ function novo() {
   editId.value = null
   Object.assign(form, {
     data: dataFiltro.value,
-    horario: new Date().toTimeString().slice(0, 5),
+    horario: agoraSaoPauloInput().slice(11, 16),
     terminal_id: auth.usuario?.terminalId || terminalId.value || undefined,
     empresa_id: auth.usuario?.empresaId || undefined,
     tanque_id: undefined,

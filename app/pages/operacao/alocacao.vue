@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dataHojeSaoPaulo } from '~/utils/variacaoNoturna'
 import type { Database } from '~/types/database.types'
 import { colorStatusCacl, labelStatusCacl } from '~/utils/operacao'
 import { litros } from '~/utils/estoque'
@@ -10,7 +11,7 @@ const auth = useAuthStore()
 
 type Cacl = Database['public']['Tables']['cacl']['Row']
 
-const dataFiltro = ref(new Date().toISOString().slice(0, 10))
+const dataFiltro = ref(dataHojeSaoPaulo())
 const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
 
 const { data: terminais } = await useAsyncData('aloc-term', async () => {

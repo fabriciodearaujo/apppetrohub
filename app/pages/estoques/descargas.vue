@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dataHojeSaoPaulo, dataHoraSaoPaulo, dataHoraSaoPauloParaUtc } from '~/utils/variacaoNoturna'
 import type { Database } from '~/types/database.types'
 import { litros } from '~/utils/estoque'
 
@@ -25,8 +26,8 @@ type Row = {
   produtos: { nome: string, nome_dois: string | null } | null
 }
 
-const dataIni = ref(new Date().toISOString().slice(0, 10))
-const dataFim = ref(new Date().toISOString().slice(0, 10))
+const dataIni = ref(dataHojeSaoPaulo())
+const dataFim = ref(dataHojeSaoPaulo())
 const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
 const produtoId = ref<string | undefined>()
 const editOpen = ref(false)
@@ -114,7 +115,7 @@ function origem(r: Row) {
 
 function abrirEdit(r: Row) {
   edit.id = r.id
-  edit.data_descarga = (r.data_descarga || r.data_mov).slice(0, 16)
+  edit.data_descarga = dataHoraSaoPaulo(r.data_descarga || r.data_mov).slice(0, 16)
   edit.observacoes = r.observacoes || ''
   edit.nota_fiscal = r.nota_fiscal || ''
   editOpen.value = true
@@ -126,7 +127,7 @@ async function salvarEdit() {
     const { error } = await client
       .from('movimentacoes')
       .update({
-        data_descarga: edit.data_descarga ? new Date(edit.data_descarga).toISOString() : null,
+        data_descarga: edit.data_descarga ? dataHoraSaoPauloParaUtc(edit.data_descarga) : null,
         observacoes: edit.observacoes.trim() || null,
         nota_fiscal: edit.nota_fiscal.trim() || null
       })
@@ -261,10 +262,10 @@ const totalAmb = computed(() =>
               class="border-b border-default/60"
             >
               <td class="py-2.5 pr-3">
-                {{ new Date(r.data_mov).toLocaleDateString('pt-BR') }}
+                {{ new Date(r.data_mov).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' }) }}
               </td>
               <td class="py-2.5 pr-3">
-                {{ r.data_descarga ? new Date(r.data_descarga).toLocaleString('pt-BR') : '—' }}
+                {{ r.data_descarga ? new Date(r.data_descarga).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) : '—' }}
               </td>
               <td class="py-2.5 pr-3">
                 {{ r.nota_fiscal || '—' }}

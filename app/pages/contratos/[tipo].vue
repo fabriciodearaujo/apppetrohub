@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dataHojeSaoPaulo } from '~/utils/variacaoNoturna'
 import type { Database } from '~/types/database.types'
 import { numOrNull } from '~/utils/operacao'
 import { litros } from '~/utils/estoque'
@@ -39,7 +40,7 @@ const form = reactive({
   empresa_id: undefined as string | undefined,
   produto_id: undefined as string | undefined,
   terminal_id: undefined as string | undefined,
-  vigencia_inicio: new Date().toISOString().slice(0, 10),
+  vigencia_inicio: dataHojeSaoPaulo(),
   vigencia_fim: '',
   volume: '',
   preco: '',
@@ -105,7 +106,7 @@ function novo() {
     empresa_id: undefined,
     produto_id: undefined,
     terminal_id: auth.usuario?.terminalId || undefined,
-    vigencia_inicio: new Date().toISOString().slice(0, 10),
+    vigencia_inicio: dataHojeSaoPaulo(),
     vigencia_fim: '',
     volume: '',
     preco: '',

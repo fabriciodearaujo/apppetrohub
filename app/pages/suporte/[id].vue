@@ -87,7 +87,7 @@ const { data: usuario } = await useAsyncData(`ajuda-user-${id}`, async () => {
             Data
           </dt>
           <dd class="mt-1">
-            {{ new Date(row.data_criacao).toLocaleString('pt-BR') }}
+            {{ new Date(row.data_criacao).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) }}
           </dd>
         </div>
         <div class="sm:col-span-2">

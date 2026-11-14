@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dataHojeSaoPaulo } from '~/utils/variacaoNoturna'
 import type { Database } from '~/types/database.types'
 
 definePageMeta({ middleware: ['auth'] })
@@ -64,7 +65,7 @@ function labelTipo(t: string) {
 
 function vencido(validade: string | null) {
   if (!validade) return false
-  const hoje = new Date().toISOString().slice(0, 10)
+  const hoje = dataHojeSaoPaulo()
   return validade < hoje
 }
 
@@ -73,7 +74,7 @@ function novo() {
   Object.assign(form, {
     colaborador_id: undefined,
     tipo: 'nr20',
-    data_realizacao: new Date().toISOString().slice(0, 10),
+    data_realizacao: dataHojeSaoPaulo(),
     validade: '',
     comprovante_url: '',
     observacao: ''

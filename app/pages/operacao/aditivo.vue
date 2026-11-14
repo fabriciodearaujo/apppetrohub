@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { dataHojeSaoPaulo } from '~/utils/variacaoNoturna'
+import { intervaloDiaOperacional } from '~/utils/extratoTanque'
 import type { Database } from '~/types/database.types'
 import { buscarTodasPaginas } from '~/utils/supabasePaginacao'
 
@@ -10,8 +12,8 @@ const toast = useToast()
 
 const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
 const insumoId = ref<string | undefined>()
-const dataIni = ref(new Date().toISOString().slice(0, 10))
-const dataFim = ref(new Date().toISOString().slice(0, 10))
+const dataIni = ref(dataHojeSaoPaulo())
+const dataFim = ref(dataHojeSaoPaulo())
 const entradaAberta = ref(false)
 const salvando = ref(false)
 const quantidadeEntrada = ref('')
@@ -58,15 +60,15 @@ const { data: lancamentos, pending, refresh: refreshLancamentos } = await useAsy
   'aditivo-lancamentos-terminal',
   async () => {
     if (!terminalId.value || !insumoId.value) return []
-    const inicio = new Date(`${dataIni.value}T00:00:00`).toISOString()
-    const fim = new Date(`${dataFim.value}T23:59:59.999`).toISOString()
+    const inicio = intervaloDiaOperacional(dataIni.value).inicio
+    const fim = intervaloDiaOperacional(dataFim.value).fim
     return buscarTodasPaginas(async (primeiro, ultimo) => {
       const { data, error } = await client.from('aditivo_lancamentos')
         .select('id, tipo, quantidade_l, volume_carregado_l, dose_ml_por_1000_l, observacoes, created_at, analise_id, movimentacao_id')
         .eq('terminal_id', terminalId.value!)
         .eq('insumo_id', insumoId.value!)
         .gte('created_at', inicio)
-        .lte('created_at', fim)
+        .lt('created_at', fim)
         .order('created_at', { ascending: false })
         .range(primeiro, ultimo)
       return { data, error }
@@ -259,7 +261,7 @@ async function atualizar() {
               class="border-b border-default/60"
             >
               <td class="py-2.5 pr-3 whitespace-nowrap">
-                {{ new Date(item.created_at).toLocaleString('pt-BR') }}
+                {{ new Date(item.created_at).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) }}
               </td>
               <td class="py-2.5 pr-3 capitalize">
                 {{ rotuloTipo(item.tipo) }}

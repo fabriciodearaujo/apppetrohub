@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dataHojeSaoPaulo, dataHoraSaoPaulo } from '~/utils/variacaoNoturna'
 import type { Database } from '~/types/database.types'
 import { volume20FromAmb } from '~/utils/conversao'
 import { litros } from '~/utils/estoque'
@@ -302,7 +303,7 @@ function componentesSeparados(movimento: Movimento) {
     === 'componentes_separados'
 }
 
-function composicaoVigente(produtoId: string | null, dataReferencia = new Date().toISOString().slice(0, 10)) {
+function composicaoVigente(produtoId: string | null, dataReferencia = dataHojeSaoPaulo()) {
   if (!produtoId) return null
   return data.value?.composicoes.find(composicao =>
     composicao.produto_id === produtoId
@@ -861,8 +862,8 @@ async function emitir(apuracao: Apuracao) {
         valor_seta: destino(apuracao) ? numOrNull(apuracao.valor_seta) : null,
         acao_seta: destino(apuracao) ? acaoSeta(apuracao) : null,
         analise_concluida: true,
-        data_analise: agora.toISOString().slice(0, 10),
-        hora_analise: agora.toTimeString().slice(0, 8),
+        data_analise: dataHojeSaoPaulo(agora),
+        hora_analise: dataHoraSaoPaulo(agora.toISOString()).slice(11, 19),
         tipo_operacao: movimento.tipo_op,
         tanque_id: tanquePrincipal,
         recebimento_rodas: apuracao.parcelas_rodas,
@@ -1090,7 +1091,7 @@ async function aoCancelarCertificado() {
                   >
                     FCV {{ componente.fator_correcao.toLocaleString('pt-BR', { minimumFractionDigits: 4, maximumFractionDigits: 4 }) }}
                     <template v-if="componente.medicao_data_hora">
-                      · medição de {{ new Date(componente.medicao_data_hora).toLocaleString('pt-BR') }}
+                      · medição de {{ new Date(componente.medicao_data_hora).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) }}
                     </template>
                   </p>
                 </div>
@@ -1311,9 +1312,9 @@ async function aoCancelarCertificado() {
             v-if="apuracao.medicao_data_hora"
             class="mb-3 text-xs text-muted"
           >
-            Coletada em {{ new Date(apuracao.medicao_data_hora).toLocaleString('pt-BR') }}
+            Coletada em {{ new Date(apuracao.medicao_data_hora).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) }}
             <template v-if="apuracao.medicao_validade_ate">
-              · válida até {{ new Date(apuracao.medicao_validade_ate).toLocaleString('pt-BR') }}
+              · válida até {{ new Date(apuracao.medicao_validade_ate).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) }}
             </template>
           </p>
           <div class="grid gap-4 md:grid-cols-5">

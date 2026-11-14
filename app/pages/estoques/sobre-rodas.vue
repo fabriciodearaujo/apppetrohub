@@ -3,6 +3,7 @@ import type { Database } from '~/types/database.types'
 import type { ConsultaRodas, LoteRodas } from '~/utils/sobreRodas'
 import { litros } from '~/utils/estoque'
 import { mensagemDeErro } from '~/utils/erroApi'
+import { dataHoraSaoPauloParaUtc } from '~/utils/variacaoNoturna'
 
 definePageMeta({ middleware: ['auth'] })
 const client = useSupabaseClient<Database>()
@@ -47,7 +48,7 @@ async function descarregar() {
   salvando.value = true
   try {
     const { error } = await client.rpc('descarregar_sobre_rodas', { p_id: form.id, p_lote: selecionado.value.id, p_tanque: form.tanque,
-      p_data: new Date(`${form.data}:00-03:00`).toISOString(), p_volume_amb: Number(form.amb), p_volume_20: Number(form.vinte), p_observacoes: form.observacoes.trim() })
+      p_data: dataHoraSaoPauloParaUtc(form.data), p_volume_amb: Number(form.amb), p_volume_20: Number(form.vinte), p_observacoes: form.observacoes.trim() })
     if (error) throw error
     aberto.value = false
     await refresh()

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dataHojeSaoPaulo } from '~/utils/variacaoNoturna'
 import type { Database } from '~/types/database.types'
 import { litros } from '~/utils/estoque'
 import { numOrNull } from '~/utils/operacao'
@@ -14,7 +15,7 @@ type Preset = Database['public']['Tables']['presets']['Row']
 type Registro = Database['public']['Tables']['preset_registro']['Row']
 
 const tab = ref<'registro' | 'cadastro' | 'complementar'>('registro')
-const dataMov = ref(new Date().toISOString().slice(0, 10))
+const dataMov = ref(dataHojeSaoPaulo())
 const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
 const salvando = ref(false)
 

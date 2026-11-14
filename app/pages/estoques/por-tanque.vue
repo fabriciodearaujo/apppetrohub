@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { agoraSaoPauloInput, dataHoraSaoPauloParaUtc } from '~/utils/variacaoNoturna'
 import type { Database } from '~/types/database.types'
 import { hojeOperacional, intervaloDiaOperacional, montarExtratoDiario } from '~/utils/extratoTanque'
 import { montarLinhasExtratoXlsx } from '~/utils/extratoTanqueExportacao'
@@ -37,7 +38,7 @@ const form = reactive({
   descricao: '',
   tipo_mov: 'entrada',
   volume: '',
-  data_mov: new Date().toISOString().slice(0, 16)
+  data_mov: agoraSaoPauloInput()
 })
 
 const { data: produtos } = await useAsyncData('pt-produtos', async () => {
@@ -367,7 +368,7 @@ async function atualizarTudo() {
 }
 
 function abrirLancamento() {
-  form.data_mov = `${dataRef.value}T${new Date().toTimeString().slice(0, 5)}`
+  form.data_mov = `${dataRef.value}T${agoraSaoPauloInput().slice(11, 16)}`
   open.value = true
 }
 
@@ -392,7 +393,7 @@ async function salvarMov() {
       terminal_id: baseId,
       descricao: form.descricao.trim() || 'Movimentação avulsa',
       tipo_mov: form.tipo_mov,
-      data_mov: new Date(form.data_mov).toISOString(),
+      data_mov: dataHoraSaoPauloParaUtc(form.data_mov),
       entrada_amb: entrada,
       entrada_vinte: entrada,
       saida_amb: saida,

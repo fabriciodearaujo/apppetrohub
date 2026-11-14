@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dataHojeSaoPaulo, primeiroDiaMesSaoPaulo } from '~/utils/variacaoNoturna'
 import type { Database } from '~/types/database.types'
 import { montarLinhasFiscais, type LinhaFiscal, type MovFiscal } from '~/utils/estoqueFiscal'
 import { downloadCsv, stampFilename } from '~/utils/exportCsv'
@@ -11,8 +12,8 @@ const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
 
-const dataIni = ref(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10))
-const dataFim = ref(new Date().toISOString().slice(0, 10))
+const dataIni = ref(primeiroDiaMesSaoPaulo())
+const dataFim = ref(dataHojeSaoPaulo())
 const empresaId = ref<string | undefined>(
   (route.query.empresa as string) || auth.usuario?.empresaId || undefined
 )

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dataHojeSaoPaulo, dataHoraSaoPaulo } from '~/utils/variacaoNoturna'
 import type { Database } from '~/types/database.types'
 import { volume20FromAmb } from '~/utils/conversao'
 import { numOrNull } from '~/utils/operacao'
@@ -31,7 +32,7 @@ type ComponenteEstoqueForm = {
 
 const dataFiltro = ref(typeof route.query.data === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.data)
   ? route.query.data
-  : new Date().toISOString().slice(0, 10))
+  : dataHojeSaoPaulo())
 const terminalId = ref<string | undefined>(typeof route.query.terminal === 'string'
   ? route.query.terminal
   : auth.usuario?.terminalId || undefined)
@@ -235,7 +236,7 @@ function tanqueItemsComponente(produtoId: string) {
 }
 function composicaoVigente(produtoId: string | null | undefined) {
   if (!produtoId) return null
-  const hoje = new Date().toISOString().slice(0, 10)
+  const hoje = dataHojeSaoPaulo()
   return composicoesEstoque.value?.composicoes.find(composicao =>
     composicao.produto_id === produtoId
     && composicao.ativo
@@ -799,8 +800,8 @@ async function emitir() {
         valor_seta: form.tipo_analise === 'destino' ? valorSeta.value : null,
         acao_seta: form.tipo_analise === 'destino' ? acaoSeta.value : null,
         analise_concluida: true,
-        data_analise: agora.toISOString().slice(0, 10),
-        hora_analise: agora.toTimeString().slice(0, 8),
+        data_analise: dataHojeSaoPaulo(agora),
+        hora_analise: dataHoraSaoPaulo(agora.toISOString()).slice(11, 19),
         tipo_operacao: mov?.tipo_op || null,
         tanque_id: tanqueCertificado,
         recebimento_rodas: parcelasRodas.value,
@@ -1338,8 +1339,8 @@ async function aoCancelarCertificado() {
               class="mt-4"
             >
               <p class="mb-3 text-xs text-muted">
-                Coletada em {{ new Date(form.medicao_data_hora!).toLocaleString('pt-BR') }}
-                · válida até {{ new Date(form.medicao_validade_ate!).toLocaleString('pt-BR') }}
+                Coletada em {{ new Date(form.medicao_data_hora!).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) }}
+                · válida até {{ new Date(form.medicao_validade_ate!).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) }}
               </p>
               <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
                 <UFormField label="Temp. amostra">

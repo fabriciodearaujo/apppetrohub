@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { agoraSaoPauloInput, dataHojeSaoPaulo, dataHoraSaoPauloParaUtc } from '~/utils/variacaoNoturna'
 import type { Database } from '~/types/database.types'
 
 definePageMeta({ middleware: ['auth'] })
@@ -20,8 +21,8 @@ type Row = {
   observacoes: string | null
 }
 
-const dataIni = ref(new Date().toISOString().slice(0, 10))
-const dataFim = ref(new Date().toISOString().slice(0, 10))
+const dataIni = ref(dataHojeSaoPaulo())
+const dataFim = ref(dataHojeSaoPaulo())
 const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
 const open = ref(false)
 const salvando = ref(false)
@@ -32,7 +33,7 @@ const form = reactive({
   placa: '',
   cliente: '',
   observacoes: '',
-  data_mov: new Date().toISOString().slice(0, 16)
+  data_mov: agoraSaoPauloInput()
 })
 
 const { data: terminais } = await useAsyncData('frasco-term', async () => {
@@ -97,7 +98,7 @@ async function salvar() {
       observacoes: form.observacoes.trim() || null,
       usuario_id: auth.usuario?.id || null,
       empresa_id: auth.usuario?.empresaId || null,
-      data_mov: new Date(form.data_mov).toISOString(),
+      data_mov: dataHoraSaoPauloParaUtc(form.data_mov),
       terminal_orig_id: isEntrada ? null : terminalId.value,
       terminal_dest_id: isEntrada ? terminalId.value : null,
       descricao: 'frasco amostra'
@@ -212,7 +213,7 @@ async function salvar() {
               class="border-b border-default/60"
             >
               <td class="py-2.5 pr-3">
-                {{ new Date(r.data_mov).toLocaleString('pt-BR') }}
+                {{ new Date(r.data_mov).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) }}
               </td>
               <td class="py-2.5 pr-3">
                 <UBadge

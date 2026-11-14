@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { agoraSaoPauloInput, dataHoraSaoPauloParaUtc } from '~/utils/variacaoNoturna'
 import type { Database } from '~/types/database.types'
 import { litros } from '~/utils/estoque'
 
@@ -21,7 +22,7 @@ const form = reactive({
   terminal_dest_id: undefined as string | undefined,
   qtd: '',
   descricao: '',
-  data_mov: new Date().toISOString().slice(0, 16)
+  data_mov: agoraSaoPauloInput()
 })
 
 const { data: terminais } = await useAsyncData('trf-terminais', async () => {
@@ -78,7 +79,7 @@ function novo() {
     terminal_dest_id: undefined,
     qtd: '',
     descricao: '',
-    data_mov: new Date().toISOString().slice(0, 16)
+    data_mov: agoraSaoPauloInput()
   })
   open.value = true
 }
@@ -123,8 +124,8 @@ async function salvar() {
       descricao: form.descricao.trim() || null,
       usuario_id: auth.usuario?.id || null,
       empresa_id: auth.usuario?.empresaId || null,
-      data_mov: new Date(form.data_mov).toISOString(),
-      data_descarga: form.tipo_op === 'transf' ? new Date(form.data_mov).toISOString() : null,
+      data_mov: dataHoraSaoPauloParaUtc(form.data_mov),
+      data_descarga: form.tipo_op === 'transf' ? dataHoraSaoPauloParaUtc(form.data_mov) : null,
       observacoes: form.descricao.trim() || null,
       tipo_mov_orig: 'saida',
       tipo_mov_dest: form.tipo_op === 'transf' ? 'entrada' : null,
@@ -233,7 +234,7 @@ async function remover(m: Mov) {
               class="border-b border-default/60"
             >
               <td class="py-3 pr-3 text-muted whitespace-nowrap">
-                {{ new Date(m.data_mov).toLocaleString('pt-BR') }}
+                {{ new Date(m.data_mov).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) }}
               </td>
               <td class="py-3 pr-3 capitalize">
                 {{ m.tipo_op }}

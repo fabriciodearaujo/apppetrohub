@@ -5,7 +5,7 @@ import { litros } from '~/utils/estoque'
 import { dataBr, numOrNull } from '~/utils/operacao'
 import {
   calcularVariacaoNoturna,
-  dataHoraSaoPaulo,
+  dataHojeSaoPaulo,
   deslocarDataISO,
   ocorreuNaNoite
 } from '~/utils/variacaoNoturna'
@@ -44,7 +44,7 @@ type Linha = {
   erroConversao: string | null
 }
 
-const dataNoite = ref(deslocarDataISO(dataHoraSaoPaulo(new Date().toISOString()).slice(0, 10), -1))
+const dataNoite = ref(deslocarDataISO(dataHojeSaoPaulo(), -1))
 const dataLeituraFinal = computed(() => deslocarDataISO(dataNoite.value, 1))
 const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
 const carregando = ref(false)

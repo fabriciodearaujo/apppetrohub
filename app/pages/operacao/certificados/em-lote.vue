@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dataHojeSaoPaulo, dataHoraSaoPaulo } from '~/utils/variacaoNoturna'
 import type { Database } from '~/types/database.types'
 import { volume20FromAmb } from '~/utils/conversao'
 import { statusOrdemCircuito } from '~/utils/circuito'
@@ -70,7 +71,7 @@ const origemCertificados = route.query.origem === 'certificados'
 const voltar = origemCertificados
   ? { path: '/operacao/certificados', query: { data: dataRetorno, terminal: terminalRetorno } }
   : { path: '/circuito/visao-geral', query: dataRetorno ? { data: dataRetorno } : {} }
-const dataSelecao = ref(dataRetorno || new Date().toISOString().slice(0, 10))
+const dataSelecao = ref(dataRetorno || dataHojeSaoPaulo())
 const terminalSelecao = ref<string | undefined>(terminalRetorno || auth.usuario?.terminalId || undefined)
 const vendasMarcadas = ref<string[]>([])
 
@@ -293,7 +294,7 @@ async function carregar() {
         const transportadoraId = primeiro.transportadora_id || cavalo?.transportadora_id || motorista?.transportadora_id
         const transportadora = transportadoras.find(item => item.id === transportadoraId)
         const modo = terminaisResult.data?.find(item => item.id === terminalId)?.modo_produtos_compostos
-        const hoje = new Date().toISOString().slice(0, 10)
+        const hoje = dataHojeSaoPaulo()
         const composicao = modo === 'componentes_separados'
           ? composicoes.find(item => item.produto_id === produtoId && item.vigencia_inicio <= hoje
             && (!item.vigencia_fim || item.vigencia_fim >= hoje))
@@ -457,8 +458,8 @@ async function emitirProntas() {
         valor_seta: null,
         acao_seta: null,
         analise_concluida: true,
-        data_analise: agora.toISOString().slice(0, 10),
-        hora_analise: agora.toTimeString().slice(0, 8),
+        data_analise: dataHojeSaoPaulo(agora),
+        hora_analise: dataHoraSaoPaulo(agora.toISOString()).slice(11, 19),
         tipo_operacao: primeiro.tipo_op,
         tanque_id: componentesEstoque[0]?.tanque_id || linha.tanqueId,
         componentes_estoque: componentesEstoque
@@ -700,7 +701,7 @@ onMounted(carregar)
             </div>
           </div>
           <div class="grid gap-3 md:grid-cols-3 text-sm">
-            <div><span class="text-muted">Medição oficial:</span> {{ linha.medicao ? `FCV ${linha.medicao.fator_correcao} · ${new Date(linha.medicao.data_hora_medicao).toLocaleString('pt-BR')}` : 'Não encontrada' }}</div>
+            <div><span class="text-muted">Medição oficial:</span> {{ linha.medicao ? `FCV ${linha.medicao.fator_correcao} · ${new Date(linha.medicao.data_hora_medicao).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}` : 'Não encontrada' }}</div>
             <div><span class="text-muted">Volume a 20 °C:</span> {{ linha.medicao ? `${litros(Math.round(volume20FromAmb(linha.volumeAmbiente, Number(linha.medicao.fator_correcao))))} L` : '—' }}</div>
             <div><span class="text-muted">NF:</span> {{ linha.notasFiscais || '—' }}</div>
           </div>

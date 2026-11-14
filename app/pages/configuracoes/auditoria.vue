@@ -2,10 +2,12 @@
 import type { Database } from '~/types/database.types'
 import { camposAlterados, entidadesAuditoria, linkAuditoria } from '~/utils/auditoria'
 import type { EventoAuditoria } from '~/utils/auditoria'
+import { dataHojeSaoPaulo } from '~/utils/variacaoNoturna'
+import { intervaloDiaOperacional } from '~/utils/extratoTanque'
 
 definePageMeta({ middleware: ['auth', 'admin'] })
 const client = useSupabaseClient<Database>()
-const inicio = ref(new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }))
+const inicio = ref(dataHojeSaoPaulo())
 const fim = ref(inicio.value)
 const usuario = ref('')
 const terminal = ref('')
@@ -39,10 +41,9 @@ async function carregar(novaPagina = 1) {
   }
   carregando.value = true
   try {
-    const limite = new Date(`${fim.value}T00:00:00-03:00`)
-    limite.setUTCDate(limite.getUTCDate() + 1)
+    const limite = intervaloDiaOperacional(fim.value).fim
     let consulta = client.from('auditoria_eventos').select('*', { count: 'exact' })
-      .gte('ocorrido_em', `${inicio.value}T00:00:00-03:00`).lt('ocorrido_em', limite.toISOString())
+      .gte('ocorrido_em', intervaloDiaOperacional(inicio.value).inicio).lt('ocorrido_em', limite)
       .order('ocorrido_em', { ascending: false }).order('id', { ascending: false })
     if (usuario.value.trim()) consulta = consulta.ilike('usuario_nome', `%${usuario.value.trim().replace(/[%_]/g, '')}%`)
     if (terminal.value) consulta = consulta.eq('terminal_id', terminal.value)

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dataHojeSaoPaulo, primeiroDiaMesSaoPaulo } from '~/utils/variacaoNoturna'
 import type { Database, Json } from '~/types/database.types'
 import { downloadCsv, stampFilename } from '~/utils/exportCsv'
 import { gerarPdfSobrasPerdas, type FiltrosPdfSobrasPerdas, type ModoPdfSobrasPerdas } from '~/utils/sobrasPerdasPdf'
@@ -20,9 +21,8 @@ const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
 const toast = useToast()
 
-const hoje = new Date()
-const dataIni = ref(new Date(hoje.getFullYear(), hoje.getMonth(), 1).toISOString().slice(0, 10))
-const dataFim = ref(hoje.toISOString().slice(0, 10))
+const dataIni = ref(primeiroDiaMesSaoPaulo())
+const dataFim = ref(dataHojeSaoPaulo())
 const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
 const produtoId = ref<string | undefined>()
 const tanqueId = ref<string | undefined>()

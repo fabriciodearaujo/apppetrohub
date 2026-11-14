@@ -1,6 +1,26 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { calcularVariacaoNoturna, deslocarDataISO, ocorreuNaNoite } from '../app/utils/variacaoNoturna.ts'
+import {
+  agoraSaoPauloInput,
+  calcularVariacaoNoturna,
+  dataHojeSaoPaulo,
+  dataHoraSaoPauloParaUtc,
+  deslocarDataISO,
+  ocorreuNaNoite,
+  primeiroDiaMesSaoPaulo
+} from '../app/utils/variacaoNoturna.ts'
+
+test('datas operacionais permanecem no dia de São Paulo após 21h', () => {
+  const instante = new Date('2026-11-14T00:30:00Z')
+  assert.equal(dataHojeSaoPaulo(instante), '2026-11-13')
+  assert.equal(agoraSaoPauloInput(instante), '2026-11-13T21:30')
+  assert.equal(primeiroDiaMesSaoPaulo(new Date('2026-12-01T00:30:00Z')), '2026-11-01')
+})
+
+test('horário digitado no formulário converte para UTC sem depender do fuso da máquina', () => {
+  assert.equal(dataHoraSaoPauloParaUtc('2026-11-13T21:30'), '2026-11-14T00:30:00.000Z')
+  assert.throws(() => dataHoraSaoPauloParaUtc('2026-02-30T10:00'))
+})
 
 test('usa o fechamento do CACL como abertura da noite e a leitura da manhã como fechamento', () => {
   assert.equal(calcularVariacaoNoturna(56_506, 56_388, 0, 0), -118)

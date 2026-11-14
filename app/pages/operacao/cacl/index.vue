@@ -13,7 +13,8 @@ import {
 import { volume20CaclFromAmb } from '~/utils/conversao'
 import { mensagemDeErro } from '~/utils/erroApi'
 import { litros } from '~/utils/estoque'
-import { dataHojeSaoPaulo } from '~/utils/variacaoNoturna'
+import { dataHojeSaoPaulo, dataHoraSaoPauloParaUtc } from '~/utils/variacaoNoturna'
+import { intervaloDiaOperacional } from '~/utils/extratoTanque'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -254,7 +255,7 @@ async function carregarAberturaAnterior() {
       .eq('tanque_id', tanqueId)
       .is('cacl_id', null)
       .gt('data_mov', `${anterior.data}T${anterior.horario_final.slice(0, 8)}-03:00`)
-      .lt('data_mov', `${form.data}T00:00:00-03:00`)
+      .lt('data_mov', intervaloDiaOperacional(form.data).inicio)
       .limit(1)
     if (erroMovimentos) throw erroMovimentos
     if (atual !== consultaAbertura) return
@@ -600,7 +601,7 @@ async function salvar(emitir = false) {
       }
       // O backend usa America/Sao_Paulo para as janelas do CACL.
       const instante = (data: string, hora: string) =>
-        new Date(`${data}T${hora.slice(0, 5)}:00-03:00`).toISOString()
+        dataHoraSaoPauloParaUtc(`${data}T${hora.slice(0, 5)}`)
       const inicio = instante(anterior.data, anterior.horario_final!)
       const fim = instante(form.data, form.horario_inicial)
       if (fim <= inicio) {

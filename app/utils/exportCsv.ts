@@ -1,3 +1,5 @@
+import { dataHoraSaoPaulo } from './variacaoNoturna.ts'
+
 /** Escapa valor para CSV (separador `;` — Excel pt-BR). */
 export function csvCell(value: unknown): string {
   if (value == null) return ''
@@ -26,13 +28,6 @@ export function downloadCsv(filename: string, headers: string[], rows: unknown[]
 }
 
 export function stampFilename(prefix: string) {
-  const d = new Date()
-  const p = [
-    d.getFullYear(),
-    String(d.getMonth() + 1).padStart(2, '0'),
-    String(d.getDate()).padStart(2, '0'),
-    String(d.getHours()).padStart(2, '0'),
-    String(d.getMinutes()).padStart(2, '0')
-  ].join('')
+  const p = dataHoraSaoPaulo(new Date().toISOString()).replace(/[-:T]/g, '').slice(0, 12)
   return `${prefix}_${p}.csv`
 }

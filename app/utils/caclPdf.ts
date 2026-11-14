@@ -106,7 +106,7 @@ export async function gerarPdfCacl({ cacl, terminal, tanque, produto }: DadosPdf
 
   separador(75)
   linha(`Registro: ${cacl.id}`, margem, 58, 7, false, cinza)
-  linha(`Gerado em ${new Date().toLocaleString('pt-BR')}`, margem, 45, 7, false, cinza)
+  linha(`Gerado em ${new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`, margem, 45, 7, false, cinza)
   linha('Documento gerado a partir dos dados registrados no PetroHub.', margem, 32, 7, false, cinza)
 
   return pdf.save()

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dataHojeSaoPaulo } from '~/utils/variacaoNoturna'
 import type { Database } from '~/types/database.types'
 import { downloadCsv, stampFilename } from '~/utils/exportCsv'
 import { litros } from '~/utils/estoque'
@@ -19,8 +20,8 @@ type Row = {
   produtos: { nome: string, nome_dois: string | null } | null
 }
 
-const dataIni = ref(new Date().toISOString().slice(0, 10))
-const dataFim = ref(new Date().toISOString().slice(0, 10))
+const dataIni = ref(dataHojeSaoPaulo())
+const dataFim = ref(dataHojeSaoPaulo())
 const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
 
 const { data: terminais } = await useAsyncData('saidas-term', async () => {
@@ -63,7 +64,7 @@ function exportar() {
     stampFilename('saidas'),
     ['Data', 'Placa', 'Produto', 'Cliente', 'NF', 'Volume_L'],
     (data.value ?? []).map(r => [
-      new Date(r.data_mov).toLocaleString('pt-BR'),
+      new Date(r.data_mov).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }),
       (r.placa || []).join(' / '),
       r.produtos?.nome_dois || r.produtos?.nome || '',
       r.cliente || '',
@@ -178,7 +179,7 @@ function exportar() {
               class="border-b border-default/60"
             >
               <td class="py-2.5 pr-3">
-                {{ new Date(r.data_mov).toLocaleString('pt-BR') }}
+                {{ new Date(r.data_mov).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }) }}
               </td>
               <td class="py-2.5 pr-3">
                 {{ (r.placa || []).join(' / ') || '—' }}

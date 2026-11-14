@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { dataHojeSaoPaulo, primeiroDiaMesSaoPaulo } from '~/utils/variacaoNoturna'
 import type { Database } from '~/types/database.types'
 import { downloadCsv, stampFilename } from '~/utils/exportCsv'
 import { numOrNull } from '~/utils/operacao'
@@ -13,14 +14,14 @@ const confirmDialog = useConfirmDialog()
 
 type Lanc = Database['public']['Tables']['conta_corrente_lancamentos']['Row']
 
-const dataIni = ref(new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().slice(0, 10))
-const dataFim = ref(new Date().toISOString().slice(0, 10))
+const dataIni = ref(primeiroDiaMesSaoPaulo())
+const dataFim = ref(dataHojeSaoPaulo())
 const terminalId = ref<string | undefined>()
 const open = ref(false)
 const salvando = ref(false)
 
 const form = reactive({
-  data: new Date().toISOString().slice(0, 10),
+  data: dataHojeSaoPaulo(),
   terminal_id: undefined as string | undefined,
   produto_id: undefined as string | undefined,
   empresa_id: undefined as string | undefined,
@@ -132,7 +133,7 @@ const totalPeriodo = computed(() =>
 
 function novo() {
   Object.assign(form, {
-    data: new Date().toISOString().slice(0, 10),
+    data: dataHojeSaoPaulo(),
     terminal_id: terminalId.value,
     produto_id: undefined,
     empresa_id: undefined,

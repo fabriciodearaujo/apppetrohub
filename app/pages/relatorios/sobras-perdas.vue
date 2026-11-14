@@ -112,6 +112,7 @@ function statusInfo(status: string) {
     provisorio: { label: 'Provisório', color: 'warning' },
     pendente_fiscal: { label: 'Fiscal pendente', color: 'warning' },
     pendente_certificado: { label: 'Certificado pendente', color: 'warning' },
+    historico_sem_certificado: { label: 'Físico registrado; certificado digital ausente', color: 'warning' },
     pendente_saida: { label: 'Saída pendente', color: 'warning' },
     pendente_fechamento: { label: 'Fechamento pendente', color: 'warning' },
     cancelado: { label: 'Cancelado', color: 'error' }

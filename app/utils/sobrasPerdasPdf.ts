@@ -291,7 +291,7 @@ export async function gerarPdfSobrasPerdas(
         grupo.quantidade++
         gruposPendentes.set(chave, grupo)
       }
-      const situacoes: Record<string, string> = { pendente_fiscal: 'Volume fiscal pendente', pendente_certificado: 'Certificado pendente', pendente_saida: 'Saida pendente', provisorio: 'Conversao provisoria', pendente_fechamento: 'Fechamento pendente', consolidado: 'Valores incompletos' }
+      const situacoes: Record<string, string> = { pendente_fiscal: 'Volume fiscal pendente', pendente_certificado: 'Certificado pendente', historico_sem_certificado: 'Fisico registrado; certificado digital ausente', pendente_saida: 'Saida pendente', provisorio: 'Conversao provisoria', pendente_fechamento: 'Fechamento pendente', consolidado: 'Valores incompletos' }
       tabela(['Tipo', 'Base / produto', 'Pendencia', 'Registros'], [150, largura - 390, 170, 70],
         [...gruposPendentes.values()].map(g => [nomeTipoResultado(g.tipo), `${g.base} / ${g.produto}`, situacoes[g.status] || g.status, String(g.quantidade)]))
     } else {

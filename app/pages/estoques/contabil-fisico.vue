@@ -49,6 +49,7 @@ type ApuracaoOperacao = {
   contabil_20: number | null
   fisico_20: number | null
   diferenca: number | null
+  historicoSemCertificado: boolean
 }
 
 type DevolucaoArmazenagem = {
@@ -158,6 +159,7 @@ const totaisApuracao = computed(() => {
 
 function resultadoApuracao(item: ApuracaoOperacao) {
   if (item.contabil_20 == null) return { label: 'Volume fiscal pendente', color: 'warning' as const }
+  if (item.historicoSemCertificado) return { label: 'Físico registrado; sem certificado digital', color: 'warning' as const }
   if (item.fisico_20 == null) return { label: 'Certificado pendente', color: 'neutral' as const }
   if (item.diferenca == null || item.diferenca === 0) return { label: 'Conferido', color: 'success' as const }
   return item.diferenca > 0
@@ -237,9 +239,30 @@ async function consultar() {
     const analisePorMovimento = new Map(
       analises.filter(item => item.movimentacao_id).map(item => [item.movimentacao_id!, item])
     )
+    // Recebimentos importados em 09/11 já constam no livro físico, mas não
+    // possuem certificado digital. Usa a mesma conciliação auditável do
+    // relatório de sobras e perdas, sem lançar outra entrada no tanque.
+    const historicos = new Map<string, number>()
+    if (ids.length) {
+      const { data: eventosHistoricos, error: historicosError } = await client.rpc('consultar_sobras_perdas', {
+        p_data_inicial: dataIni.value,
+        p_data_final: dataFim.value,
+        p_terminal_ids: terminalId.value ? [terminalId.value] : null,
+        p_produto_ids: produtoId.value ? [produtoId.value] : null,
+        p_tipos: ['descarga'],
+        p_status: ['historico_sem_certificado']
+      })
+      if (historicosError) throw historicosError
+      for (const evento of eventosHistoricos || []) {
+        if (evento.movimentacao_id && evento.movimentacao_base_litros != null) {
+          historicos.set(evento.movimentacao_id, Number(evento.movimentacao_base_litros))
+        }
+      }
+    }
     apuracoes.value = descargasPeriodo.map((movimento) => {
       const analise = analisePorMovimento.get(movimento.id)
-      const fisico = analise?.destino_20c ?? null
+      const historicoSemCertificado = !analise && historicos.has(movimento.id)
+      const fisico = analise?.destino_20c ?? historicos.get(movimento.id) ?? null
       const contabil = movimento.qtd_faturada_20 == null ? null : Number(movimento.qtd_faturada_20)
       const fisicoNumero = fisico == null ? null : Number(fisico)
       return {
@@ -256,7 +279,8 @@ async function consultar() {
         fisico_20: fisicoNumero,
         diferenca: contabil == null || fisicoNumero == null
           ? null
-          : Number((fisicoNumero - contabil).toFixed(3))
+          : Number((fisicoNumero - contabil).toFixed(3)),
+        historicoSemCertificado
       }
     }).sort((a, b) => b.data.localeCompare(a.data))
 
@@ -406,7 +430,7 @@ function exportarResultados() {
       ...apuracoes.value.map(item => [
         'descarga', item.data, item.base, item.ordem, item.produto, item.placa,
         item.contabil_20, item.fisico_20, item.diferenca,
-        item.diferenca == null ? 'pendente' : 'conciliada'
+        item.historicoSemCertificado ? 'historico_sem_certificado' : item.diferenca == null ? 'pendente' : 'conciliada'
       ]),
       ...devolucoes.value.map(item => [
         'devolucao_armazenagem', item.data, item.base, item.ordem, item.produto, item.cliente,
@@ -759,6 +783,12 @@ onMounted(() => consultar())
               </td>
               <td class="py-2.5 pr-3 text-right tabular-nums">
                 {{ item.fisico_20 == null ? '—' : `${litros(item.fisico_20)} L` }}
+                <div
+                  v-if="item.historicoSemCertificado"
+                  class="text-xs text-muted"
+                >
+                  Livro físico
+                </div>
               </td>
               <td
                 class="py-2.5 pr-3 text-right font-semibold tabular-nums"

@@ -3,6 +3,7 @@ import type { Database } from '~/types/database.types'
 import { m3ParaLitros, normalizarPlaca } from '~/utils/frota'
 import { cadastroEhReboque } from '~/utils/frotaClassificacao'
 import { buscarTodasPaginas } from '~/utils/supabasePaginacao'
+import { dataHojeSaoPaulo } from '~/utils/variacaoNoturna'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -37,11 +38,11 @@ const form = reactive({
   tipo_op: 'compra',
   terminal_id: (auth.usuario?.terminalId || undefined) as string | undefined,
   empresa_id: (auth.usuario?.empresaId || undefined) as string | undefined,
-  data_ordem: new Date().toISOString().slice(0, 10),
+  data_ordem: dataHojeSaoPaulo(),
   origem: '',
   destino: '',
   nota_fiscal: '',
-  data_emissao: new Date().toISOString().slice(0, 10),
+  data_emissao: dataHojeSaoPaulo(),
   valor_unit: '',
   valor_nf: '',
   veic_parcial: false

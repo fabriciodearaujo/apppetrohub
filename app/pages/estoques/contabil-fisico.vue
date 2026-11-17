@@ -4,6 +4,7 @@ import type { Database } from '~/types/database.types'
 import { montarLinhasFiscais, type LinhaFiscal, type MovFiscal } from '~/utils/estoqueFiscal'
 import { downloadCsv, stampFilename } from '~/utils/exportCsv'
 import { litros } from '~/utils/estoque'
+import { gerarPdfContabilFisico } from '~/utils/contabilFisicoPdf'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -20,6 +21,8 @@ const empresaId = ref<string | undefined>(
 const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined)
 const produtoId = ref<string | undefined>()
 const carregando = ref(false)
+const baixandoPdf = ref(false)
+const consultaPdf = ref<string | null>(null)
 const saldoIniAmb = ref(0)
 const saldoIniVinte = ref(0)
 const linhas = ref<LinhaFiscal[]>([])
@@ -60,6 +63,7 @@ type DevolucaoArmazenagem = {
   produto_id: string | null
   base: string
   cliente: string
+  nota: string
   ambiente: number | null
   vinte: number | null
   residuo: number | null
@@ -128,6 +132,8 @@ const { data: terminais } = await useAsyncData('cf-term', async () => {
 const empresaItems = computed(() => (empresas.value ?? []).filter(e => e.ativo).map(e => ({ label: e.nome_dois || e.nome, value: e.id })))
 const produtoItems = computed(() => (produtos.value ?? []).filter(p => p.ativo).map(p => ({ label: p.nome_dois || p.nome, value: p.id })))
 const terminalItems = computed(() => (terminais.value ?? []).filter(t => t.ativo).map(t => ({ label: t.nome, value: t.id })))
+const chaveFiltrosPdf = computed(() => JSON.stringify([dataIni.value, dataFim.value, empresaId.value, terminalId.value, produtoId.value]))
+const podeExportarPdf = computed(() => !carregando.value && consultaPdf.value === chaveFiltrosPdf.value)
 function nomeTerminal(id: string | null) {
   return terminais.value?.find(t => t.id === id)?.nome || '—'
 }
@@ -172,7 +178,9 @@ async function consultar() {
     toast.add({ title: 'Informe um período válido.', color: 'warning' })
     return
   }
+  consultaPdf.value = null
   carregando.value = true
+  const chaveConsulta = chaveFiltrosPdf.value
   try {
     const movimentos: MovConsulta[] = []
     for (let pagina = 0; ; pagina++) {
@@ -354,12 +362,14 @@ async function consultar() {
         produto_id: movimento.produto_id,
         base: nomeTerminal(grupo.saidas[0]?.terminal_id || movimento.terminal_orig_id),
         cliente: movimento.cliente || '—',
+        nota: [...new Set(grupo.movimentos.map(item => item.nota_fiscal).filter((nota): nota is string => Boolean(nota)))].join(', ') || '—',
         ambiente,
         vinte,
         residuo: ambiente == null || vinte == null ? null : Number((ambiente - vinte).toFixed(3)),
         consolidado
       }
     }).sort((a, b) => b.data.localeCompare(a.data) || (a.ordem || 0) - (b.ordem || 0))
+    consultaPdf.value = chaveConsulta
   } catch (e) {
     toast.add({ title: e instanceof Error ? e.message : 'Erro na consulta', color: 'error' })
     linhas.value = []
@@ -441,6 +451,41 @@ function exportarResultados() {
   )
 }
 
+async function exportarPdf() {
+  if (!import.meta.client || !podeExportarPdf.value) return
+  baixandoPdf.value = true
+  try {
+    const respostaLogo = await fetch('/images/petroserra-logo.png')
+    if (!respostaLogo.ok) throw new Error('Não foi possível carregar a logo do relatório.')
+    const logo = new Uint8Array(await respostaLogo.arrayBuffer())
+    const bytes = await gerarPdfContabilFisico({
+      saldoInicial20: saldoIniVinte.value,
+      linhas: [...linhas.value],
+      descargas: [...apuracoes.value],
+      devolucoes: [...devolucoes.value]
+    }, {
+      inicio: dataIni.value,
+      fim: dataFim.value,
+      empresa: empresaItems.value.find(item => item.value === empresaId.value)?.label || 'Todas',
+      terminal: terminalItems.value.find(item => item.value === terminalId.value)?.label || 'Todas',
+      produto: produtoItems.value.find(item => item.value === produtoId.value)?.label || 'Todos'
+    }, new Date(), logo)
+    const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'application/pdf' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `contabil-fisico-${dataIni.value}-${dataFim.value}.pdf`
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (error) {
+    console.error('Falha ao exportar Contábil × físico', error)
+    toast.add({ title: 'Não foi possível gerar o PDF. Tente novamente.', color: 'error' })
+  } finally {
+    baixandoPdf.value = false
+  }
+}
+
 onMounted(() => consultar())
 </script>
 
@@ -455,7 +500,17 @@ onMounted(() => consultar())
           Descargas e devolução de armazenagem por venda, com consolidação mensal por produto. O resultado físico do tanque fica no CACL.
         </p>
       </div>
-      <div class="flex gap-2">
+      <div class="flex flex-wrap gap-2">
+        <UButton
+          variant="soft"
+          color="primary"
+          icon="i-lucide-file-text"
+          :loading="baixandoPdf"
+          :disabled="!podeExportarPdf"
+          @click="exportarPdf"
+        >
+          Exportar PDF
+        </UButton>
         <UButton
           to="/relatorios/sobras-perdas"
           variant="soft"

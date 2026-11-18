@@ -65,6 +65,7 @@ export const CARDS_CATALOGO: CardCatalogo[] = [
   { tipo: 'alocacao', titulo: 'Alocação', sessao: 'Operação', descricao: 'Alocação de tanques', icone: 'i-lucide-map-pinned', ordem: 120, rota: '/operacao/alocacao' },
 
   // Estoques
+  { tipo: 'tanques_ao_vivo', titulo: 'Tanques ao vivo', sessao: 'Estoques', descricao: 'Medições automáticas e histórico dos tanques', icone: 'i-lucide-radio', ordem: 15, rota: '/estoques/tanques-ao-vivo' },
   { tipo: 'estoque_geral', titulo: 'Estoque geral', sessao: 'Estoques', descricao: 'Visão geral de estoque', icone: 'i-lucide-boxes', ordem: 10, rota: '/estoques/geral' },
   { tipo: 'compacto_final', titulo: 'Compacto final', sessao: 'Estoques', descricao: 'Fechamento diário', icone: 'i-lucide-file-stack', ordem: 20, rota: '/estoques/compacto' },
   { tipo: 'transferencias', titulo: 'Transferências', sessao: 'Estoques', descricao: 'Transferências entre pontos', icone: 'i-lucide-arrow-left-right', ordem: 30, rota: '/estoques/transferencias' },

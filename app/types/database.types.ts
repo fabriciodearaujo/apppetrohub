@@ -1,5 +1,6 @@
 import type { EventoAuditoria } from '../utils/auditoria'
 import type { VeederTank } from '../../shared/veeder'
+import type { ValidacaoTanque, PontoTelemetria } from '../utils/tanquesAoVivo'
 import type { Cliente } from '../utils/clientes'
 import type { PedidoVenda, ProgramacaoPedido, HistoricoPedido } from '../utils/pedidosVenda'
 
@@ -26,6 +27,7 @@ export type ConsultaAnpRegistro = {
 export interface Database {
   public: {
     Tables: {
+      telemetria_tanques: { Row: ValidacaoTanque, Insert: never, Update: never, Relationships: [] }
       telemetria_coletores: {
         Row: { id: string, terminal_id: string, nome: string, ativo: boolean, token_hash: string, criado_por: string, created_at: string }
         Insert: { terminal_id: string, nome: string, token_hash: string, criado_por: string }
@@ -2207,6 +2209,8 @@ export interface Database {
       }
     }
     Functions: {
+      validar_tanque_telemetria: { Args: { p_coletor: string, p_numero: number, p_tanque: string, p_validado: boolean }, Returns: undefined }
+      historico_tanque_telemetria: { Args: { p_coletor: string, p_numero: number, p_horas: number }, Returns: PontoTelemetria[] }
       consultar_sobre_rodas: { Args: { p_terminal: string, p_ate?: string }, Returns: Json }
       descarregar_sobre_rodas: { Args: { p_id: string, p_lote: string, p_tanque: string, p_data: string, p_volume_amb: number, p_volume_20: number, p_observacoes: string }, Returns: string }
       listar_produtos_operacao: { Args: { p_terminal_id: string, p_tipo: string }, Returns: Database['public']['Tables']['produtos']['Row'][] }

@@ -119,12 +119,12 @@ onMounted(() => {
     </div>
 
     <UButton
-      to="/estoques/medicao-automatica"
+      to="/estoques/tanques-ao-vivo"
       variant="soft"
       icon="i-lucide-radio"
       class="self-start"
     >
-      Medição automática (piloto)
+      Tanques ao vivo
     </UButton>
 
     <UCard>

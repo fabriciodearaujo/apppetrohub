@@ -1,5 +1,17 @@
 # Piloto TLS4 — Petronol
 
+## Evolução: Tanques ao vivo (migration 123)
+
+A página `/estoques/tanques-ao-vivo` substitui Medição automática; `/estoques/medicao-automatica` permanece como alias. O coletor Windows e a API de ingestão não mudam: não reinstalar os PCs já funcionando.
+
+- O card Tanques ao vivo fica em Estoques, para todas as bases. Dados são restritos ao terminal autorizado e à permissão do módulo. A migration copia inicialmente as permissões de Estoque geral/Estoque por tanque; novos usuários podem receber a permissão pelo Controle de acesso.
+- Antes de publicar a nova página, aplicar `123_tanques_ao_vivo.sql`. Não aplicar migrations antigas pendentes fora deste escopo. Recarregar a sessão depois de conceder permissões.
+- Um administrador seleciona um tanque recebido, abre o histórico e valida seu vínculo com um tanque cadastrado **na mesma base**. A capacidade vem do cadastro; unidades L/mm/°C e a correspondência precisam de confirmação humana. Nada é inferido de volume + espaço livre.
+- Até validar, o desenho fica sem nível e sem percentual. O indicador depois representa ocupação em volume, não a altura física, e limita apenas o desenho a 100%; excesso permanece visível como alerta. Espaço livre calculado e espaço informado pela central são identificados separadamente.
+- Alterar capacidade, produto, referência ou terminal no cadastro invalida a conferência. Isso não altera medições, saldos ou CACLs. A validação do volume compensado e sua temperatura de referência continuam fora deste escopo.
+- Histórico: últimas 1/6/24 horas, amostragem do último registro por minuto (1/6h) ou 5 minutos (24h). As estatísticas são dos pontos exibidos, não máximos/mínimos absolutos do período. Gráfico com eixo ajustado à variação, lacunas sem interpolação, horário do PC em São Paulo e tabela acessível. Não identifica automaticamente cargas/descargas/perdas.
+- Migração não configura nem valida automaticamente os tanques de Petronol ou de outra base. Também não cria novos coletores.
+
 ## Limites
 
 Somente monitoramento. Único comando transmitido: SOH + I20100. Nenhuma alteração de central, CACL, movimentação ou saldo. Números dos tanques são identificadores externos, não IDs do cadastro. TC-VOLUME zero fica indisponível; mesmo um valor não zero NÃO é rotulado como volume a 20 °C. Confirmar unidades, arqueação, temperatura de referência e relógios com o instalador.

@@ -32,7 +32,7 @@ test('histórico corta linha nas lacunas, usa tempo real no eixo e trata volume 
   assert.equal(graficoTelemetria(points, start + 7200000, start + 10800000, 180000), null)
 })
 test('telas compilam; endereço antigo continua disponível sem duplicar rotina', async () => {
-  for (const filename of ['app/pages/estoques/tanques-ao-vivo.vue', 'app/components/TanqueAoVivoCard.vue', 'app/components/HistoricoTanqueGrafico.vue']) {
+  for (const filename of ['app/pages/estoques/tanques-ao-vivo.vue', 'app/components/TanqueAoVivoCard.vue', 'app/components/HistoricoTanqueGrafico.vue', 'app/components/estoque/TankGauge.vue', 'app/pages/estoques/por-tanque.vue']) {
     const source = await readFile(new URL('../' + filename, import.meta.url), 'utf8')
     const { descriptor, errors } = parse(source)
     assert.deepEqual(errors, [])
@@ -43,4 +43,19 @@ test('telas compilam; endereço antigo continua disponível sem duplicar rotina'
   assert.match(page, /result.value\?\.base === terminal.value/)
   assert.match(page, /history.value\?\.key === selectionKey.value/)
   assert.doesNotMatch(page, /\.from\('(cacl|movimentacoes|movimentacoes_tanque)'\)/)
+})
+
+test('telemetria reutiliza desenho do estoque sem preencher nível não validado', async () => {
+  const card = await readFile(new URL('../app/components/TanqueAoVivoCard.vue', import.meta.url), 'utf8')
+  const gauge = await readFile(new URL('../app/components/estoque/TankGauge.vue', import.meta.url), 'utf8')
+  assert.match(card, /<EstoqueTankGauge/)
+  assert.doesNotMatch(card, /<svg/)
+  assert.match(card, /:volume="tank.volume"/)
+  assert.match(card, /:produto="tank.product"/)
+  assert.match(card, /:nivel-disponivel="!!fill"/)
+  assert.match(card, /fill.overflow/)
+  assert.match(card, /Sem leitura recente/)
+  assert.match(gauge, /nivelDisponivel: true/)
+  assert.match(gauge, /v-if="nivelDisponivel"/)
+  assert.match(gauge, /prefers-reduced-motion/)
 })

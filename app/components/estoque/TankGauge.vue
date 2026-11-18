@@ -10,10 +10,12 @@ const props = withDefaults(defineProps<{
   lastro?: number
   size?: 'compact' | 'large'
   motionKey?: number
+  nivelDisponivel?: boolean
 }>(), {
   lastro: 0,
   size: 'compact',
-  motionKey: 0
+  motionKey: 0,
+  nivelDisponivel: true
 })
 
 const uid = useId().replaceAll(':', '')
@@ -31,7 +33,7 @@ const volumeSeguro = computed(() => Math.max(Number(props.volume) || 0, 0))
 const lastroSeguro = computed(() => Math.max(Number(props.lastro) || 0, 0))
 
 const ocupacao = computed(() => {
-  if (!capacidadeSegura.value) return 0
+  if (!props.nivelDisponivel || !capacidadeSegura.value) return 0
   return Math.min(volumeSeguro.value / capacidadeSegura.value, 1)
 })
 
@@ -73,7 +75,7 @@ function iniciarPreenchimento() {
 }
 
 watch(
-  [() => props.volume, () => props.capacidade, () => props.lastro, () => props.motionKey],
+  [() => props.volume, () => props.capacidade, () => props.lastro, () => props.motionKey, () => props.nivelDisponivel],
   iniciarPreenchimento
 )
 
@@ -90,7 +92,7 @@ onBeforeUnmount(() => {
     class="relative flex shrink-0 items-center justify-center"
     :class="size === 'large' ? 'h-80 w-60' : 'h-56 w-40'"
     role="img"
-    :aria-label="`${referencia}: ${Math.round(ocupacao * 100)}% ocupado`"
+    :aria-label="nivelDisponivel ? `${referencia}: ${Math.round(ocupacao * 100)}% ocupado` : `${referencia}: nível indisponível; capacidade e unidades aguardando validação`"
   >
     <svg
       viewBox="0 0 200 270"
@@ -152,7 +154,10 @@ onBeforeUnmount(() => {
         :fill="`url(#${steelId})`"
       />
 
-      <g :clip-path="`url(#${clipId})`">
+      <g
+        v-if="nivelDisponivel"
+        :clip-path="`url(#${clipId})`"
+      >
         <rect
           x="35"
           :y="nivelY"
@@ -233,7 +238,7 @@ onBeforeUnmount(() => {
       </g>
 
       <line
-        v-if="lastroSeguro > 0"
+        v-if="nivelDisponivel && lastroSeguro > 0"
         x1="33"
         x2="167"
         :y1="lastroY"

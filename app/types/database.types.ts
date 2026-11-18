@@ -1,4 +1,5 @@
 import type { EventoAuditoria } from '../utils/auditoria'
+import type { VeederTank } from '../../shared/veeder'
 import type { Cliente } from '../utils/clientes'
 import type { PedidoVenda, ProgramacaoPedido, HistoricoPedido } from '../utils/pedidosVenda'
 
@@ -25,6 +26,18 @@ export type ConsultaAnpRegistro = {
 export interface Database {
   public: {
     Tables: {
+      telemetria_coletores: {
+        Row: { id: string, terminal_id: string, nome: string, ativo: boolean, token_hash: string, criado_por: string, created_at: string }
+        Insert: { terminal_id: string, nome: string, token_hash: string, criado_por: string }
+        Update: { ativo?: boolean }
+        Relationships: []
+      }
+      telemetria_leituras: {
+        Row: { id: string, coletor_id: string, terminal_id: string, coletado_em: string, recebido_em: string, relogio_equipamento: string, tanques: VeederTank[], relatorio: string }
+        Insert: { id: string, coletor_id: string, terminal_id: string, coletado_em: string, relogio_equipamento: string, tanques: VeederTank[], relatorio: string }
+        Update: never
+        Relationships: []
+      }
       anp_consultas: { Row: ConsultaAnpRegistro, Insert: Omit<ConsultaAnpRegistro, 'id'>, Update: never, Relationships: [] }
       clientes: { Row: Cliente, Insert: Partial<Cliente> & Pick<Cliente, 'codigo' | 'nome'>, Update: Partial<Cliente>, Relationships: [] }
       pedidos_venda: { Row: PedidoVenda, Insert: never, Update: never, Relationships: [] }

@@ -118,6 +118,15 @@ onMounted(() => {
       </UButton>
     </div>
 
+    <UButton
+      to="/estoques/medicao-automatica"
+      variant="soft"
+      icon="i-lucide-radio"
+      class="self-start"
+    >
+      Medição automática (piloto)
+    </UButton>
+
     <UCard>
       <div class="flex flex-wrap gap-3 items-end">
         <UFormField

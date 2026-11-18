@@ -1,0 +1,37 @@
+PETROHUB — COLETOR VEEDER-ROOT (PILOTO)
+
+Pré-requisito: Windows com Node.js 24 instalado pelo instalador .msi,
+para todos os usuários, no caminho padrão C:\Program Files\nodejs.
+Download oficial: https://nodejs.org/en/download (selecione a versão 24).
+Não precisa instalar Git, Supabase, Python ou o PetroHub neste computador.
+
+1. Extraia este ZIP por completo para uma pasta no PC da base.
+2. No PetroHub, entre como administrador e abra:
+   Estoque geral > Medição automática.
+3. Selecione PETRONOL e gere uma credencial exclusiva para este computador.
+   A credencial aparece uma vez: não a envie em chats nem a publique.
+4. Abra PowerShell como administrador, navegue à pasta extraída e execute:
+   & .\install.ps1
+   Se a política da empresa bloquear scripts, peça auxílio à TI;
+   não desative a política global de segurança.
+5. Quando solicitado, informe:
+   - URL real do PetroHub com /api/telemetria/leituras no final (HTTPS);
+   - IP do TLS4: 10.0.0.31;
+   - a credencial gerada no painel (entrada oculta).
+6. Aguarde até dois minutos e confira a primeira leitura no painel.
+   Compare os quatro tanques com a central. Se nada chegar, abra:
+   C:\ProgramData\PetroHubVeeder\collector.log
+   Não compartilhe config.json: ele contém a credencial.
+
+O coletor inicia com o Windows, mesmo antes do login. Valide isso com um
+reinício. Deixe o PC ligado, na rede da base, sem suspensão automática.
+O monitor pode apagar. Não abra portas do roteador para a internet.
+
+Este piloto NÃO altera estoque, NÃO emite CACL e NÃO modifica a central.
+TC-VOLUME zero é indisponível. Confirme unidades e referência térmica com
+o instalador. O relógio da central é guardado sem assumir seu fuso.
+
+Parar: Stop-ScheduledTask -TaskName PetroHub-Veeder
+Impedir reinício: Disable-ScheduledTask -TaskName PetroHub-Veeder
+Revogue também a credencial no painel quando desativar definitivamente.
+Mais detalhes operacionais: veeder-piloto.md, incluído neste pacote.

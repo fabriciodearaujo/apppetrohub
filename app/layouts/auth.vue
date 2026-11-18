@@ -5,7 +5,7 @@
       aria-hidden="true"
     >
       <img
-        src="/images/petroserra-terminal-real.jpg"
+        src="/images/petroserra-terminal-original.png"
         alt=""
         width="1440"
         height="1440"
@@ -14,8 +14,7 @@
         fetchpriority="high"
         decoding="async"
       >
-      <div class="absolute inset-0 bg-navy-950/20" />
-      <div class="absolute inset-0 bg-gradient-to-b from-navy-950/35 via-transparent to-navy-950/45" />
+      <div class="absolute inset-0 bg-gradient-to-b from-navy-950/25 via-transparent to-navy-950/30" />
     </div>
 
     <header class="absolute inset-x-0 top-0 z-20 flex items-center justify-between px-5 py-5 sm:px-8">

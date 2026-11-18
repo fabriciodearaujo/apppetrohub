@@ -4,6 +4,7 @@ import type { Database } from '~/types/database.types'
 import { hojeOperacional, intervaloDiaOperacional, montarExtratoDiario } from '~/utils/extratoTanque'
 import { montarLinhasExtratoXlsx } from '~/utils/extratoTanqueExportacao'
 import { mensagemDeErro } from '~/utils/erroApi'
+import { coresCombustivel } from '~/utils/coresCombustiveis'
 
 definePageMeta({ middleware: ['auth'] })
 
@@ -655,6 +656,7 @@ async function remover(id: string) {
             </p>
             <EstoqueTankGauge
               :referencia="item.referencia"
+              :produto="nomeProduto(item.produto_id)"
               :capacidade="item.capacidade"
               :volume="saldoDoTanque(item.id).final"
               :lastro="item.lastro"
@@ -684,7 +686,20 @@ async function remover(id: string) {
 
         <div class="mt-5 flex flex-wrap justify-center gap-x-6 gap-y-2 border-t border-default pt-4 text-sm text-muted">
           <span class="flex items-center gap-2"><span class="size-3 rounded-sm bg-zinc-300 dark:bg-zinc-600" />Espaço livre</span>
-          <span class="flex items-center gap-2"><span class="size-3 rounded-sm bg-emerald-500" />Estoque</span>
+          <span
+            v-for="produto in ['Hidratado', 'Diesel S-10', 'Gasolina', 'Diesel S-500']"
+            :key="produto"
+            class="flex items-center gap-2"
+          ><svg
+            class="size-3"
+            aria-hidden="true"
+          ><rect
+            width="12"
+            height="12"
+            rx="2"
+            :fill="coresCombustivel(produto).cor"
+          /></svg>{{ produto }}</span>
+          <span class="flex items-center gap-2"><span class="size-3 rounded-sm bg-slate-400" />Outros produtos</span>
           <span class="flex items-center gap-2"><span class="size-3 rounded-sm bg-rose-500" />Lastro</span>
         </div>
       </UCard>
@@ -695,7 +710,15 @@ async function remover(id: string) {
         <div class="grid items-center gap-8 lg:grid-cols-[220px_minmax(260px,1fr)_minmax(280px,1fr)]">
           <div class="flex flex-col gap-3 text-sm text-muted lg:pl-5">
             <span class="flex items-center gap-2"><span class="size-3 rounded-sm bg-zinc-300 dark:bg-zinc-600" />Espaço livre</span>
-            <span class="flex items-center gap-2"><span class="size-3 rounded-sm bg-emerald-500" />Estoque</span>
+            <span class="flex items-center gap-2"><svg
+              class="size-3"
+              aria-hidden="true"
+            ><rect
+              width="12"
+              height="12"
+              rx="2"
+              :fill="coresCombustivel(nomeProduto(tanque.produto_id)).cor"
+            /></svg>Estoque · {{ nomeProduto(tanque.produto_id) }}</span>
             <span class="flex items-center gap-2"><span class="size-3 rounded-sm bg-rose-500" />Lastro</span>
             <div class="mt-3 flex flex-wrap gap-2">
               <UBadge
@@ -723,6 +746,7 @@ async function remover(id: string) {
             </p>
             <EstoqueTankGauge
               :referencia="tanque.referencia"
+              :produto="nomeProduto(tanque.produto_id)"
               :capacidade="tanque.capacidade"
               :volume="saldoSelecionado.final"
               :lastro="tanque.lastro"

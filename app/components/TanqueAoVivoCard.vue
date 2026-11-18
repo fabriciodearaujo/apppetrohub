@@ -2,10 +2,12 @@
 import type { VeederTank } from '../../shared/veeder'
 import type { ValidacaoTanque } from '~/utils/tanquesAoVivo'
 import { ocupacaoTanque } from '~/utils/tanquesAoVivo'
+import { coresCombustivel } from '~/utils/coresCombustiveis'
 
 const props = defineProps<{ tank: VeederTank, config?: ValidacaoTanque, selected: boolean, recent: boolean }>()
 defineEmits<{ select: [] }>()
 const fill = computed(() => ocupacaoTanque(props.tank.volume, props.config))
+const cores = computed(() => coresCombustivel(props.tank.product))
 const clip = `tank-${useId().replace(/:/g, '-')}`
 const fmt = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDigits: 2 })
 </script>
@@ -54,7 +56,8 @@ const fmt = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDi
             :y="140 - fill.visual * 1.3"
             width="96"
             :height="fill.visual * 1.3"
-            :class="fill.overflow ? 'fill-error/60' : recent ? 'fill-primary/60' : 'fill-neutral-400/50'"
+            :fill="cores.cor"
+            :fill-opacity="recent ? 1 : 0.45"
           />
           <path
             d="M12 24 C12 45 108 45 108 24"
@@ -70,7 +73,8 @@ const fmt = (value: number) => value.toLocaleString('pt-BR', { maximumFractionDi
           x="60"
           y="88"
           text-anchor="middle"
-          class="fill-[var(--ui-text)] text-lg font-semibold"
+          class="fill-[var(--ui-text)] stroke-[var(--ui-bg)] [paint-order:stroke] text-lg font-semibold"
+          stroke-width="3"
         >{{ fill ? `${Math.round(fill.percent)}%` : '—' }}</text>
       </svg>
       <div class="min-w-0">

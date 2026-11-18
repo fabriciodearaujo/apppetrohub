@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
+import { coresCombustivel } from '~/utils/coresCombustiveis'
 
 const props = withDefaults(defineProps<{
   referencia: string
+  produto?: string
   capacidade: number
   volume: number
   lastro?: number
@@ -19,6 +21,7 @@ const clipId = `tank-clip-${uid}`
 const steelId = `tank-steel-${uid}`
 const liquidId = `tank-liquid-${uid}`
 const preenchido = ref(false)
+const cores = computed(() => coresCombustivel(props.produto))
 const transicaoAtiva = ref(false)
 let startFrame: number | undefined
 let fillFrame: number | undefined
@@ -128,15 +131,15 @@ onBeforeUnmount(() => {
         >
           <stop
             offset="0"
-            stop-color="#047857"
+            :stop-color="cores.sombra"
           />
           <stop
             offset="0.5"
-            stop-color="#10b981"
+            :stop-color="cores.cor"
           />
           <stop
             offset="1"
-            stop-color="#059669"
+            :stop-color="cores.cor"
           />
         </linearGradient>
         <clipPath :id="clipId">
@@ -174,7 +177,7 @@ onBeforeUnmount(() => {
           x2="165"
           :y1="nivelY"
           :y2="nivelY"
-          stroke="#064e3b"
+          :stroke="cores.sombra"
           stroke-opacity="0.48"
           stroke-width="2"
           :class="{ 'tank-fill-animated': transicaoAtiva }"

@@ -5,10 +5,10 @@
       aria-hidden="true"
     >
       <img
-        src="/images/petroserra-terminal-original.png"
+        src="/images/petroserra-terminal-enhanced.png"
         alt=""
-        width="1440"
-        height="1440"
+        width="1254"
+        height="1254"
         class="absolute inset-0 size-full object-cover object-[50%_60%]"
         loading="eager"
         fetchpriority="high"

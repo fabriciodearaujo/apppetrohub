@@ -41,7 +41,7 @@ async function onSubmit() {
 </script>
 
 <template>
-  <UCard class="w-full max-w-md border border-white/25 bg-white/90 shadow-2xl shadow-black/35 backdrop-blur-2xl dark:border-white/10 dark:bg-zinc-950/90">
+  <UCard class="w-full max-w-md border border-default bg-white shadow-lg shadow-navy-950/5 dark:bg-zinc-950">
     <template #header>
       <div class="flex flex-col gap-2 py-2">
         <div class="flex size-11 items-center justify-center rounded-xl bg-primary/10 text-primary">

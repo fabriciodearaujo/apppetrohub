@@ -357,7 +357,7 @@ async function rejeitar(c: CadastroPendente) {
           Usuários
         </h1>
         <p class="text-sm text-muted mt-1">
-          Gestão de perfis da aplicação e aprovação de solicitações de acesso.
+          Usuários, perfis e solicitações de acesso.
         </p>
       </div>
       <div class="flex items-center gap-2">

@@ -309,7 +309,7 @@ async function voltarFila(o: OrdemRow) {
           Visão geral
         </h1>
         <p class="text-sm text-muted mt-1">
-          Circuito do terminal — programado até liberado.
+          Ordens por etapa, data e terminal.
         </p>
       </div>
       <div class="flex gap-2">

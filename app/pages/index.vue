@@ -7,7 +7,6 @@ const auth = useAuthStore()
 const toast = useToast()
 const { favoritos, sessoes, carregar, carregando, sessaoTemAcesso, toggleFavorito } = useModulos()
 
-const primeiroNome = computed(() => auth.usuario?.nome?.trim().split(/\s+/)[0] || 'bem-vindo')
 const sessoesDisponiveis = computed(() => sessoes.filter(sessao => sessaoTemAcesso(sessao.slug)).length)
 
 await carregar()
@@ -37,13 +36,13 @@ async function onToggle(card: Parameters<typeof toggleFavorito>[0]) {
         <div class="max-w-2xl">
           <div class="mb-4 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.07] px-3 py-1.5 text-xs font-medium text-white/70">
             <span class="size-1.5 rounded-full bg-emerald-400 shadow-[0_0_0_4px_rgba(52,211,153,.12)]" />
-            Ambiente operacional
+            {{ auth.usuario?.terminalNome || auth.usuario?.empresaNome || 'PetroHub' }}
           </div>
           <h1 class="text-2xl font-bold tracking-tight text-white sm:text-3xl">
-            Olá, {{ primeiroNome }}.
+            Início
           </h1>
           <p class="mt-2 max-w-xl text-sm leading-6 text-white/60 sm:text-base">
-            Acompanhe suas rotinas e acesse rapidamente os módulos mais usados do Petrohub.
+            Abra uma rotina nos favoritos ou no menu lateral.
           </p>
         </div>
 
@@ -70,15 +69,12 @@ async function onToggle(card: Parameters<typeof toggleFavorito>[0]) {
 
     <div class="flex flex-wrap items-end justify-between gap-3">
       <div>
-        <p class="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-          Acesso rápido
-        </p>
         <h2 class="mt-1 text-xl font-semibold tracking-tight text-highlighted">
-          Seus módulos favoritos
+          Rotinas favoritas
         </h2>
       </div>
       <p class="max-w-md text-sm text-muted">
-        Favorite novos módulos pela estrela para encontrá-los aqui.
+        Marque a estrela de uma rotina para adicioná-la aqui.
       </p>
     </div>
 
@@ -118,7 +114,7 @@ async function onToggle(card: Parameters<typeof toggleFavorito>[0]) {
             Nenhum favorito ainda
           </p>
           <p class="mt-1 text-sm leading-6 text-muted">
-            Abra uma área no menu lateral e marque os módulos mais usados com a estrela.
+            Abra uma área no menu lateral e marque a estrela das rotinas que você usa.
           </p>
         </div>
         <UButton

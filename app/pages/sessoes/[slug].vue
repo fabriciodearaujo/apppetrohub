@@ -51,15 +51,9 @@ async function onToggle(card: Parameters<typeof toggleFavorito>[0]) {
           />
         </div>
         <div class="min-w-0">
-          <p class="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-            Área do sistema
-          </p>
           <h1 class="mt-1 truncate text-2xl font-semibold tracking-tight sm:text-3xl">
             {{ sessao?.label }}
           </h1>
-          <p class="mt-1 text-sm text-muted">
-            Selecione um módulo para continuar.
-          </p>
         </div>
       </div>
     </section>
@@ -76,10 +70,7 @@ async function onToggle(card: Parameters<typeof toggleFavorito>[0]) {
         Em breve
       </UBadge>
       <p class="mb-2 text-muted">
-        {{ sessao?.label }} ainda não faz parte do MVP do Petrohub.
-      </p>
-      <p class="text-sm text-muted">
-        O núcleo operacional já está disponível nas outras áreas do sistema.
+        As rotinas de {{ sessao?.label }} ainda não estão disponíveis.
       </p>
       <UButton
         to="/"
@@ -123,7 +114,7 @@ async function onToggle(card: Parameters<typeof toggleFavorito>[0]) {
           />
         </div>
         <p class="text-sm text-muted">
-          Nenhum módulo liberado para o seu usuário nesta área.
+          Você não tem acesso às rotinas desta área. Solicite a liberação ao administrador.
         </p>
       </div>
     </UCard>

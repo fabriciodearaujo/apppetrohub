@@ -67,7 +67,7 @@ async function onFavorito(e: Event) {
         </div>
 
         <div class="flex items-center justify-between border-t border-default/70 pt-3 text-xs font-medium text-muted">
-          <span>Acessar módulo</span>
+          <span>Abrir rotina</span>
           <UIcon
             name="i-lucide-arrow-right"
             class="size-4 transition-all duration-200 group-hover:translate-x-1 group-hover:text-primary"

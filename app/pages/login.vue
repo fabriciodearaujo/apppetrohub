@@ -50,14 +50,11 @@ async function onSubmit() {
             class="size-5"
           />
         </div>
-        <p class="mt-2 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-          Portal operacional
-        </p>
         <h1 class="text-2xl font-semibold tracking-tight">
-          Bem-vindo de volta
+          Entrar no PetroHub
         </h1>
         <p class="text-sm text-muted">
-          Entre com seu e-mail corporativo para acessar o Petrohub.
+          Use seu e-mail e senha cadastrados.
         </p>
       </div>
     </template>
@@ -141,7 +138,7 @@ async function onSubmit() {
           variant="link"
           class="px-0"
         >
-          Me cadastrar
+          Solicitar acesso
         </UButton>
       </div>
     </template>

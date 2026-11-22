@@ -269,7 +269,7 @@ function isActive(slug: string) {
             {{ contextoAtual }}
           </p>
           <p class="truncate text-sm font-semibold text-highlighted">
-            {{ auth.usuario?.terminalNome || auth.usuario?.empresaNome || 'Ambiente operacional' }}
+            {{ auth.usuario?.terminalNome || auth.usuario?.empresaNome || 'PetroHub' }}
           </p>
         </div>
 

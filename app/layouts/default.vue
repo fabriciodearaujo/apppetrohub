@@ -1,6 +1,8 @@
 <script setup lang="ts">
 const auth = useAuthStore()
 const route = useRoute()
+// Piloto visual: não propaga a mudança de fundos às demais rotinas.
+const visualPiloto = computed(() => ['/', '/vendas/saidas'].includes(route.path))
 const { sessoes, carregar, sessaoTemAcesso } = useModulos()
 
 const sidebarOpen = useState('shell-sidebar-open', () => true)
@@ -107,7 +109,10 @@ function isActive(slug: string) {
         sidebarOpen ? 'lg:w-72' : 'lg:w-20'
       ]"
     >
-      <div class="pointer-events-none absolute inset-0 overflow-hidden">
+      <div
+        v-if="!visualPiloto"
+        class="pointer-events-none absolute inset-0 overflow-hidden"
+      >
         <div class="absolute -left-20 -top-24 size-64 rounded-full bg-primary/20 blur-3xl" />
         <div class="absolute -bottom-32 -right-28 size-72 rounded-full bg-sky-500/10 blur-3xl" />
       </div>
@@ -310,7 +315,10 @@ function isActive(slug: string) {
       </header>
 
       <main class="app-content relative flex-1 overflow-x-hidden">
-        <div class="pointer-events-none absolute inset-x-0 top-0 h-80 bg-[radial-gradient(circle_at_top_right,_rgba(30,77,140,0.10),_transparent_52%)] dark:bg-[radial-gradient(circle_at_top_right,_rgba(69,134,188,0.08),_transparent_52%)]" />
+        <div
+          v-if="!visualPiloto"
+          class="pointer-events-none absolute inset-x-0 top-0 h-80 bg-[radial-gradient(circle_at_top_right,_rgba(30,77,140,0.10),_transparent_52%)] dark:bg-[radial-gradient(circle_at_top_right,_rgba(69,134,188,0.08),_transparent_52%)]"
+        />
         <UContainer class="relative max-w-[96rem] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           <slot />
         </UContainer>

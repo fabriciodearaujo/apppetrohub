@@ -190,12 +190,14 @@ async function avancar() {
           Detalhe e acompanhamento do circuito.
         </p>
       </div>
-      <div class="flex gap-2">
+      <div class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
         <UButton
           to="/circuito/visao-geral"
           variant="ghost"
           color="neutral"
           icon="i-lucide-arrow-left"
+
+          class="max-sm:min-h-11 max-sm:justify-center"
         >
           Visão geral
         </UButton>
@@ -204,6 +206,8 @@ async function avancar() {
           :loading="avancando"
           :disabled="avancando || pending || !!erroConsulta"
           icon="i-lucide-arrow-right"
+          class="max-sm:min-h-11 max-sm:justify-center"
+
           @click="avancar"
         >
           {{ avancando ? 'Atualizando…' : 'Avançar' }}
@@ -229,6 +233,8 @@ async function avancar() {
         color="neutral"
         variant="outline"
         :loading="pending"
+        class="max-sm:min-h-11 max-sm:justify-center"
+
         @click="refresh()"
       >
         Tentar novamente
@@ -440,6 +446,8 @@ async function avancar() {
             :to="linkEmitirCertificado"
             size="xs"
             icon="i-lucide-file-check"
+
+            class="max-sm:min-h-11 max-sm:justify-center"
           >
             {{ movimentacaoParaRegularizacao ? 'Regularizar estoque' : data.ordem.tipo === 'outro' ? 'Emitir análise' : 'Emitir certificado' }}
           </UButton>

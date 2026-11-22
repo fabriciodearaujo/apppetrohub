@@ -666,7 +666,7 @@ async function salvar() {
 </script>
 
 <template>
-  <div class="flex w-full max-w-6xl flex-col gap-6">
+  <div class="flex w-full min-w-0 max-w-6xl flex-col gap-6 pb-28 sm:pb-0">
     <div
       v-if="retorno"
       :role="retorno.erro ? 'alert' : 'status'"
@@ -721,6 +721,7 @@ async function salvar() {
           variant="ghost"
           color="neutral"
           icon="i-lucide-arrow-left"
+          class="max-sm:min-h-11 max-sm:justify-center"
         >
           Voltar
         </UButton>
@@ -737,6 +738,7 @@ async function salvar() {
               :items="sentidoItems"
               :disabled="sentidoComercialBloqueado"
               class="w-full"
+              :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
             />
           </UFormField>
           <UFormField
@@ -747,6 +749,7 @@ async function salvar() {
               v-model="form.tipo_op"
               :items="tipoOpItems"
               class="w-full"
+              :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
             />
           </UFormField>
           <UFormField
@@ -757,6 +760,7 @@ async function salvar() {
               v-model="form.data_ordem"
               type="date"
               class="w-full"
+              :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
             />
           </UFormField>
           <UFormField
@@ -827,6 +831,7 @@ async function salvar() {
               v-model="form.terminal_id"
               :items="terminalItems"
               class="w-full"
+              :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
             />
           </UFormField>
           <UFormField label="Empresa">
@@ -835,6 +840,7 @@ async function salvar() {
               :items="empresaItems"
               placeholder="Opcional"
               class="w-full"
+              :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
             />
           </UFormField>
           <UFormField
@@ -844,6 +850,7 @@ async function salvar() {
             <UInput
               v-model="form.origem"
               class="w-full"
+              :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
             />
           </UFormField>
           <UFormField
@@ -864,6 +871,7 @@ async function salvar() {
             <UInput
               v-model="form.destino"
               class="w-full"
+              :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
             />
           </UFormField>
         </div>
@@ -891,12 +899,13 @@ async function salvar() {
             v-if="placaReboqueUmAvulsa"
             class="flex flex-col gap-3 rounded-lg border border-default p-4"
           >
-            <div class="flex items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
               <span class="text-sm font-medium">Reboque {{ placaReboqueUmAvulsa }}</span>
               <UButton
                 size="xs"
                 variant="soft"
                 icon="i-lucide-plus"
+                class="max-sm:min-h-11 max-sm:justify-center"
                 @click="adicionarCompartimentoAvulso(1)"
               >
                 Compartimento
@@ -910,11 +919,12 @@ async function salvar() {
               <UFormField
                 :label="`Capacidade do compartimento ${indice + 1} (L)`"
                 required
-                class="flex-1"
+                class="min-w-0 flex-1"
               >
                 <LitrosInput
                   v-model="capacidadesReboqueUmAvulso[indice]"
                   class="w-full"
+                  :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
                 />
               </UFormField>
               <UButton
@@ -923,6 +933,7 @@ async function salvar() {
                 variant="ghost"
                 icon="i-lucide-trash-2"
                 aria-label="Remover compartimento"
+                class="max-sm:min-h-11 max-sm:justify-center"
                 @click="removerCompartimentoAvulso(1, indice)"
               />
             </div>
@@ -932,12 +943,13 @@ async function salvar() {
             v-if="placaReboqueDoisAvulsa"
             class="flex flex-col gap-3 rounded-lg border border-default p-4"
           >
-            <div class="flex items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center justify-between gap-3">
               <span class="text-sm font-medium">Reboque {{ placaReboqueDoisAvulsa }}</span>
               <UButton
                 size="xs"
                 variant="soft"
                 icon="i-lucide-plus"
+                class="max-sm:min-h-11 max-sm:justify-center"
                 @click="adicionarCompartimentoAvulso(2)"
               >
                 Compartimento
@@ -951,11 +963,12 @@ async function salvar() {
               <UFormField
                 :label="`Capacidade do compartimento ${indice + 1} (L)`"
                 required
-                class="flex-1"
+                class="min-w-0 flex-1"
               >
                 <LitrosInput
                   v-model="capacidadesReboqueDoisAvulso[indice]"
                   class="w-full"
+                  :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
                 />
               </UFormField>
               <UButton
@@ -964,6 +977,7 @@ async function salvar() {
                 variant="ghost"
                 icon="i-lucide-trash-2"
                 aria-label="Remover compartimento"
+                class="max-sm:min-h-11 max-sm:justify-center"
                 @click="removerCompartimentoAvulso(2, indice)"
               />
             </div>
@@ -986,6 +1000,7 @@ async function salvar() {
                 v-model="c.produto_id"
                 :items="produtoItems"
                 class="w-full"
+                :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
               />
             </UFormField>
             <UFormField
@@ -995,6 +1010,7 @@ async function salvar() {
               <LitrosInput
                 v-model="c.quantidade_amb"
                 class="w-full"
+                :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
               />
             </UFormField>
             <UFormField
@@ -1032,11 +1048,13 @@ async function salvar() {
                 v-model="c.nota_fiscal"
                 placeholder="Número da NF"
                 class="w-full"
+                :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
               />
               <UButton
                 variant="link"
                 size="xs"
                 :disabled="!c.nota_fiscal.trim()"
+                class="max-sm:min-h-11 max-sm:justify-center"
                 @click="compartimentos.forEach(outro => { if (outro.ativo && !outro.nota_fiscal.trim()) outro.nota_fiscal = c.nota_fiscal.trim() })"
               >
                 Copiar para bocas sem NF
@@ -1083,6 +1101,7 @@ async function salvar() {
             <LitrosInput
               v-model="quantidadesFiscais20[grupo.produtoId]"
               class="w-full"
+              :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
             />
           </UFormField>
         </div>
@@ -1108,6 +1127,7 @@ async function salvar() {
             <UInput
               v-model="form.nota_fiscal"
               class="w-full"
+              :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
             />
           </UFormField>
           <UFormField label="Emissão">
@@ -1115,6 +1135,7 @@ async function salvar() {
               v-model="form.data_emissao"
               type="date"
               class="w-full"
+              :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
             />
           </UFormField>
           <UFormField label="Valor unitário">
@@ -1123,6 +1144,7 @@ async function salvar() {
               type="number"
               step="0.0001"
               class="w-full"
+              :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
             />
           </UFormField>
           <UFormField label="Valor NF">
@@ -1131,6 +1153,7 @@ async function salvar() {
               type="number"
               step="0.01"
               class="w-full"
+              :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
             />
           </UFormField>
         </div>
@@ -1148,11 +1171,12 @@ async function salvar() {
         </p>
       </UCard>
     </fieldset>
-    <div class="flex justify-end gap-2">
+    <div class="fixed inset-x-0 bottom-0 z-40 grid grid-cols-[auto_minmax(0,1fr)] gap-2 border-t border-default bg-default px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg sm:static sm:flex sm:justify-end sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none">
       <UButton
         to="/circuito/visao-geral"
         variant="ghost"
         color="neutral"
+        class="max-sm:min-h-11 max-sm:justify-center"
       >
         {{ ordemCriada ? 'Ir para Visão geral' : 'Cancelar' }}
       </UButton>
@@ -1160,6 +1184,7 @@ async function salvar() {
         :loading="salvando"
         :disabled="salvando || ordemCriada"
         icon="i-lucide-check"
+        class="max-sm:min-h-11 max-sm:justify-center"
         @click="salvar"
       >
         Criar {{ gruposPorProduto.length === 1 ? 'ordem' : 'ordens' }}

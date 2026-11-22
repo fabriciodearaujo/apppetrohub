@@ -347,6 +347,8 @@ async function voltarFila(o: OrdemRow) {
           variant="ghost"
           color="neutral"
           icon="i-lucide-arrow-left"
+
+          class="max-sm:min-h-11 max-sm:justify-center"
         >
           Voltar
         </UButton>
@@ -354,12 +356,16 @@ async function voltarFila(o: OrdemRow) {
           :to="{ path: '/operacao/certificados/em-lote', query: { data: dataFiltro, terminal: terminalId } }"
           variant="soft"
           icon="i-lucide-files"
+
+          class="max-sm:min-h-11 max-sm:justify-center"
         >
           Emitir certificados em lote
         </UButton>
         <UButton
           to="/circuito/criar-ordem"
           icon="i-lucide-plus"
+
+          class="max-sm:min-h-11 max-sm:justify-center"
         >
           Criar ordem
         </UButton>
@@ -373,6 +379,7 @@ async function voltarFila(o: OrdemRow) {
             v-model="dataFiltro"
             type="date"
             class="w-full"
+            :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
           />
         </UFormField>
         <UFormField label="Terminal">
@@ -381,6 +388,7 @@ async function voltarFila(o: OrdemRow) {
             :items="terminalItems"
             placeholder="Todos"
             class="w-full"
+            :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
           />
         </UFormField>
         <UFormField label="Busca">
@@ -389,6 +397,7 @@ async function voltarFila(o: OrdemRow) {
             placeholder="Placa, produto, nº…"
             icon="i-lucide-search"
             class="w-full"
+            :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
           />
         </UFormField>
       </div>
@@ -403,6 +412,8 @@ async function voltarFila(o: OrdemRow) {
             color="neutral"
             icon="i-lucide-list-checks"
             :disabled="!selecionaveisVisiveis.length || processandoLote"
+            class="max-sm:min-h-11 max-sm:justify-center"
+
             @click="alternarTodasVisiveis"
           >
             {{ todasVisiveisSelecionadas ? 'Desmarcar visíveis' : 'Selecionar visíveis' }}
@@ -419,18 +430,22 @@ async function voltarFila(o: OrdemRow) {
             variant="ghost"
             color="neutral"
             :disabled="processandoLote || !!avancando || pending || !!erroConsulta"
+            class="max-sm:min-h-11 max-sm:justify-center"
+
             @click="selecionadas = []"
           >
             Limpar
           </UButton>
         </div>
-        <div class="flex flex-wrap gap-2">
+        <div class="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap">
           <UButton
             v-if="vendasSelecionadas.length"
             size="sm"
             variant="soft"
             icon="i-lucide-files"
             :disabled="processandoLote || !!avancando || pending || !!erroConsulta"
+            class="max-sm:min-h-11 max-sm:justify-center"
+
             @click="conferirCertificadosVendas"
           >
             Emitir certificados selecionados ({{ vendasSelecionadas.length }})
@@ -443,6 +458,8 @@ async function voltarFila(o: OrdemRow) {
             icon="i-lucide-undo-2"
             :loading="processandoLote"
             :disabled="processandoLote || !!avancando || pending || !!erroConsulta"
+            class="max-sm:min-h-11 max-sm:justify-center"
+
             @click="atualizarSelecionadas('programado')"
           >
             Voltar para Programado
@@ -452,6 +469,8 @@ async function voltarFila(o: OrdemRow) {
             icon="i-lucide-chevrons-right"
             :disabled="!selecionadas.length || processandoLote || !!avancando || pending || !!erroConsulta"
             :loading="processandoLote"
+            class="max-sm:min-h-11 max-sm:justify-center"
+
             @click="atualizarSelecionadas('avancar')"
           >
             Avançar selecionadas
@@ -486,6 +505,8 @@ async function voltarFila(o: OrdemRow) {
         color="neutral"
         variant="outline"
         :loading="pending"
+        class="max-sm:min-h-11 max-sm:justify-center"
+
         @click="refresh()"
       >
         Tentar novamente
@@ -544,7 +565,7 @@ async function voltarFila(o: OrdemRow) {
               {{ o.tipo }}
             </span>
           </div>
-          <div class="text-sm font-medium">
+          <div class="break-words text-sm font-medium">
             {{ textoOrdem(o).placas }}
           </div>
           <div class="text-xs text-muted">
@@ -555,12 +576,14 @@ async function voltarFila(o: OrdemRow) {
           <div class="text-xs tabular-nums">
             {{ litros(volumeOrdem(o)) }} L
           </div>
-          <div class="flex flex-wrap gap-1.5 mt-1">
+          <div class="mt-1 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
             <UButton
               size="xs"
               variant="soft"
               color="neutral"
               :to="`/circuito/ordem/${o.id}`"
+
+              class="max-sm:min-h-11 max-sm:justify-center"
             >
               Detalhe
             </UButton>
@@ -569,6 +592,8 @@ async function voltarFila(o: OrdemRow) {
               size="xs"
               :loading="avancando === o.id"
               :disabled="processandoLote || !!avancando || pending || !!erroConsulta"
+              class="max-sm:min-h-11 max-sm:justify-center"
+
               @click="avancar(o)"
             >
               {{ Number(statusOrdemCircuito(o) || '1') === 3 ? 'Liberar' : 'Avançar' }}
@@ -579,6 +604,8 @@ async function voltarFila(o: OrdemRow) {
               variant="ghost"
               color="neutral"
               :disabled="processandoLote || !!avancando || pending || !!erroConsulta"
+              class="max-sm:min-h-11 max-sm:justify-center"
+
               @click="voltarFila(o)"
             >
               Voltar

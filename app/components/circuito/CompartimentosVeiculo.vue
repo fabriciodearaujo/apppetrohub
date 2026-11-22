@@ -17,13 +17,14 @@ defineProps<{
         :key="i"
         class="rounded-lg border border-default p-4 flex flex-col gap-3"
       >
-        <div class="flex items-center justify-between gap-2">
+        <div class="flex flex-wrap items-center justify-between gap-2">
           <span class="text-sm font-medium">
             Tanque {{ i + 1 }} · {{ c.capacidadeL.toLocaleString('pt-BR') }} L
           </span>
           <UCheckbox
             v-model="c.ativo"
             label="Incluir"
+            :ui="{ root: 'min-h-11 items-center', label: 'py-2' }"
           />
         </div>
         <slot

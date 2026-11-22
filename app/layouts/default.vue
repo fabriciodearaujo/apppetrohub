@@ -147,7 +147,7 @@ function isActive(slug: string) {
           color="neutral"
           variant="ghost"
           icon="i-lucide-x"
-          class="text-white hover:bg-white/10 lg:hidden"
+          class="min-h-11 min-w-11 text-white hover:bg-white/10 lg:hidden"
           aria-label="Fechar menu"
           @click="mobileSidebarOpen = false"
         />
@@ -251,12 +251,12 @@ function isActive(slug: string) {
     </aside>
 
     <div class="flex min-h-screen min-w-0 flex-1 flex-col">
-      <header class="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-3 border-b border-default/80 bg-default/80 px-4 backdrop-blur-xl sm:px-6 lg:px-8">
+      <header class="sticky top-0 z-30 flex h-16 shrink-0 items-center gap-1.5 border-b border-default/80 bg-default/80 px-3 sm:gap-3 backdrop-blur-xl sm:px-6 lg:px-8">
         <UButton
           color="neutral"
           variant="ghost"
           icon="i-lucide-menu"
-          class="lg:hidden"
+          class="min-h-11 min-w-11 lg:hidden"
           aria-label="Abrir menu"
           @click="mobileSidebarOpen = true"
         />
@@ -269,7 +269,10 @@ function isActive(slug: string) {
           @click="sidebarOpen = !sidebarOpen"
         />
 
-        <div class="min-w-0 flex-1">
+        <div
+          class="min-w-0 flex-1"
+          :class="basesItems.length > 1 ? 'hidden sm:block' : ''"
+        >
           <p class="truncate text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">
             {{ contextoAtual }}
           </p>
@@ -278,7 +281,10 @@ function isActive(slug: string) {
           </p>
         </div>
 
-        <div class="flex items-center gap-1.5">
+        <div
+          class="flex min-w-0 items-center gap-1 sm:gap-1.5"
+          :class="basesItems.length > 1 ? 'flex-1 sm:flex-none' : 'shrink-0'"
+        >
           <USelect
             v-if="basesItems.length > 1"
             :model-value="auth.usuario?.terminalId ?? undefined"
@@ -286,10 +292,12 @@ function isActive(slug: string) {
             value-key="value"
             label-key="label"
             aria-label="Terminal ativo"
-            class="w-32 sm:w-44"
+            class="min-w-0 flex-1 sm:w-44 sm:flex-none"
+            :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
             @update:model-value="trocarBase(String($event))"
           />
           <UColorModeButton
+            class="max-sm:min-h-11 max-sm:min-w-11"
             color="neutral"
             variant="ghost"
           />
@@ -297,7 +305,8 @@ function isActive(slug: string) {
             <UButton
               color="neutral"
               variant="ghost"
-              class="gap-2 px-1.5 sm:px-2.5"
+              class="min-h-11 min-w-11 justify-center gap-2 px-1.5 sm:min-h-0 sm:min-w-0 sm:px-2.5"
+              aria-label="Menu do usuário"
             >
               <UAvatar
                 :text="usuarioIniciais"

@@ -736,12 +736,14 @@ function nomeTanque(id: string | null) {
           Abertura, movimentações e fechamento físico do dia.
         </p>
       </div>
-      <div class="flex gap-2">
+      <div class="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto">
         <UButton
           to="/operacao/variacao-noturna"
           variant="soft"
           color="neutral"
           icon="i-lucide-moon"
+
+          class="max-sm:min-h-11 max-sm:justify-center"
         >
           Variação noturna
         </UButton>
@@ -750,11 +752,15 @@ function nomeTanque(id: string | null) {
           variant="ghost"
           color="neutral"
           icon="i-lucide-arrow-left"
+
+          class="max-sm:min-h-11 max-sm:justify-center"
         >
           Voltar
         </UButton>
         <UButton
           icon="i-lucide-plus"
+          class="col-span-2 max-sm:min-h-11 max-sm:justify-center"
+
           @click="novo"
         >
           Novo CACL
@@ -769,6 +775,7 @@ function nomeTanque(id: string | null) {
             v-model="dataFiltro"
             type="date"
             class="w-full"
+            :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
           />
         </UFormField>
         <UFormField label="Terminal">
@@ -777,6 +784,7 @@ function nomeTanque(id: string | null) {
             :items="terminalItems"
             placeholder="Todos"
             class="w-full"
+            :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
           />
         </UFormField>
         <UFormField label="Status">
@@ -785,6 +793,7 @@ function nomeTanque(id: string | null) {
             :items="statusItems"
             placeholder="Todos"
             class="w-full"
+            :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
           />
         </UFormField>
       </div>
@@ -808,6 +817,8 @@ function nomeTanque(id: string | null) {
         <UButton
           color="neutral"
           variant="outline"
+          class="max-sm:min-h-11 max-sm:justify-center"
+
           @click="refresh()"
         >
           Tentar novamente
@@ -887,6 +898,8 @@ function nomeTanque(id: string | null) {
                   v-if="c.status !== 'cancelado' && c.status !== 'emitido'"
                   size="xs"
                   variant="ghost"
+                  class="max-sm:min-h-11 max-sm:justify-center"
+
                   @click="editar(c)"
                 >
                   Editar
@@ -895,6 +908,8 @@ function nomeTanque(id: string | null) {
                   size="xs"
                   variant="ghost"
                   :to="`/operacao/cacl/${c.id}`"
+
+                  class="max-sm:min-h-11 max-sm:justify-center"
                 >
                   Ver
                 </UButton>
@@ -903,6 +918,8 @@ function nomeTanque(id: string | null) {
                   size="xs"
                   variant="ghost"
                   color="error"
+                  class="max-sm:min-h-11 max-sm:justify-center"
+
                   @click="cancelar(c)"
                 >
                   Cancelar
@@ -919,8 +936,13 @@ function nomeTanque(id: string | null) {
       :title="editId ? `CACL #${data?.find(x => x.id === editId)?.numero_controle ?? ''}` : 'Novo CACL'"
       description="Confira as leituras do tanque antes de emitir."
       :dismissible="!salvando"
-      :close="!salvando"
-      :ui="{ content: 'sm:max-w-5xl' }"
+      :close="salvando ? false : { class: 'min-h-11 min-w-11 sm:min-h-0 sm:min-w-0' }"
+      :ui="{
+        content: 'h-dvh max-h-dvh w-full max-w-none rounded-none sm:h-auto sm:w-[calc(100vw-2rem)] sm:max-w-5xl sm:max-h-[calc(100dvh-4rem)] sm:rounded-lg',
+        header: 'shrink-0 pr-16 pt-[max(1rem,env(safe-area-inset-top))]',
+        body: 'min-h-0 overscroll-contain',
+        footer: 'shrink-0 pb-[max(1rem,env(safe-area-inset-bottom))]'
+      }"
     >
       <template #body>
         <fieldset
@@ -944,6 +966,7 @@ function nomeTanque(id: string | null) {
                   v-model="form.data"
                   type="date"
                   class="w-full"
+                  :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
                 />
               </UFormField>
               <UFormField label="Abertura no dia seguinte">
@@ -952,7 +975,7 @@ function nomeTanque(id: string | null) {
                   type="date"
                   readonly
                   class="w-full"
-                  :ui="{ base: 'tabular-nums read-only:bg-elevated read-only:text-muted' }"
+                  :ui="{ base: 'max-sm:min-h-11 max-sm:text-base tabular-nums read-only:bg-elevated read-only:text-muted' }"
                 />
               </UFormField>
               <UFormField label="Tipo">
@@ -960,6 +983,7 @@ function nomeTanque(id: string | null) {
                   v-model="form.tipo"
                   :items="TIPOS_CACL"
                   class="w-full"
+                  :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
                 />
               </UFormField>
               <UFormField
@@ -970,6 +994,7 @@ function nomeTanque(id: string | null) {
                   v-model="form.terminal_id"
                   :items="terminalItems"
                   class="w-full"
+                  :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
                 />
               </UFormField>
               <UFormField
@@ -980,6 +1005,7 @@ function nomeTanque(id: string | null) {
                   v-model="form.tanque_id"
                   :items="tanqueItems"
                   class="w-full"
+                  :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
                 />
               </UFormField>
               <UFormField
@@ -990,6 +1016,7 @@ function nomeTanque(id: string | null) {
                   v-model="form.produto_id"
                   :items="produtoItems"
                   class="w-full"
+                  :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
                 />
               </UFormField>
               <UFormField label="Empresa">
@@ -997,6 +1024,7 @@ function nomeTanque(id: string | null) {
                   v-model="form.empresa_id"
                   :items="empresaItems"
                   class="w-full"
+                  :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
                 />
               </UFormField>
             </div>
@@ -1016,6 +1044,8 @@ function nomeTanque(id: string | null) {
               <UButton
                 size="xs"
                 variant="soft"
+                class="max-sm:min-h-11 max-sm:justify-center"
+
                 @click="informarAberturaManual"
               >
                 Informar leitura manual
@@ -1050,6 +1080,7 @@ function nomeTanque(id: string | null) {
                     v-model="form.horario_inicial"
                     type="time"
                     class="w-full"
+                    :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
                   />
                 </UFormField>
                 <UFormField
@@ -1062,7 +1093,7 @@ function nomeTanque(id: string | null) {
                     step="0.1"
                     :readonly="!!aberturaHerdada"
                     class="w-full"
-                    :ui="{ base: 'tabular-nums read-only:bg-elevated read-only:text-muted' }"
+                    :ui="{ base: 'max-sm:min-h-11 max-sm:text-base tabular-nums read-only:bg-elevated read-only:text-muted' }"
                     @blur="!aberturaHerdada && buscarVolumeArqueacao('inicial')"
                   />
                 </UFormField>
@@ -1072,7 +1103,7 @@ function nomeTanque(id: string | null) {
                     type="number"
                     :readonly="!!aberturaHerdada"
                     class="w-full"
-                    :ui="{ base: 'tabular-nums read-only:bg-elevated read-only:text-muted' }"
+                    :ui="{ base: 'max-sm:min-h-11 max-sm:text-base tabular-nums read-only:bg-elevated read-only:text-muted' }"
                   />
                 </UFormField>
                 <UFormField label="Temperatura da amostra (°C)">
@@ -1081,7 +1112,7 @@ function nomeTanque(id: string | null) {
                     type="number"
                     :readonly="!!aberturaHerdada"
                     class="w-full"
-                    :ui="{ base: 'tabular-nums read-only:bg-elevated read-only:text-muted' }"
+                    :ui="{ base: 'max-sm:min-h-11 max-sm:text-base tabular-nums read-only:bg-elevated read-only:text-muted' }"
                   />
                 </UFormField>
                 <UFormField label="Densidade observada">
@@ -1091,7 +1122,7 @@ function nomeTanque(id: string | null) {
                     step="0.0001"
                     :readonly="!!aberturaHerdada"
                     class="w-full"
-                    :ui="{ base: 'tabular-nums read-only:bg-elevated read-only:text-muted' }"
+                    :ui="{ base: 'max-sm:min-h-11 max-sm:text-base tabular-nums read-only:bg-elevated read-only:text-muted' }"
                   />
                 </UFormField>
                 <UFormField label="Densidade a 20 °C">
@@ -1101,7 +1132,7 @@ function nomeTanque(id: string | null) {
                     step="0.0001"
                     :readonly="!!aberturaHerdada"
                     class="w-full"
-                    :ui="{ base: 'tabular-nums read-only:bg-elevated read-only:text-muted' }"
+                    :ui="{ base: 'max-sm:min-h-11 max-sm:text-base tabular-nums read-only:bg-elevated read-only:text-muted' }"
                   />
                 </UFormField>
                 <UFormField
@@ -1115,12 +1146,14 @@ function nomeTanque(id: string | null) {
                       step="0.0001"
                       :readonly="!!aberturaHerdada"
                       class="min-w-0 flex-1"
-                      :ui="{ base: 'tabular-nums read-only:bg-elevated read-only:text-muted' }"
+                      :ui="{ base: 'max-sm:min-h-11 max-sm:text-base tabular-nums read-only:bg-elevated read-only:text-muted' }"
                     />
                     <UButton
                       :loading="buscandoFcv === 'inicial'"
                       :disabled="!!aberturaHerdada"
                       variant="soft"
+                      class="max-sm:min-h-11 max-sm:justify-center"
+
                       @click="buscarFcv('inicial')"
                     >
                       Buscar FCV
@@ -1137,7 +1170,7 @@ function nomeTanque(id: string | null) {
                     :readonly="!!aberturaHerdada || arqueacao.inicial.automatico"
                     :disabled="buscandoArqueacao.inicial"
                     class="w-full"
-                    :ui="{ base: 'tabular-nums read-only:bg-elevated read-only:text-muted' }"
+                    :ui="{ base: 'max-sm:min-h-11 max-sm:text-base tabular-nums read-only:bg-elevated read-only:text-muted' }"
                   />
                 </UFormField>
                 <UFormField
@@ -1148,7 +1181,7 @@ function nomeTanque(id: string | null) {
                     v-model="form.volume_20_inicial"
                     readonly
                     class="w-full"
-                    :ui="{ base: 'tabular-nums read-only:bg-elevated read-only:text-muted' }"
+                    :ui="{ base: 'max-sm:min-h-11 max-sm:text-base tabular-nums read-only:bg-elevated read-only:text-muted' }"
                   />
                 </UFormField>
               </div>
@@ -1175,6 +1208,7 @@ function nomeTanque(id: string | null) {
                     v-model="form.horario_final"
                     type="time"
                     class="w-full"
+                    :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
                   />
                 </UFormField>
                 <UFormField
@@ -1186,6 +1220,7 @@ function nomeTanque(id: string | null) {
                     type="number"
                     step="0.1"
                     class="w-full"
+                    :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
                     @blur="buscarVolumeArqueacao('final')"
                   />
                 </UFormField>
@@ -1194,6 +1229,7 @@ function nomeTanque(id: string | null) {
                     v-model="form.temperatura_tanque_final"
                     type="number"
                     class="w-full"
+                    :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
                   />
                 </UFormField>
                 <UFormField label="Temperatura da amostra (°C)">
@@ -1201,6 +1237,7 @@ function nomeTanque(id: string | null) {
                     v-model="form.temperatura_amostra_final"
                     type="number"
                     class="w-full"
+                    :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
                   />
                 </UFormField>
                 <UFormField label="Densidade observada">
@@ -1209,6 +1246,7 @@ function nomeTanque(id: string | null) {
                     type="number"
                     step="0.0001"
                     class="w-full"
+                    :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
                   />
                 </UFormField>
                 <UFormField label="Densidade a 20 °C">
@@ -1217,6 +1255,7 @@ function nomeTanque(id: string | null) {
                     type="number"
                     step="0.0001"
                     class="w-full"
+                    :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
                   />
                 </UFormField>
                 <UFormField
@@ -1229,10 +1268,13 @@ function nomeTanque(id: string | null) {
                       type="number"
                       step="0.0001"
                       class="min-w-0 flex-1"
+                      :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
                     />
                     <UButton
                       :loading="buscandoFcv === 'final'"
                       variant="soft"
+                      class="max-sm:min-h-11 max-sm:justify-center"
+
                       @click="buscarFcv('final')"
                     >
                       Buscar FCV
@@ -1249,7 +1291,7 @@ function nomeTanque(id: string | null) {
                     :readonly="arqueacao.final.automatico"
                     :disabled="buscandoArqueacao.final"
                     class="w-full"
-                    :ui="{ base: 'tabular-nums read-only:bg-elevated read-only:text-muted' }"
+                    :ui="{ base: 'max-sm:min-h-11 max-sm:text-base tabular-nums read-only:bg-elevated read-only:text-muted' }"
                   />
                 </UFormField>
                 <UFormField
@@ -1260,7 +1302,7 @@ function nomeTanque(id: string | null) {
                     v-model="form.volume_20_final"
                     readonly
                     class="w-full"
-                    :ui="{ base: 'tabular-nums read-only:bg-elevated read-only:text-muted' }"
+                    :ui="{ base: 'max-sm:min-h-11 max-sm:text-base tabular-nums read-only:bg-elevated read-only:text-muted' }"
                   />
                 </UFormField>
               </div>
@@ -1268,8 +1310,8 @@ function nomeTanque(id: string | null) {
           </div>
 
           <div class="border-y border-default bg-elevated/40 p-4 text-sm grid gap-4 sm:grid-cols-2">
-            <div class="flex items-center justify-between gap-3">
-              <span class="text-muted">Variação ambiente (L)</span><span class="text-lg font-semibold tabular-nums">{{ derivados.amb != null ? litros(derivados.amb) : '—' }}</span>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-muted">Variação ambiente (L)</span><span class="shrink-0 text-lg font-semibold tabular-nums">{{ derivados.amb != null ? litros(derivados.amb) : '—' }}</span>
             </div>
             <div class="flex items-center justify-between gap-3">
               <span class="text-muted">Variação a 20 °C (L)</span><span class="text-lg font-semibold tabular-nums">{{ derivados.v20 != null ? litros(derivados.v20) : '—' }}</span>
@@ -1283,6 +1325,7 @@ function nomeTanque(id: string | null) {
             <UTextarea
               v-model="form.observacoes"
               class="w-full"
+              :ui="{ base: 'max-sm:min-h-11 max-sm:text-base' }"
             />
           </UFormField>
         </fieldset>
@@ -1292,7 +1335,7 @@ function nomeTanque(id: string | null) {
           <div
             v-if="erroFormulario"
             role="alert"
-            class="rounded-md border border-error/40 bg-error/5 p-3 text-sm"
+            class="max-h-24 overflow-y-auto rounded-md border border-error/40 bg-error/5 p-3 text-sm sm:max-h-none"
           >
             <p class="font-medium text-error">
               {{ erroFormulario }}
@@ -1309,11 +1352,13 @@ function nomeTanque(id: string | null) {
           >
             {{ salvando ? etapaSalvamento : 'Consultando as medições. Aguarde para salvar.' }}
           </p>
-          <div class="flex flex-wrap justify-end gap-2">
+          <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end">
             <UButton
               variant="ghost"
               color="neutral"
               :disabled="salvando"
+              class="max-sm:min-h-11 max-sm:justify-center"
+
               @click="open = false"
             >
               Fechar
@@ -1323,6 +1368,8 @@ function nomeTanque(id: string | null) {
               :disabled="salvando || consultasPendentes"
               variant="outline"
               color="neutral"
+              class="max-sm:min-h-11 max-sm:justify-center"
+
               @click="salvar(false)"
             >
               Salvar pendente
@@ -1331,6 +1378,8 @@ function nomeTanque(id: string | null) {
               :loading="salvando && acaoEmissao"
               :disabled="salvando || consultasPendentes"
               icon="i-lucide-check"
+              class="col-span-2 max-sm:min-h-11 max-sm:justify-center"
+
               @click="salvar(true)"
             >
               Emitir CACL

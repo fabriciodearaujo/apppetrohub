@@ -14,7 +14,7 @@ definePageMeta({ middleware: ['auth'] })
 
 const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
-const toast = useToast()
+const { retorno, notificar, limparRetorno } = useRetornoAcao()
 const route = useRoute()
 
 type MovJoin = {
@@ -73,7 +73,7 @@ const { data: terminais } = await useAsyncData('circ-vg-term', async () => {
   return data
 })
 
-const { data, pending, refresh } = await useAsyncData(
+const { data, pending, error: erroConsulta, refresh } = await useAsyncData(
   'circuito-visao-geral',
   async () => {
     let q = client
@@ -158,7 +158,7 @@ const vendasSelecionadas = computed(() =>
 function conferirCertificadosVendas() {
   if (!vendasSelecionadas.value.length) return
   if (vendasSelecionadas.value.length > 50) {
-    toast.add({ title: 'Selecione até 50 vendas por vez para emitir certificados.', color: 'warning' })
+    notificar({ title: 'Selecione até 50 vendas por vez para emitir certificados.', color: 'warning' })
     return
   }
   return navigateTo({
@@ -206,6 +206,8 @@ function alternarTodasVisiveis() {
 }
 
 async function atualizarSelecionadas(acao: 'avancar' | 'programado') {
+  if (processandoLote.value || avancando.value || pending.value || erroConsulta.value) return
+  limparRetorno()
   if (!selecionadas.value.length) return
   processandoLote.value = true
   try {
@@ -215,7 +217,7 @@ async function atualizarSelecionadas(acao: 'avancar' | 'programado') {
       p_acao: acao
     })
     if (error) throw error
-    toast.add({
+    notificar({
       title: acao === 'avancar'
         ? `${total ?? ids.length} ordens avançadas`
         : `${total ?? ids.length} ordens voltaram para Programado`,
@@ -224,7 +226,7 @@ async function atualizarSelecionadas(acao: 'avancar' | 'programado') {
     selecionadas.value = []
     await refresh()
   } catch (e) {
-    toast.add({
+    notificar({
       title: e instanceof Error ? e.message : 'Não foi possível atualizar as ordens selecionadas.',
       color: 'error'
     })
@@ -234,6 +236,8 @@ async function atualizarSelecionadas(acao: 'avancar' | 'programado') {
 }
 
 async function avancar(o: OrdemRow) {
+  if (processandoLote.value || avancando.value || pending.value || erroConsulta.value) return
+  limparRetorno()
   const atual = Number(statusOrdemCircuito(o) || '1')
   if (atual >= 4) return
   const proximo = String(atual + 1)
@@ -253,7 +257,7 @@ async function avancar(o: OrdemRow) {
       || (movimento.produto_id != null && analise.produto_id === movimento.produto_id)
     ))
     if (pendentes.length) {
-      toast.add({
+      notificar({
         title: o.tipo === 'outro'
           ? 'Emita a análise da transferência e registre o tanque antes de liberar a ordem.'
           : `Emita o certificado e registre o tanque de ${entrada ? 'destino' : 'origem'} antes de liberar a ${entrada ? 'compra' : 'venda'}.`,
@@ -270,19 +274,21 @@ async function avancar(o: OrdemRow) {
     })
     if (error) throw error
 
-    toast.add({
+    notificar({
       title: `#${o.n_controle ?? ''} → ${labelStatusCircuito(proximo)}`,
       color: 'success'
     })
     await refresh()
   } catch (e) {
-    toast.add({ title: e instanceof Error ? e.message : 'Erro ao avançar', color: 'error' })
+    notificar({ title: e instanceof Error ? e.message : 'Erro ao avançar', color: 'error' })
   } finally {
     avancando.value = null
   }
 }
 
 async function voltarFila(o: OrdemRow) {
+  if (processandoLote.value || avancando.value || pending.value || erroConsulta.value) return
+  limparRetorno()
   const status = statusOrdemCircuito(o)
   if (status !== '2' && status !== '3') return
   avancando.value = o.id
@@ -292,9 +298,10 @@ async function voltarFila(o: OrdemRow) {
       p_novo_status: '1'
     })
     if (error) throw error
+    notificar({ title: `Ordem #${o.n_controle ?? ''} voltou para Programado.`, color: 'success' })
     await refresh()
   } catch (e) {
-    toast.add({ title: e instanceof Error ? e.message : 'Erro', color: 'error' })
+    notificar({ title: e instanceof Error ? e.message : 'Erro', color: 'error' })
   } finally {
     avancando.value = null
   }
@@ -303,6 +310,28 @@ async function voltarFila(o: OrdemRow) {
 
 <template>
   <div class="flex flex-col gap-6">
+    <div
+      v-if="retorno"
+      :role="retorno.erro ? 'alert' : 'status'"
+      class="rounded-lg border p-3 text-sm"
+      :class="retorno.erro ? 'border-error/40 bg-error/5' : 'border-success/40 bg-success/5'"
+    >
+      <p class="font-medium">
+        {{ retorno.titulo }}
+      </p>
+      <p
+        v-if="retorno.descricao"
+        class="mt-1"
+      >
+        {{ retorno.descricao }}
+      </p>
+      <p
+        v-if="retorno.erro"
+        class="mt-1 text-muted"
+      >
+        Confira a pendência indicada. Se houve falha de conexão, atualize os dados antes de repetir a ação.
+      </p>
+    </div>
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-semibold">
@@ -389,7 +418,7 @@ async function voltarFila(o: OrdemRow) {
             size="sm"
             variant="ghost"
             color="neutral"
-            :disabled="processandoLote"
+            :disabled="processandoLote || !!avancando || pending || !!erroConsulta"
             @click="selecionadas = []"
           >
             Limpar
@@ -401,7 +430,7 @@ async function voltarFila(o: OrdemRow) {
             size="sm"
             variant="soft"
             icon="i-lucide-files"
-            :disabled="processandoLote"
+            :disabled="processandoLote || !!avancando || pending || !!erroConsulta"
             @click="conferirCertificadosVendas"
           >
             Emitir certificados selecionados ({{ vendasSelecionadas.length }})
@@ -413,6 +442,7 @@ async function voltarFila(o: OrdemRow) {
             color="neutral"
             icon="i-lucide-undo-2"
             :loading="processandoLote"
+            :disabled="processandoLote || !!avancando || pending || !!erroConsulta"
             @click="atualizarSelecionadas('programado')"
           >
             Voltar para Programado
@@ -420,7 +450,7 @@ async function voltarFila(o: OrdemRow) {
           <UButton
             size="sm"
             icon="i-lucide-chevrons-right"
-            :disabled="!selecionadas.length"
+            :disabled="!selecionadas.length || processandoLote || !!avancando || pending || !!erroConsulta"
             :loading="processandoLote"
             @click="atualizarSelecionadas('avancar')"
           >
@@ -430,11 +460,36 @@ async function voltarFila(o: OrdemRow) {
       </div>
     </UCard>
 
+    <p
+      v-if="processandoLote || avancando"
+      role="status"
+      aria-live="polite"
+      class="text-sm text-muted"
+    >
+      {{ processandoLote ? 'Atualizando as ordens selecionadas…' : 'Atualizando a ordem…' }} Aguarde a confirmação.
+    </p>
     <div
       v-if="pending"
       class="text-sm text-muted"
     >
       Carregando…
+    </div>
+    <div
+      v-else-if="erroConsulta"
+      role="alert"
+      class="space-y-3 rounded-lg border border-error/40 p-3"
+    >
+      <p class="text-sm text-error">
+        Não foi possível carregar os dados do Circuito. Confira sua conexão e tente novamente.
+      </p>
+      <UButton
+        color="neutral"
+        variant="outline"
+        :loading="pending"
+        @click="refresh()"
+      >
+        Tentar novamente
+      </UButton>
     </div>
     <div
       v-else
@@ -474,7 +529,7 @@ async function voltarFila(o: OrdemRow) {
               <UCheckbox
                 v-if="Number(statusOrdemCircuito(o) || '1') < 4"
                 :model-value="selecionadas.includes(o.id)"
-                :disabled="processandoLote"
+                :disabled="processandoLote || !!avancando || pending || !!erroConsulta"
                 :aria-label="`Selecionar ordem #${o.n_controle ?? ''}`"
                 @update:model-value="alterarSelecao(o.id, $event)"
               />
@@ -513,7 +568,7 @@ async function voltarFila(o: OrdemRow) {
               v-if="Number(statusOrdemCircuito(o) || '1') < 4"
               size="xs"
               :loading="avancando === o.id"
-              :disabled="processandoLote"
+              :disabled="processandoLote || !!avancando || pending || !!erroConsulta"
               @click="avancar(o)"
             >
               {{ Number(statusOrdemCircuito(o) || '1') === 3 ? 'Liberar' : 'Avançar' }}
@@ -523,7 +578,7 @@ async function voltarFila(o: OrdemRow) {
               size="xs"
               variant="ghost"
               color="neutral"
-              :disabled="avancando === o.id"
+              :disabled="processandoLote || !!avancando || pending || !!erroConsulta"
               @click="voltarFila(o)"
             >
               Voltar

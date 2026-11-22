@@ -9,7 +9,7 @@ definePageMeta({ middleware: ['auth'] })
 
 const client = useSupabaseClient<Database>()
 const auth = useAuthStore()
-const toast = useToast()
+const { retorno, notificar, limparRetorno } = useRetornoAcao()
 
 type Compartimento = {
   capacidadeL: number
@@ -22,6 +22,7 @@ type Compartimento = {
 }
 
 const salvando = ref(false)
+const ordemCriada = ref(false)
 const veiculoId = ref<string | undefined>()
 const placaCavaloAvulsa = ref('')
 const reboqueUmId = ref<string | undefined>()
@@ -242,7 +243,7 @@ function capacidadesDoReboque(posicao: 1 | 2) {
 function usarPlacaNaoCadastrada(valor: string) {
   const placa = normalizarPlaca(valor)
   if (placa.length < 6) {
-    toast.add({ title: 'Informe uma placa válida.', color: 'warning' })
+    notificar({ title: 'Informe uma placa válida.', color: 'warning' })
     return
   }
 
@@ -267,13 +268,13 @@ function selecionarVeiculo(valor: string | undefined) {
 function usarPlacaReboqueNaoCadastrada(valor: string, posicao: 1 | 2) {
   const placa = normalizarPlaca(valor)
   if (placa.length < 6) {
-    toast.add({ title: 'Informe uma placa de reboque válida.', color: 'warning' })
+    notificar({ title: 'Informe uma placa de reboque válida.', color: 'warning' })
     return
   }
 
   const outraPlaca = posicao === 1 ? placaReboqueDois.value : placaReboqueUm.value
   if (outraPlaca && normalizarPlaca(outraPlaca) === placa) {
-    toast.add({ title: 'Este reboque já foi selecionado.', color: 'warning' })
+    notificar({ title: 'Este reboque já foi selecionado.', color: 'warning' })
     return
   }
 
@@ -291,7 +292,7 @@ function usarPlacaReboqueNaoCadastrada(valor: string, posicao: 1 | 2) {
   const placaDoVeiculoSelecionado = Boolean(placaCavalo.value)
     && normalizarPlaca(placaCavalo.value) === placa
   if (cadastradoComoCavalo && !placaDoVeiculoSelecionado) {
-    toast.add({ title: 'Esta placa está cadastrada como veículo/cavalo.', color: 'warning' })
+    notificar({ title: 'Esta placa está cadastrada como veículo/cavalo.', color: 'warning' })
     return
   }
 
@@ -461,32 +462,34 @@ const gruposPorProduto = computed(() => {
 })
 
 async function salvar() {
+  if (salvando.value || ordemCriada.value) return
+  limparRetorno()
   if (form.tipo_op === 'compra' && !form.nota_fiscal.trim()) {
-    toast.add({ title: 'Informe o número da Nota Fiscal.', color: 'warning' })
+    notificar({ title: 'Informe o número da Nota Fiscal.', color: 'warning' })
     return
   }
   if (form.tipo_op === 'compra' && form.sentido !== 'entrada') {
-    toast.add({ title: 'Compra deve ser uma entrada no terminal.', color: 'warning' })
+    notificar({ title: 'Compra deve ser uma entrada no terminal.', color: 'warning' })
     return
   }
   if (form.tipo_op === 'venda' && form.sentido !== 'saida') {
-    toast.add({ title: 'Venda deve ser uma saída do terminal.', color: 'warning' })
+    notificar({ title: 'Venda deve ser uma saída do terminal.', color: 'warning' })
     return
   }
   if (!form.terminal_id) {
-    toast.add({ title: 'Selecione o terminal.', color: 'warning' })
+    notificar({ title: 'Selecione o terminal.', color: 'warning' })
     return
   }
   if (!placaCavalo.value) {
-    toast.add({ title: 'Selecione ou informe a placa do veículo.', color: 'warning' })
+    notificar({ title: 'Selecione ou informe a placa do veículo.', color: 'warning' })
     return
   }
   if (!placasReboques.value.length) {
-    toast.add({ title: 'Selecione ou informe ao menos um reboque.', color: 'warning' })
+    notificar({ title: 'Selecione ou informe ao menos um reboque.', color: 'warning' })
     return
   }
   if (new Set(placasReboques.value.map(normalizarPlaca)).size !== placasReboques.value.length) {
-    toast.add({ title: 'Selecione reboques com placas diferentes.', color: 'warning' })
+    notificar({ title: 'Selecione reboques com placas diferentes.', color: 'warning' })
     return
   }
   const avulsosSemCapacidade = [
@@ -497,7 +500,7 @@ async function salvar() {
     || item.capacidades.some(capacidade => !Number.isFinite(Number(capacidade)) || Number(capacidade) <= 0)
   ))
   if (avulsosSemCapacidade) {
-    toast.add({
+    notificar({
       title: `Informe a capacidade de todos os compartimentos do reboque ${avulsosSemCapacidade.placa}.`,
       color: 'warning'
     })
@@ -507,14 +510,14 @@ async function salvar() {
     !m3ParaLitros(reboque.tanques || []).length
   )
   if (reboqueSemTanque) {
-    toast.add({
+    notificar({
       title: `O reboque ${reboqueSemTanque.placa} não possui compartimentos cadastrados.`,
       color: 'warning'
     })
     return
   }
   if (!preenchidos.value.length) {
-    toast.add({
+    notificar({
       title: 'Preencha ao menos um compartimento (produto e quantidade).',
       color: 'warning'
     })
@@ -524,20 +527,20 @@ async function salvar() {
     c.ativo && (!c.produto_id || !Number.isFinite(Number(c.quantidade_amb)) || Number(c.quantidade_amb) <= 0)
   )
   if (incompleto >= 0) {
-    toast.add({ title: `Preencha o produto e a quantidade do compartimento ${incompleto + 1}, ou desative-o.`, color: 'warning' })
+    notificar({ title: `Preencha o produto e a quantidade do compartimento ${incompleto + 1}, ou desative-o.`, color: 'warning' })
     return
   }
   if (form.tipo_op === 'venda') {
     const semNota = compartimentos.value.findIndex(c => c.ativo && !c.nota_fiscal.trim())
     if (semNota >= 0) {
-      toast.add({ title: `Informe a Nota Fiscal do compartimento ${semNota + 1}.`, color: 'warning' })
+      notificar({ title: `Informe a Nota Fiscal do compartimento ${semNota + 1}.`, color: 'warning' })
       return
     }
     const semCliente = compartimentos.value.findIndex(c =>
       c.ativo && !(c.cliente.trim() || form.destino.trim())
     )
     if (semCliente >= 0) {
-      toast.add({
+      notificar({
         title: `Informe o cliente do compartimento ${semCliente + 1} ou preencha o cliente padrão.`,
         color: 'warning'
       })
@@ -545,18 +548,18 @@ async function salvar() {
     }
     const regraInvalida = compartimentos.value.findIndex(c => c.ativo && c.aditivado && !regraAditivo(c.produto_id))
     if (regraInvalida >= 0) {
-      toast.add({ title: `O produto do compartimento ${regraInvalida + 1} não possui regra de aditivação.`, color: 'warning' })
+      notificar({ title: `O produto do compartimento ${regraInvalida + 1} não possui regra de aditivação.`, color: 'warning' })
       return
     }
   }
   if (gruposPorProduto.value.length > 1 && (form.valor_unit.trim() || form.valor_nf.trim())) {
-    toast.add({ title: 'Para produtos ou clientes diferentes, informe os valores financeiros separadamente em cada ordem.', color: 'warning' })
+    notificar({ title: 'Para produtos ou clientes diferentes, informe os valores financeiros separadamente em cada ordem.', color: 'warning' })
     return
   }
   for (const { c, i } of preenchidos.value) {
     const qAmb = Number(c.quantidade_amb)
     if (qAmb > c.capacidadeL) {
-      toast.add({
+      notificar({
         title: `Tanque ${i + 1}: quantidade acima da capacidade (${c.capacidadeL.toLocaleString('pt-BR')} L).`,
         color: 'warning'
       })
@@ -567,7 +570,7 @@ async function salvar() {
     for (const grupo of gruposPorProduto.value) {
       const quantidadeFiscal = quantidadesFiscais20.value[grupo.produtoId]?.trim() || ''
       if (!quantidadeFiscal) {
-        toast.add({
+        notificar({
           title: `${grupo.nome}: informe o volume fiscal total a 20 °C.`,
           color: 'warning'
         })
@@ -575,7 +578,7 @@ async function salvar() {
       }
       const qVinte = Number(quantidadeFiscal)
       if (!Number.isFinite(qVinte) || qVinte <= 0) {
-        toast.add({
+        notificar({
           title: `${grupo.nome}: informe um volume fiscal total a 20 °C válido.`,
           color: 'warning'
         })
@@ -643,7 +646,8 @@ async function salvar() {
     })
     if (error) throw error
 
-    toast.add({
+    ordemCriada.value = true
+    notificar({
       title: ordens?.length === 1
         ? `Ordem #${ordens[0]?.n_controle ?? ''} criada`
         : `${ordens?.length ?? 0} ordens criadas por produto, cliente e aditivação`,
@@ -653,8 +657,8 @@ async function salvar() {
   } catch (e) {
     const mensagem = e && typeof e === 'object' && 'message' in e && typeof e.message === 'string'
       ? e.message
-      : 'Erro ao salvar'
-    toast.add({ title: mensagem, color: 'error' })
+      : 'Não foi possível criar a ordem.'
+    notificar({ title: ordemCriada.value ? 'Ordem criada, mas não foi possível abrir a Visão geral. Acesse-a pelo botão abaixo; não crie novamente.' : mensagem, color: 'error' })
   } finally {
     salvando.value = false
   }
@@ -663,462 +667,498 @@ async function salvar() {
 
 <template>
   <div class="flex w-full max-w-6xl flex-col gap-6">
-    <UAlert
-      v-if="erroProdutos"
-      color="error"
-      title="Não foi possível carregar os produtos permitidos neste terminal. Atualize a página."
-    />
-    <div class="flex flex-wrap items-center justify-between gap-3">
-      <div>
-        <h1 class="text-2xl font-semibold">
-          Criar ordem
-        </h1>
-        <p class="text-sm text-muted mt-1">
-          Entrada ou saída por produto. A análise é emitida durante a etapa operacional da ordem.
-        </p>
-      </div>
-      <UButton
-        to="/circuito/visao-geral"
-        variant="ghost"
-        color="neutral"
-        icon="i-lucide-arrow-left"
+    <div
+      v-if="retorno"
+      :role="retorno.erro ? 'alert' : 'status'"
+      class="rounded-lg border p-3 text-sm"
+      :class="retorno.erro ? 'border-error/40 bg-error/5' : 'border-success/40 bg-success/5'"
+    >
+      <p class="font-medium">
+        {{ retorno.titulo }}
+      </p>
+      <p
+        v-if="retorno.descricao"
+        class="mt-1"
       >
-        Voltar
-      </UButton>
+        {{ retorno.descricao }}
+      </p>
+      <p
+        v-if="retorno.erro"
+        class="mt-1 text-muted"
+      >
+        Os campos foram mantidos. Corrija o que foi indicado. Se a conexão caiu durante o envio, confira a Visão geral antes de criar novamente.
+      </p>
     </div>
-
-    <UCard>
-      <div class="grid gap-4 md:grid-cols-2">
-        <UFormField
-          label="Sentido"
-          required
-        >
-          <USelect
-            v-model="form.sentido"
-            :items="sentidoItems"
-            :disabled="sentidoComercialBloqueado"
-            class="w-full"
-          />
-        </UFormField>
-        <UFormField
-          label="Tipo"
-          required
-        >
-          <USelect
-            v-model="form.tipo_op"
-            :items="tipoOpItems"
-            class="w-full"
-          />
-        </UFormField>
-        <UFormField
-          label="Data"
-          required
-        >
-          <UInput
-            v-model="form.data_ordem"
-            type="date"
-            class="w-full"
-          />
-        </UFormField>
-        <UFormField
-          label="Veículo / cavalo"
-          help="Se a placa não estiver cadastrada, ela será incluída automaticamente na Gestão de Frota ao criar a ordem."
-          required
-        >
-          <UInputMenu
-            :model-value="veiculoId"
-            :items="veiculoItems"
-            value-key="value"
-            create-item
-            placeholder="Digite a placa"
-            class="w-full"
-            @update:model-value="selecionarVeiculo"
-            @create="usarPlacaNaoCadastrada"
-          >
-            <template #create-item-label="{ item }">
-              Usar placa {{ normalizarPlaca(item) }}
-            </template>
-          </UInputMenu>
-        </UFormField>
-        <UFormField
-          label="Reboque 1"
-          help="Placas e compartimentos novos serão cadastrados automaticamente. Aceita a mesma placa do veículo quando for truck/veículo rígido."
-        >
-          <UInputMenu
-            :model-value="reboqueUmId"
-            :items="reboqueUmItems"
-            value-key="value"
-            clear
-            create-item
-            placeholder="Digite a placa"
-            class="w-full"
-            @update:model-value="selecionarReboqueUm"
-            @create="usarPlacaReboqueUm"
-          >
-            <template #create-item-label="{ item }">
-              Usar placa {{ normalizarPlaca(item) }}
-            </template>
-          </UInputMenu>
-        </UFormField>
-        <UFormField
-          label="Reboque 2"
-          help="Opcional; aceita placa não cadastrada."
-        >
-          <UInputMenu
-            :model-value="reboqueDoisId"
-            :items="reboqueDoisItems"
-            value-key="value"
-            clear
-            create-item
-            placeholder="Digite a placa"
-            class="w-full"
-            @update:model-value="selecionarReboqueDois"
-            @create="usarPlacaReboqueDois"
-          >
-            <template #create-item-label="{ item }">
-              Usar placa {{ normalizarPlaca(item) }}
-            </template>
-          </UInputMenu>
-        </UFormField>
-        <UFormField
-          label="Terminal"
-          required
-        >
-          <USelect
-            v-model="form.terminal_id"
-            :items="terminalItems"
-            class="w-full"
-          />
-        </UFormField>
-        <UFormField label="Empresa">
-          <USelect
-            v-model="form.empresa_id"
-            :items="empresaItems"
-            placeholder="Opcional"
-            class="w-full"
-          />
-        </UFormField>
-        <UFormField
-          v-if="form.sentido === 'entrada'"
-          label="Origem"
-        >
-          <UInput
-            v-model="form.origem"
-            class="w-full"
-          />
-        </UFormField>
-        <UFormField
-          v-else-if="form.tipo_op === 'venda'"
-          label="Cliente padrão"
-          help="Opcional. Preenche as bocas que ficarem sem cliente individual."
-        >
-          <ClienteBusca
-            v-model="form.destino"
-            placeholder="Use quando todas ou várias bocas forem do mesmo cliente"
-            class="w-full"
-          />
-        </UFormField>
-        <UFormField
-          v-else
-          label="Destino"
-        >
-          <UInput
-            v-model="form.destino"
-            class="w-full"
-          />
-        </UFormField>
-      </div>
-      <div class="mt-4">
-        <UCheckbox
-          v-model="form.veic_parcial"
-          label="Veículo parcial (nem todos os tanques)"
-        />
-      </div>
-    </UCard>
-
-    <UCard v-if="placaReboqueUmAvulsa || placaReboqueDoisAvulsa">
-      <div class="flex flex-col gap-5">
+    <p
+      v-if="salvando"
+      role="status"
+      aria-live="polite"
+      class="text-sm text-muted"
+    >
+      Criando as ordens e cadastrando a frota. Aguarde…
+    </p>
+    <fieldset
+      :disabled="salvando || ordemCriada"
+      :aria-busy="salvando"
+      class="m-0 flex min-w-0 flex-col gap-6 border-0 p-0"
+    >
+      <UAlert
+        v-if="erroProdutos"
+        color="error"
+        title="Não foi possível carregar os produtos permitidos neste terminal. Atualize a página."
+      />
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 class="font-medium">
-            Compartimentos dos reboques não cadastrados
-          </h2>
-          <p class="mt-1 text-sm text-muted">
-            Informe a capacidade de cada compartimento para montar a ordem corretamente.
-            Ao criar a ordem, o reboque e o conjunto também serão salvos na Gestão de Frota.
+          <h1 class="text-2xl font-semibold">
+            Criar ordem
+          </h1>
+          <p class="text-sm text-muted mt-1">
+            Entrada ou saída por produto. A análise é emitida durante a etapa operacional da ordem.
           </p>
         </div>
-
-        <div
-          v-if="placaReboqueUmAvulsa"
-          class="flex flex-col gap-3 rounded-lg border border-default p-4"
+        <UButton
+          to="/circuito/visao-geral"
+          variant="ghost"
+          color="neutral"
+          icon="i-lucide-arrow-left"
         >
-          <div class="flex items-center justify-between gap-3">
-            <span class="text-sm font-medium">Reboque {{ placaReboqueUmAvulsa }}</span>
-            <UButton
-              size="xs"
-              variant="soft"
-              icon="i-lucide-plus"
-              @click="adicionarCompartimentoAvulso(1)"
-            >
-              Compartimento
-            </UButton>
-          </div>
-          <div
-            v-for="(_, indice) in capacidadesReboqueUmAvulso"
-            :key="indice"
-            class="flex items-end gap-2"
-          >
-            <UFormField
-              :label="`Capacidade do compartimento ${indice + 1} (L)`"
-              required
-              class="flex-1"
-            >
-              <LitrosInput
-                v-model="capacidadesReboqueUmAvulso[indice]"
-                class="w-full"
-              />
-            </UFormField>
-            <UButton
-              v-if="capacidadesReboqueUmAvulso.length > 1"
-              color="error"
-              variant="ghost"
-              icon="i-lucide-trash-2"
-              aria-label="Remover compartimento"
-              @click="removerCompartimentoAvulso(1, indice)"
-            />
-          </div>
-        </div>
-
-        <div
-          v-if="placaReboqueDoisAvulsa"
-          class="flex flex-col gap-3 rounded-lg border border-default p-4"
-        >
-          <div class="flex items-center justify-between gap-3">
-            <span class="text-sm font-medium">Reboque {{ placaReboqueDoisAvulsa }}</span>
-            <UButton
-              size="xs"
-              variant="soft"
-              icon="i-lucide-plus"
-              @click="adicionarCompartimentoAvulso(2)"
-            >
-              Compartimento
-            </UButton>
-          </div>
-          <div
-            v-for="(_, indice) in capacidadesReboqueDoisAvulso"
-            :key="indice"
-            class="flex items-end gap-2"
-          >
-            <UFormField
-              :label="`Capacidade do compartimento ${indice + 1} (L)`"
-              required
-              class="flex-1"
-            >
-              <LitrosInput
-                v-model="capacidadesReboqueDoisAvulso[indice]"
-                class="w-full"
-              />
-            </UFormField>
-            <UButton
-              v-if="capacidadesReboqueDoisAvulso.length > 1"
-              color="error"
-              variant="ghost"
-              icon="i-lucide-trash-2"
-              aria-label="Remover compartimento"
-              @click="removerCompartimentoAvulso(2, indice)"
-            />
-          </div>
-        </div>
+          Voltar
+        </UButton>
       </div>
-    </UCard>
 
-    <CircuitoCompartimentosVeiculo
-      v-model:compartimentos="compartimentos"
-      :placa="placasSelecionadas.join(' / ')"
-    >
-      <template #default="{ compartimento: c }">
-        <div class="grid gap-3 md:grid-cols-2">
+      <UCard>
+        <div class="grid gap-4 md:grid-cols-2">
           <UFormField
-            label="Produto"
+            label="Sentido"
             required
-            class="md:col-span-2"
           >
             <USelect
-              v-model="c.produto_id"
-              :items="produtoItems"
+              v-model="form.sentido"
+              :items="sentidoItems"
+              :disabled="sentidoComercialBloqueado"
               class="w-full"
             />
           </UFormField>
           <UFormField
-            label="Qtd ambiente (L)"
+            label="Tipo"
             required
           >
-            <LitrosInput
-              v-model="c.quantidade_amb"
+            <USelect
+              v-model="form.tipo_op"
+              :items="tipoOpItems"
               class="w-full"
             />
           </UFormField>
           <UFormField
-            v-if="form.tipo_op === 'venda' && regraAditivo(c.produto_id)"
-            label="Aditivação"
-            :help="regraAditivo(c.produto_id)?.padrao_aditivado
-              ? 'Este produto é sempre aditivado.'
-              : 'Desmarcado = comum. A dosagem só é baixada quando o carregamento for confirmado.'"
-          >
-            <UCheckbox
-              v-model="c.aditivado"
-              label="Aditivado"
-              :disabled="regraAditivo(c.produto_id)?.padrao_aditivado"
-            />
-          </UFormField>
-          <UFormField
-            v-if="form.tipo_op === 'venda'"
-            label="Cliente desta boca"
-            :help="form.destino.trim() ? `Em branco usa: ${form.destino.trim()}` : undefined"
-            :required="!form.destino.trim()"
-          >
-            <ClienteBusca
-              v-model="c.cliente"
-              placeholder="Informe o cliente"
-              class="w-full"
-            />
-          </UFormField>
-          <UFormField
-            v-if="form.tipo_op === 'venda'"
-            label="NF desta boca"
+            label="Data"
             required
-            help="Repita o número se a mesma NF cobrir mais de uma boca."
           >
             <UInput
-              v-model="c.nota_fiscal"
-              placeholder="Número da NF"
+              v-model="form.data_ordem"
+              type="date"
               class="w-full"
             />
-            <UButton
-              variant="link"
-              size="xs"
-              :disabled="!c.nota_fiscal.trim()"
-              @click="compartimentos.forEach(outro => { if (outro.ativo && !outro.nota_fiscal.trim()) outro.nota_fiscal = c.nota_fiscal.trim() })"
+          </UFormField>
+          <UFormField
+            label="Veículo / cavalo"
+            help="Se a placa não estiver cadastrada, ela será incluída automaticamente na Gestão de Frota ao criar a ordem."
+            required
+          >
+            <UInputMenu
+              :model-value="veiculoId"
+              :items="veiculoItems"
+              value-key="value"
+              create-item
+              placeholder="Digite a placa"
+              class="w-full"
+              @update:model-value="selecionarVeiculo"
+              @create="usarPlacaNaoCadastrada"
             >
-              Copiar para bocas sem NF
-            </UButton>
+              <template #create-item-label="{ item }">
+                Usar placa {{ normalizarPlaca(item) }}
+              </template>
+            </UInputMenu>
+          </UFormField>
+          <UFormField
+            label="Reboque 1"
+            help="Placas e compartimentos novos serão cadastrados automaticamente. Aceita a mesma placa do veículo quando for truck/veículo rígido."
+          >
+            <UInputMenu
+              :model-value="reboqueUmId"
+              :items="reboqueUmItems"
+              value-key="value"
+              clear
+              create-item
+              placeholder="Digite a placa"
+              class="w-full"
+              @update:model-value="selecionarReboqueUm"
+              @create="usarPlacaReboqueUm"
+            >
+              <template #create-item-label="{ item }">
+                Usar placa {{ normalizarPlaca(item) }}
+              </template>
+            </UInputMenu>
+          </UFormField>
+          <UFormField
+            label="Reboque 2"
+            help="Opcional; aceita placa não cadastrada."
+          >
+            <UInputMenu
+              :model-value="reboqueDoisId"
+              :items="reboqueDoisItems"
+              value-key="value"
+              clear
+              create-item
+              placeholder="Digite a placa"
+              class="w-full"
+              @update:model-value="selecionarReboqueDois"
+              @create="usarPlacaReboqueDois"
+            >
+              <template #create-item-label="{ item }">
+                Usar placa {{ normalizarPlaca(item) }}
+              </template>
+            </UInputMenu>
+          </UFormField>
+          <UFormField
+            label="Terminal"
+            required
+          >
+            <USelect
+              v-model="form.terminal_id"
+              :items="terminalItems"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField label="Empresa">
+            <USelect
+              v-model="form.empresa_id"
+              :items="empresaItems"
+              placeholder="Opcional"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField
+            v-if="form.sentido === 'entrada'"
+            label="Origem"
+          >
+            <UInput
+              v-model="form.origem"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField
+            v-else-if="form.tipo_op === 'venda'"
+            label="Cliente padrão"
+            help="Opcional. Preenche as bocas que ficarem sem cliente individual."
+          >
+            <ClienteBusca
+              v-model="form.destino"
+              placeholder="Use quando todas ou várias bocas forem do mesmo cliente"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField
+            v-else
+            label="Destino"
+          >
+            <UInput
+              v-model="form.destino"
+              class="w-full"
+            />
           </UFormField>
         </div>
-      </template>
-    </CircuitoCompartimentosVeiculo>
+        <div class="mt-4">
+          <UCheckbox
+            v-model="form.veic_parcial"
+            label="Veículo parcial (nem todos os tanques)"
+          />
+        </div>
+      </UCard>
 
-    <UCard v-if="gruposPorProduto.length">
-      <h2 class="font-medium mb-2">
-        Ordens que serão criadas
-      </h2>
-      <p
-        v-for="grupo in gruposPorProduto"
-        :key="grupo.chave"
-        class="text-sm text-muted"
+      <UCard v-if="placaReboqueUmAvulsa || placaReboqueDoisAvulsa">
+        <div class="flex flex-col gap-5">
+          <div>
+            <h2 class="font-medium">
+              Compartimentos dos reboques não cadastrados
+            </h2>
+            <p class="mt-1 text-sm text-muted">
+              Informe a capacidade de cada compartimento para montar a ordem corretamente.
+              Ao criar a ordem, o reboque e o conjunto também serão salvos na Gestão de Frota.
+            </p>
+          </div>
+
+          <div
+            v-if="placaReboqueUmAvulsa"
+            class="flex flex-col gap-3 rounded-lg border border-default p-4"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-sm font-medium">Reboque {{ placaReboqueUmAvulsa }}</span>
+              <UButton
+                size="xs"
+                variant="soft"
+                icon="i-lucide-plus"
+                @click="adicionarCompartimentoAvulso(1)"
+              >
+                Compartimento
+              </UButton>
+            </div>
+            <div
+              v-for="(_, indice) in capacidadesReboqueUmAvulso"
+              :key="indice"
+              class="flex items-end gap-2"
+            >
+              <UFormField
+                :label="`Capacidade do compartimento ${indice + 1} (L)`"
+                required
+                class="flex-1"
+              >
+                <LitrosInput
+                  v-model="capacidadesReboqueUmAvulso[indice]"
+                  class="w-full"
+                />
+              </UFormField>
+              <UButton
+                v-if="capacidadesReboqueUmAvulso.length > 1"
+                color="error"
+                variant="ghost"
+                icon="i-lucide-trash-2"
+                aria-label="Remover compartimento"
+                @click="removerCompartimentoAvulso(1, indice)"
+              />
+            </div>
+          </div>
+
+          <div
+            v-if="placaReboqueDoisAvulsa"
+            class="flex flex-col gap-3 rounded-lg border border-default p-4"
+          >
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-sm font-medium">Reboque {{ placaReboqueDoisAvulsa }}</span>
+              <UButton
+                size="xs"
+                variant="soft"
+                icon="i-lucide-plus"
+                @click="adicionarCompartimentoAvulso(2)"
+              >
+                Compartimento
+              </UButton>
+            </div>
+            <div
+              v-for="(_, indice) in capacidadesReboqueDoisAvulso"
+              :key="indice"
+              class="flex items-end gap-2"
+            >
+              <UFormField
+                :label="`Capacidade do compartimento ${indice + 1} (L)`"
+                required
+                class="flex-1"
+              >
+                <LitrosInput
+                  v-model="capacidadesReboqueDoisAvulso[indice]"
+                  class="w-full"
+                />
+              </UFormField>
+              <UButton
+                v-if="capacidadesReboqueDoisAvulso.length > 1"
+                color="error"
+                variant="ghost"
+                icon="i-lucide-trash-2"
+                aria-label="Remover compartimento"
+                @click="removerCompartimentoAvulso(2, indice)"
+              />
+            </div>
+          </div>
+        </div>
+      </UCard>
+
+      <CircuitoCompartimentosVeiculo
+        v-model:compartimentos="compartimentos"
+        :placa="placasSelecionadas.join(' / ')"
       >
-        {{ grupo.nome }}<template v-if="grupo.cliente">
-          · {{ grupo.cliente }}
+        <template #default="{ compartimento: c }">
+          <div class="grid gap-3 md:grid-cols-2">
+            <UFormField
+              label="Produto"
+              required
+              class="md:col-span-2"
+            >
+              <USelect
+                v-model="c.produto_id"
+                :items="produtoItems"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField
+              label="Qtd ambiente (L)"
+              required
+            >
+              <LitrosInput
+                v-model="c.quantidade_amb"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField
+              v-if="form.tipo_op === 'venda' && regraAditivo(c.produto_id)"
+              label="Aditivação"
+              :help="regraAditivo(c.produto_id)?.padrao_aditivado
+                ? 'Este produto é sempre aditivado.'
+                : 'Desmarcado = comum. A dosagem só é baixada quando o carregamento for confirmado.'"
+            >
+              <UCheckbox
+                v-model="c.aditivado"
+                label="Aditivado"
+                :disabled="regraAditivo(c.produto_id)?.padrao_aditivado"
+              />
+            </UFormField>
+            <UFormField
+              v-if="form.tipo_op === 'venda'"
+              label="Cliente desta boca"
+              :help="form.destino.trim() ? `Em branco usa: ${form.destino.trim()}` : undefined"
+              :required="!form.destino.trim()"
+            >
+              <ClienteBusca
+                v-model="c.cliente"
+                placeholder="Informe o cliente"
+                class="w-full"
+              />
+            </UFormField>
+            <UFormField
+              v-if="form.tipo_op === 'venda'"
+              label="NF desta boca"
+              required
+              help="Repita o número se a mesma NF cobrir mais de uma boca."
+            >
+              <UInput
+                v-model="c.nota_fiscal"
+                placeholder="Número da NF"
+                class="w-full"
+              />
+              <UButton
+                variant="link"
+                size="xs"
+                :disabled="!c.nota_fiscal.trim()"
+                @click="compartimentos.forEach(outro => { if (outro.ativo && !outro.nota_fiscal.trim()) outro.nota_fiscal = c.nota_fiscal.trim() })"
+              >
+                Copiar para bocas sem NF
+              </UButton>
+            </UFormField>
+          </div>
         </template>
-        · compartimento{{ grupo.numeros.length > 1 ? 's' : '' }}
-        {{ grupo.numeros.join(' e ') }} · {{ grupo.quantidade.toLocaleString('pt-BR') }} L
-        <template v-if="form.tipo_op === 'venda'">
-          · NF {{ grupo.notaFiscal || 'pendente' }}
-        </template>
-        <template v-if="grupo.aditivado">
-          · aditivado · previsão {{ grupo.aditivoLitros.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) }} L de aditivo
-        </template>
-      </p>
-      <div
-        v-if="form.tipo_op === 'compra'"
-        class="mt-4 grid gap-4 md:grid-cols-2"
-      >
-        <UFormField
+      </CircuitoCompartimentosVeiculo>
+
+      <UCard v-if="gruposPorProduto.length">
+        <h2 class="font-medium mb-2">
+          Ordens que serão criadas
+        </h2>
+        <p
           v-for="grupo in gruposPorProduto"
-          :key="`fiscal-${grupo.chave}`"
-          :label="`Volume fiscal total a 20 °C — ${grupo.nome} (L)`"
-          required
-          :help="grupo.numeros.length > 1
-            ? `Valor total da nota para os compartimentos ${grupo.numeros.join(' e ')}. Não repita por compartimento.`
-            : `Valor da nota para o compartimento ${grupo.numeros[0]}.`"
+          :key="grupo.chave"
+          class="text-sm text-muted"
         >
-          <LitrosInput
-            v-model="quantidadesFiscais20[grupo.produtoId]"
-            class="w-full"
-          />
-        </UFormField>
-      </div>
-      <p
-        v-if="gruposPorProduto.length > 1"
-        class="mt-2 text-xs text-muted"
-      >
-        Produtos, clientes, tipos de aditivação ou NFs diferentes geram ordens separadas. Bocas com os mesmos dados permanecem juntas.
-      </p>
-    </UCard>
-
-    <UCard>
-      <h2 class="font-medium mb-4">
-        Nota fiscal
-      </h2>
-      <div class="grid gap-4 md:grid-cols-2">
-        <UFormField
-          v-if="form.tipo_op !== 'venda'"
-          label="Número da Nota Fiscal"
-          :required="['compra', 'venda'].includes(form.tipo_op)"
-          help="Obrigatório para compras e vendas. O texto informado será vinculado a todas as ordens deste lançamento."
+          {{ grupo.nome }}<template v-if="grupo.cliente">
+            · {{ grupo.cliente }}
+          </template>
+          · compartimento{{ grupo.numeros.length > 1 ? 's' : '' }}
+          {{ grupo.numeros.join(' e ') }} · {{ grupo.quantidade.toLocaleString('pt-BR') }} L
+          <template v-if="form.tipo_op === 'venda'">
+            · NF {{ grupo.notaFiscal || 'pendente' }}
+          </template>
+          <template v-if="grupo.aditivado">
+            · aditivado · previsão {{ grupo.aditivoLitros.toLocaleString('pt-BR', { maximumFractionDigits: 3 }) }} L de aditivo
+          </template>
+        </p>
+        <div
+          v-if="form.tipo_op === 'compra'"
+          class="mt-4 grid gap-4 md:grid-cols-2"
         >
-          <UInput
-            v-model="form.nota_fiscal"
-            class="w-full"
-          />
-        </UFormField>
-        <UFormField label="Emissão">
-          <UInput
-            v-model="form.data_emissao"
-            type="date"
-            class="w-full"
-          />
-        </UFormField>
-        <UFormField label="Valor unitário">
-          <UInput
-            v-model="form.valor_unit"
-            type="number"
-            step="0.0001"
-            class="w-full"
-          />
-        </UFormField>
-        <UFormField label="Valor NF">
-          <UInput
-            v-model="form.valor_nf"
-            type="number"
-            step="0.01"
-            class="w-full"
-          />
-        </UFormField>
-      </div>
-      <p
-        v-if="preenchidos.length"
-        class="mt-3 text-xs text-muted"
-      >
-        Total dos compartimentos: {{ totalAmb.toLocaleString('pt-BR') }} L ambiente
-      </p>
-      <p
-        v-if="gruposPorProduto.length > 1"
-        class="mt-2 text-xs text-muted"
-      >
-        Nas vendas, as ordens são separadas por produto, cliente, aditivação e NF de cada boca. Nas compras, a NF informada é vinculada a cada ordem com sua quantidade. Informe valores financeiros separadamente em cada ordem.
-      </p>
-    </UCard>
+          <UFormField
+            v-for="grupo in gruposPorProduto"
+            :key="`fiscal-${grupo.chave}`"
+            :label="`Volume fiscal total a 20 °C — ${grupo.nome} (L)`"
+            required
+            :help="grupo.numeros.length > 1
+              ? `Valor total da nota para os compartimentos ${grupo.numeros.join(' e ')}. Não repita por compartimento.`
+              : `Valor da nota para o compartimento ${grupo.numeros[0]}.`"
+          >
+            <LitrosInput
+              v-model="quantidadesFiscais20[grupo.produtoId]"
+              class="w-full"
+            />
+          </UFormField>
+        </div>
+        <p
+          v-if="gruposPorProduto.length > 1"
+          class="mt-2 text-xs text-muted"
+        >
+          Produtos, clientes, tipos de aditivação ou NFs diferentes geram ordens separadas. Bocas com os mesmos dados permanecem juntas.
+        </p>
+      </UCard>
 
+      <UCard>
+        <h2 class="font-medium mb-4">
+          Nota fiscal
+        </h2>
+        <div class="grid gap-4 md:grid-cols-2">
+          <UFormField
+            v-if="form.tipo_op !== 'venda'"
+            label="Número da Nota Fiscal"
+            :required="['compra', 'venda'].includes(form.tipo_op)"
+            help="Obrigatório para compras e vendas. O texto informado será vinculado a todas as ordens deste lançamento."
+          >
+            <UInput
+              v-model="form.nota_fiscal"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField label="Emissão">
+            <UInput
+              v-model="form.data_emissao"
+              type="date"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField label="Valor unitário">
+            <UInput
+              v-model="form.valor_unit"
+              type="number"
+              step="0.0001"
+              class="w-full"
+            />
+          </UFormField>
+          <UFormField label="Valor NF">
+            <UInput
+              v-model="form.valor_nf"
+              type="number"
+              step="0.01"
+              class="w-full"
+            />
+          </UFormField>
+        </div>
+        <p
+          v-if="preenchidos.length"
+          class="mt-3 text-xs text-muted"
+        >
+          Total dos compartimentos: {{ totalAmb.toLocaleString('pt-BR') }} L ambiente
+        </p>
+        <p
+          v-if="gruposPorProduto.length > 1"
+          class="mt-2 text-xs text-muted"
+        >
+          Nas vendas, as ordens são separadas por produto, cliente, aditivação e NF de cada boca. Nas compras, a NF informada é vinculada a cada ordem com sua quantidade. Informe valores financeiros separadamente em cada ordem.
+        </p>
+      </UCard>
+    </fieldset>
     <div class="flex justify-end gap-2">
       <UButton
         to="/circuito/visao-geral"
         variant="ghost"
         color="neutral"
       >
-        Cancelar
+        {{ ordemCriada ? 'Ir para Visão geral' : 'Cancelar' }}
       </UButton>
       <UButton
         :loading="salvando"
+        :disabled="salvando || ordemCriada"
         icon="i-lucide-check"
         @click="salvar"
       >

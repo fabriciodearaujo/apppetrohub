@@ -17,7 +17,7 @@ const { data: terminais } = await useAsyncData('radar-term', async () => {
   return data
 })
 
-const { data, pending } = await useAsyncData(
+const { data, pending, error: erroConsulta, refresh } = await useAsyncData(
   'circuito-radar',
   async () => {
     let q = client
@@ -110,6 +110,23 @@ const cards = computed(() =>
       class="text-sm text-muted"
     >
       Carregando…
+    </div>
+    <div
+      v-else-if="erroConsulta"
+      role="alert"
+      class="space-y-3 rounded-lg border border-error/40 p-3"
+    >
+      <p class="text-sm text-error">
+        Não foi possível carregar os dados do Circuito. Confira sua conexão e tente novamente.
+      </p>
+      <UButton
+        color="neutral"
+        variant="outline"
+        :loading="pending"
+        @click="refresh()"
+      >
+        Tentar novamente
+      </UButton>
     </div>
     <div
       v-else

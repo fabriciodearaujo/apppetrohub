@@ -52,7 +52,7 @@ const { data: terminais } = await useAsyncData('acomp-term', async () => {
   return data
 })
 
-const { data, pending, refresh } = await useAsyncData(
+const { data, pending, error: erroConsulta, refresh } = await useAsyncData(
   () => `acomp-${baseId}-${status.value}-${dataFiltro.value}`,
   async () => {
     let q = client
@@ -128,6 +128,7 @@ function volume(o: OrdemRow) {
           variant="soft"
           color="neutral"
           icon="i-lucide-refresh-cw"
+          :loading="pending"
           @click="refresh()"
         >
           Atualizar
@@ -181,6 +182,23 @@ function volume(o: OrdemRow) {
         class="text-sm text-muted"
       >
         Carregando…
+      </div>
+      <div
+        v-else-if="erroConsulta"
+        role="alert"
+        class="space-y-3 rounded-lg border border-error/40 p-3"
+      >
+        <p class="text-sm text-error">
+          Não foi possível carregar os dados do Circuito. Confira sua conexão e tente novamente.
+        </p>
+        <UButton
+          color="neutral"
+          variant="outline"
+          :loading="pending"
+          @click="refresh()"
+        >
+          Tentar novamente
+        </UButton>
       </div>
       <div
         v-else-if="!filtradas.length"

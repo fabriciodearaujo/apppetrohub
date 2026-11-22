@@ -16,7 +16,7 @@ definePageMeta({ middleware: ['auth'] })
 
 const route = useRoute()
 const client = useSupabaseClient<Database>()
-const toast = useToast()
+const { retorno, notificar, limparRetorno } = useRetornoAcao()
 
 const id = computed(() => String(route.params.id))
 
@@ -29,7 +29,7 @@ type Analise = Database['public']['Tables']['ordens_analises']['Row']
 
 const avancando = ref(false)
 
-const { data, pending, refresh } = await useAsyncData(
+const { data, pending, error: erroConsulta, refresh } = await useAsyncData(
   () => `circuito-ordem-${id.value}`,
   async () => {
     const { data: ordem, error } = await client.from('ordens').select('*').eq('id', id.value).single()
@@ -109,6 +109,8 @@ const statusAtual = computed(() => data.value?.ordem
 )
 
 async function avancar() {
+  if (avancando.value || pending.value || erroConsulta.value) return
+  limparRetorno()
   const o = data.value?.ordem
   if (!o) return
   const prox = proximoStatus(statusOrdemCircuito(o))
@@ -129,7 +131,7 @@ async function avancar() {
       || (movimento.produto_id != null && analise.produto_id === movimento.produto_id)
     ))
     if (pendentes.length) {
-      toast.add({
+      notificar({
         title: o.tipo === 'outro'
           ? 'Emita a análise da transferência e registre o tanque antes de liberar a ordem.'
           : `Emita o certificado e registre o tanque de ${entrada ? 'destino' : 'origem'} antes de liberar a ${entrada ? 'compra' : 'venda'}.`,
@@ -145,10 +147,10 @@ async function avancar() {
       p_novo_status: prox
     })
     if (error) throw error
-    toast.add({ title: `Status → ${labelStatusCircuito(prox)}`, color: 'success' })
+    notificar({ title: `Status → ${labelStatusCircuito(prox)}`, color: 'success' })
     await refresh()
   } catch (e) {
-    toast.add({ title: e instanceof Error ? e.message : 'Erro', color: 'error' })
+    notificar({ title: e instanceof Error ? e.message : 'Erro', color: 'error' })
   } finally {
     avancando.value = false
   }
@@ -157,6 +159,28 @@ async function avancar() {
 
 <template>
   <div class="flex flex-col gap-6 max-w-4xl">
+    <div
+      v-if="retorno"
+      :role="retorno.erro ? 'alert' : 'status'"
+      class="rounded-lg border p-3 text-sm"
+      :class="retorno.erro ? 'border-error/40 bg-error/5' : 'border-success/40 bg-success/5'"
+    >
+      <p class="font-medium">
+        {{ retorno.titulo }}
+      </p>
+      <p
+        v-if="retorno.descricao"
+        class="mt-1"
+      >
+        {{ retorno.descricao }}
+      </p>
+      <p
+        v-if="retorno.erro"
+        class="mt-1 text-muted"
+      >
+        Confira a pendência indicada. Se houve falha de conexão, atualize os dados antes de repetir a ação.
+      </p>
+    </div>
     <div class="flex flex-wrap items-center justify-between gap-3">
       <div>
         <h1 class="text-2xl font-semibold">
@@ -178,10 +202,11 @@ async function avancar() {
         <UButton
           v-if="data?.ordem && proximoStatus(statusAtual)"
           :loading="avancando"
+          :disabled="avancando || pending || !!erroConsulta"
           icon="i-lucide-arrow-right"
           @click="avancar"
         >
-          Avançar
+          {{ avancando ? 'Atualizando…' : 'Avançar' }}
         </UButton>
       </div>
     </div>
@@ -191,6 +216,23 @@ async function avancar() {
       class="text-sm text-muted"
     >
       Carregando…
+    </div>
+    <div
+      v-else-if="erroConsulta"
+      role="alert"
+      class="space-y-3 rounded-lg border border-error/40 p-3"
+    >
+      <p class="text-sm text-error">
+        Não foi possível carregar os dados do Circuito. Confira sua conexão e tente novamente.
+      </p>
+      <UButton
+        color="neutral"
+        variant="outline"
+        :loading="pending"
+        @click="refresh()"
+      >
+        Tentar novamente
+      </UButton>
     </div>
 
     <template v-else-if="data?.ordem">

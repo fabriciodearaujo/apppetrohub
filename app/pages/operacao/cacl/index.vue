@@ -47,6 +47,15 @@ const terminalId = ref<string | undefined>(auth.usuario?.terminalId || undefined
 const statusFiltro = ref<string | undefined>()
 const open = ref(false)
 const salvando = ref(false)
+const erroFormulario = ref('')
+const etapaSalvamento = ref('')
+const acaoEmissao = ref(false)
+const consultasPendentes = computed(() => buscandoAbertura.value || !!buscandoFcv.value || buscandoArqueacao.inicial || buscandoArqueacao.final)
+
+function avisarFormulario(mensagem: string) {
+  erroFormulario.value = mensagem
+  toast.add({ title: mensagem, color: 'warning' })
+}
 const editId = ref<string | null>(null)
 const aberturaHerdada = ref<Cacl | null>(null)
 const aberturaManual = ref(false)
@@ -157,7 +166,7 @@ const { data: empresas } = await useAsyncData('op-cacl-emp', async () => {
   return data
 })
 
-const { data, pending, refresh } = await useAsyncData(
+const { data, pending, error: erroLista, refresh } = await useAsyncData(
   'operacao-cacl',
   async () => {
     let q = client
@@ -418,6 +427,7 @@ const derivados = computed(() => {
 })
 
 function resetForm() {
+  erroFormulario.value = ''
   consultaAbertura++
   aberturaHerdada.value = null
   aberturaManual.value = false
@@ -468,6 +478,7 @@ function editar(c: Cacl) {
     toast.add({ title: 'CACL emitido não pode ser alterado. Cancele-o para refazer a apuração.', color: 'warning' })
     return
   }
+  erroFormulario.value = ''
   editId.value = c.id
   consultaAbertura++
   aberturaHerdada.value = null
@@ -556,25 +567,51 @@ function payload(statusOverride?: string) {
 }
 
 async function salvar(emitir = false) {
+  if (salvando.value) return
+  erroFormulario.value = ''
+  if (consultasPendentes.value) {
+    avisarFormulario('Aguarde a consulta da abertura, da arqueação ou do FCV terminar.')
+    return
+  }
+  salvando.value = true
+  acaoEmissao.value = emitir
+  etapaSalvamento.value = 'Conferindo os dados…'
+  try {
+    await executarSalvamento(emitir)
+  } catch (e) {
+    erroFormulario.value = mensagemDeErro(e, 'Não foi possível concluir a operação.')
+  } finally {
+    salvando.value = false
+    etapaSalvamento.value = ''
+  }
+}
+
+async function executarSalvamento(emitir: boolean) {
   if (!aberturaHerdada.value && form.tanque_id && numOrNull(form.altura_total_cm_inicial) != null) {
     const consultou = await buscarVolumeArqueacao('inicial')
-    if (!consultou && !arqueacao.inicial.semTabela) return
+    if (!consultou && !arqueacao.inicial.semTabela) {
+      avisarFormulario('Não foi possível obter o volume da abertura. Confira o aviso junto ao campo e tente salvar novamente.')
+      return
+    }
   }
   if (form.tanque_id && numOrNull(form.altura_total_cm_final) != null) {
     const consultou = await buscarVolumeArqueacao('final')
-    if (!consultou && !arqueacao.final.semTabela) return
+    if (!consultou && !arqueacao.final.semTabela) {
+      avisarFormulario('Não foi possível obter o volume do fechamento. Confira o aviso junto ao campo e tente salvar novamente.')
+      return
+    }
   }
 
   recalcularVolume20('inicial')
   recalcularVolume20('final')
 
   if (!form.terminal_id || !form.tanque_id || !form.produto_id) {
-    toast.add({ title: 'Informe terminal, tanque e produto.', color: 'warning' })
+    avisarFormulario('Informe terminal, tanque e produto.')
     return
   }
   if (emitir) {
     if (!form.horario_inicial || !form.horario_final || !dataAbertura.value) {
-      toast.add({ title: 'Informe a data e os horários da abertura e do fechamento.', color: 'warning' })
+      avisarFormulario('Informe a data e os horários da abertura e do fechamento.')
       return
     }
     const volumes = [
@@ -584,7 +621,7 @@ async function salvar(emitir = false) {
       numOrNull(form.volume_20_final)
     ]
     if (volumes.some(volume => volume == null)) {
-      toast.add({ title: 'Informe os volumes ambiente e busque o FCV do fechamento e da abertura para calcular os volumes a 20 °C.', color: 'warning' })
+      avisarFormulario('Informe os volumes ambiente e busque o FCV do fechamento e da abertura para calcular os volumes a 20 °C.')
       return
     }
     if (aberturaHerdada.value) {
@@ -596,7 +633,7 @@ async function salvar(emitir = false) {
       if (erroAnterior || atual.status !== 'emitido'
         || atual.volume_ambiente_final !== anterior.volume_ambiente_final
         || atual.volume_20_final !== anterior.volume_20_final) {
-        toast.add({ title: 'O fechamento anterior mudou. Reabra este CACL e confira a abertura.', color: 'error' })
+        avisarFormulario('O fechamento anterior mudou. Reabra este CACL e confira a abertura.')
         return
       }
       // O backend usa America/Sao_Paulo para as janelas do CACL.
@@ -605,7 +642,7 @@ async function salvar(emitir = false) {
       const inicio = instante(anterior.data, anterior.horario_final!)
       const fim = instante(form.data, form.horario_inicial)
       if (fim <= inicio) {
-        toast.add({ title: 'O horário da abertura deve ser posterior ao fechamento anterior.', color: 'warning' })
+        avisarFormulario('O horário da abertura deve ser posterior ao fechamento anterior.')
         return
       }
       const { data: noturnas, error: erroMovimentos } = await client.from('movimentacoes_tanque')
@@ -616,17 +653,17 @@ async function salvar(emitir = false) {
         .lte('data_mov', fim)
         .limit(1)
       if (erroMovimentos) {
-        toast.add({ title: `Não foi possível verificar movimentações noturnas: ${erroMovimentos.message}`, color: 'error' })
+        avisarFormulario(`Não foi possível verificar movimentações noturnas: ${erroMovimentos.message}`)
         return
       }
       if (noturnas?.length) {
-        toast.add({ title: 'Houve movimentação entre o fechamento e a abertura. Confira a leitura física; a cópia automática não pode ser usada.', color: 'warning' })
+        avisarFormulario('Houve movimentação entre o fechamento e a abertura. Confira a leitura física; a cópia automática não pode ser usada.')
         return
       }
     }
   }
 
-  salvando.value = true
+  etapaSalvamento.value = 'Salvando o CACL…'
   try {
     const body = payload(emitir ? 'pendente' : (editId.value ? form.status : 'pendente'))
     let caclId = editId.value
@@ -644,6 +681,7 @@ async function salvar(emitir = false) {
 
     let mensagem = emitir ? 'CACL emitido' : 'CACL salvo'
     if (emitir && caclId) {
+      etapaSalvamento.value = 'Emitindo e conciliando o estoque…'
       const { data: conciliacao, error: conciliacaoError } = await client.rpc('emitir_cacl_reconciliado', {
         p_cacl_id: caclId
       })
@@ -658,9 +696,7 @@ async function salvar(emitir = false) {
     await refresh()
   } catch (e) {
     console.error('[CACL] falha ao salvar', e)
-    toast.add({ title: mensagemDeErro(e, 'Erro ao salvar'), color: 'error' })
-  } finally {
-    salvando.value = false
+    avisarFormulario(mensagemDeErro(e, 'Erro ao salvar'))
   }
 }
 
@@ -760,6 +796,22 @@ function nomeTanque(id: string | null) {
         class="text-sm text-muted"
       >
         Carregando…
+      </div>
+      <div
+        v-else-if="erroLista"
+        role="alert"
+        class="space-y-3"
+      >
+        <p class="text-sm text-error">
+          Não foi possível carregar os CACLs. Confira sua conexão e tente novamente.
+        </p>
+        <UButton
+          color="neutral"
+          variant="outline"
+          @click="refresh()"
+        >
+          Tentar novamente
+        </UButton>
       </div>
       <div
         v-else-if="!data?.length"
@@ -865,80 +917,91 @@ function nomeTanque(id: string | null) {
     <UModal
       v-model:open="open"
       :title="editId ? `CACL #${data?.find(x => x.id === editId)?.numero_controle ?? ''}` : 'Novo CACL'"
-      description="Registre a abertura e o fechamento do mesmo dia. A abertura pode ser herdada do fechamento anterior."
+      description="Confira as leituras do tanque antes de emitir."
+      :dismissible="!salvando"
+      :close="!salvando"
       :ui="{ content: 'sm:max-w-5xl' }"
     >
       <template #body>
-        <div class="flex flex-col gap-5 p-1">
-          <div class="grid gap-3 sm:grid-cols-2">
-            <UFormField
-              label="Data do fechamento"
-              required
+        <fieldset
+          :disabled="salvando"
+          :aria-busy="salvando"
+          class="flex min-w-0 flex-col gap-6 border-0 p-0 m-0"
+        >
+          <section aria-labelledby="cacl-identificacao">
+            <h3
+              id="cacl-identificacao"
+              class="mb-3 text-base font-semibold"
             >
-              <UInput
-                v-model="form.data"
-                type="date"
-                class="w-full"
-              />
-            </UFormField>
-            <UFormField label="Abertura no dia seguinte">
-              <UInput
-                :model-value="dataAbertura"
-                type="date"
-                readonly
-                class="w-full"
-              />
-            </UFormField>
-            <UFormField label="Tipo">
-              <USelect
-                v-model="form.tipo"
-                :items="TIPOS_CACL"
-                class="w-full"
-              />
-            </UFormField>
-            <UFormField
-              label="Terminal"
-              required
-            >
-              <USelect
-                v-model="form.terminal_id"
-                :items="terminalItems"
-                class="w-full"
-              />
-            </UFormField>
-            <UFormField
-              label="Tanque"
-              required
-            >
-              <USelect
-                v-model="form.tanque_id"
-                :items="tanqueItems"
-                class="w-full"
-              />
-            </UFormField>
-            <UFormField
-              label="Produto"
-              required
-            >
-              <USelect
-                v-model="form.produto_id"
-                :items="produtoItems"
-                class="w-full"
-              />
-            </UFormField>
-            <UFormField label="Empresa">
-              <USelect
-                v-model="form.empresa_id"
-                :items="empresaItems"
-                class="w-full"
-              />
-            </UFormField>
-          </div>
-
-          <div>
-            <h3 class="text-sm font-semibold mb-2">
-              Abertura de {{ dataBr(form.data) }}
+              Identificação
             </h3>
+            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <UFormField
+                label="Data da operação"
+                required
+              >
+                <UInput
+                  v-model="form.data"
+                  type="date"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField label="Abertura no dia seguinte">
+                <UInput
+                  :model-value="dataAbertura"
+                  type="date"
+                  readonly
+                  class="w-full"
+                  :ui="{ base: 'tabular-nums read-only:bg-elevated read-only:text-muted' }"
+                />
+              </UFormField>
+              <UFormField label="Tipo">
+                <USelect
+                  v-model="form.tipo"
+                  :items="TIPOS_CACL"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField
+                label="Terminal"
+                required
+              >
+                <USelect
+                  v-model="form.terminal_id"
+                  :items="terminalItems"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField
+                label="Tanque"
+                required
+              >
+                <USelect
+                  v-model="form.tanque_id"
+                  :items="tanqueItems"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField
+                label="Produto"
+                required
+              >
+                <USelect
+                  v-model="form.produto_id"
+                  :items="produtoItems"
+                  class="w-full"
+                />
+              </UFormField>
+              <UFormField label="Empresa">
+                <USelect
+                  v-model="form.empresa_id"
+                  :items="empresaItems"
+                  class="w-full"
+                />
+              </UFormField>
+            </div>
+          </section>
+          <div>
             <div
               v-if="buscandoAbertura"
               class="mb-3 text-sm text-muted"
@@ -964,205 +1027,254 @@ function nomeTanque(id: string | null) {
             >
               {{ avisoAbertura }}
             </div>
-            <div class="grid gap-3 sm:grid-cols-2">
-              <UFormField label="Horário">
-                <UInput
-                  v-model="form.horario_inicial"
-                  type="time"
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField
-                label="Altura (cm)"
-                help="Aceita décimos de centímetro (equivalentes a milímetros)."
-              >
-                <UInput
-                  v-model="form.altura_total_cm_inicial"
-                  type="number"
-                  step="0.1"
-                  :readonly="!!aberturaHerdada"
-                  class="w-full"
-                  @blur="!aberturaHerdada && buscarVolumeArqueacao('inicial')"
-                />
-              </UFormField>
-              <UFormField
-                label="Vol. ambiente (L)"
-                :help="aberturaHerdada ? 'Copiado do último fechamento emitido válido.' : arqueacao.inicial.automatico ? 'Preenchido pela tabela de arqueação ativa.' : 'Informe manualmente somente se o tanque não possuir tabela ativa.'"
-                :error="arqueacao.inicial.erro || undefined"
-              >
-                <LitrosInput
-                  v-model="form.volume_ambiente_inicial"
-                  :readonly="!!aberturaHerdada || arqueacao.inicial.automatico"
-                  :disabled="buscandoArqueacao.inicial"
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField
-                label="Vol. 20°C (L)"
-                help="Calculado automaticamente pelo volume ambiente × FCV."
-              >
-                <LitrosInput
-                  v-model="form.volume_20_inicial"
-                  readonly
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField label="Temp. tanque">
-                <UInput
-                  v-model="form.temperatura_tanque_inicial"
-                  type="number"
-                  :readonly="!!aberturaHerdada"
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField label="Temp. amostra">
-                <UInput
-                  v-model="form.temperatura_amostra_inicial"
-                  type="number"
-                  :readonly="!!aberturaHerdada"
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField label="Dens. observada">
-                <UInput
-                  v-model="form.densidade_observada_inicial"
-                  type="number"
-                  step="0.0001"
-                  :readonly="!!aberturaHerdada"
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField label="Dens. 20°C">
-                <UInput
-                  v-model="form.densidade_20_inicial"
-                  type="number"
-                  step="0.0001"
-                  :readonly="!!aberturaHerdada"
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField label="FCV">
-                <div class="flex gap-2">
+          </div>
+          <div class="grid gap-6 lg:grid-cols-2">
+            <section
+              aria-labelledby="cacl-abertura"
+              class="min-w-0"
+            >
+              <div class="mb-4 border-b border-default pb-3">
+                <h3
+                  id="cacl-abertura"
+                  class="text-base font-semibold"
+                >
+                  Abertura
+                </h3>
+                <p class="mt-1 text-sm text-muted">
+                  {{ dataBr(form.data) }} · {{ aberturaHerdada ? 'Leitura herdada do fechamento anterior' : 'Leitura manual' }}
+                </p>
+              </div>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <UFormField label="Horário">
                   <UInput
-                    v-model="form.fator_correcao_inicial"
+                    v-model="form.horario_inicial"
+                    type="time"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField
+                  label="Altura (cm)"
+                  help="Aceita décimos de centímetro (equivalentes a milímetros)."
+                >
+                  <UInput
+                    v-model="form.altura_total_cm_inicial"
+                    type="number"
+                    step="0.1"
+                    :readonly="!!aberturaHerdada"
+                    class="w-full"
+                    :ui="{ base: 'tabular-nums read-only:bg-elevated read-only:text-muted' }"
+                    @blur="!aberturaHerdada && buscarVolumeArqueacao('inicial')"
+                  />
+                </UFormField>
+                <UFormField label="Temperatura do tanque (°C)">
+                  <UInput
+                    v-model="form.temperatura_tanque_inicial"
+                    type="number"
+                    :readonly="!!aberturaHerdada"
+                    class="w-full"
+                    :ui="{ base: 'tabular-nums read-only:bg-elevated read-only:text-muted' }"
+                  />
+                </UFormField>
+                <UFormField label="Temperatura da amostra (°C)">
+                  <UInput
+                    v-model="form.temperatura_amostra_inicial"
+                    type="number"
+                    :readonly="!!aberturaHerdada"
+                    class="w-full"
+                    :ui="{ base: 'tabular-nums read-only:bg-elevated read-only:text-muted' }"
+                  />
+                </UFormField>
+                <UFormField label="Densidade observada">
+                  <UInput
+                    v-model="form.densidade_observada_inicial"
                     type="number"
                     step="0.0001"
                     :readonly="!!aberturaHerdada"
                     class="w-full"
+                    :ui="{ base: 'tabular-nums read-only:bg-elevated read-only:text-muted' }"
                   />
-                  <UButton
-                    :loading="buscandoFcv === 'inicial'"
-                    :disabled="!!aberturaHerdada"
-                    variant="soft"
-                    @click="buscarFcv('inicial')"
-                  >
-                    Buscar FCV
-                  </UButton>
-                </div>
-              </UFormField>
-            </div>
-          </div>
-
-          <div>
-            <h3 class="text-sm font-semibold mb-2">
-              Fechamento de {{ dataBr(form.data) }} · referência para {{ dataBr(dataAbertura) }}
-            </h3>
-            <div class="grid gap-3 sm:grid-cols-2">
-              <UFormField label="Horário">
-                <UInput
-                  v-model="form.horario_final"
-                  type="time"
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField
-                label="Altura (cm)"
-                help="Aceita décimos de centímetro (equivalentes a milímetros)."
-              >
-                <UInput
-                  v-model="form.altura_total_cm_final"
-                  type="number"
-                  step="0.1"
-                  class="w-full"
-                  @blur="buscarVolumeArqueacao('final')"
-                />
-              </UFormField>
-              <UFormField
-                label="Vol. ambiente (L)"
-                :help="arqueacao.final.automatico ? 'Preenchido pela tabela de arqueação ativa.' : 'Informe manualmente somente se o tanque não possuir tabela ativa.'"
-                :error="arqueacao.final.erro || undefined"
-              >
-                <LitrosInput
-                  v-model="form.volume_ambiente_final"
-                  :readonly="arqueacao.final.automatico"
-                  :disabled="buscandoArqueacao.final"
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField
-                label="Vol. 20°C (L)"
-                help="Calculado automaticamente pelo volume ambiente × FCV."
-              >
-                <LitrosInput
-                  v-model="form.volume_20_final"
-                  readonly
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField label="Temp. tanque">
-                <UInput
-                  v-model="form.temperatura_tanque_final"
-                  type="number"
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField label="Temp. amostra">
-                <UInput
-                  v-model="form.temperatura_amostra_final"
-                  type="number"
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField label="Dens. observada">
-                <UInput
-                  v-model="form.densidade_observada_final"
-                  type="number"
-                  step="0.0001"
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField label="Dens. 20°C">
-                <UInput
-                  v-model="form.densidade_20_final"
-                  type="number"
-                  step="0.0001"
-                  class="w-full"
-                />
-              </UFormField>
-              <UFormField label="FCV">
-                <div class="flex gap-2">
+                </UFormField>
+                <UFormField label="Densidade a 20 °C">
                   <UInput
-                    v-model="form.fator_correcao_final"
+                    v-model="form.densidade_20_inicial"
+                    type="number"
+                    step="0.0001"
+                    :readonly="!!aberturaHerdada"
+                    class="w-full"
+                    :ui="{ base: 'tabular-nums read-only:bg-elevated read-only:text-muted' }"
+                  />
+                </UFormField>
+                <UFormField
+                  label="Fator de correção (FCV)"
+                  class="sm:col-span-2"
+                >
+                  <div class="flex flex-wrap gap-2">
+                    <UInput
+                      v-model="form.fator_correcao_inicial"
+                      type="number"
+                      step="0.0001"
+                      :readonly="!!aberturaHerdada"
+                      class="min-w-0 flex-1"
+                      :ui="{ base: 'tabular-nums read-only:bg-elevated read-only:text-muted' }"
+                    />
+                    <UButton
+                      :loading="buscandoFcv === 'inicial'"
+                      :disabled="!!aberturaHerdada"
+                      variant="soft"
+                      @click="buscarFcv('inicial')"
+                    >
+                      Buscar FCV
+                    </UButton>
+                  </div>
+                </UFormField>
+                <UFormField
+                  label="Volume ambiente (L)"
+                  :help="aberturaHerdada ? 'Copiado do último fechamento emitido válido.' : arqueacao.inicial.automatico ? 'Preenchido pela tabela de arqueação ativa.' : 'Informe manualmente somente se o tanque não possuir tabela ativa.'"
+                  :error="arqueacao.inicial.erro || undefined"
+                >
+                  <LitrosInput
+                    v-model="form.volume_ambiente_inicial"
+                    :readonly="!!aberturaHerdada || arqueacao.inicial.automatico"
+                    :disabled="buscandoArqueacao.inicial"
+                    class="w-full"
+                    :ui="{ base: 'tabular-nums read-only:bg-elevated read-only:text-muted' }"
+                  />
+                </UFormField>
+                <UFormField
+                  label="Volume a 20 °C (L) · calculado"
+                  help="Calculado automaticamente pelo volume ambiente × FCV."
+                >
+                  <LitrosInput
+                    v-model="form.volume_20_inicial"
+                    readonly
+                    class="w-full"
+                    :ui="{ base: 'tabular-nums read-only:bg-elevated read-only:text-muted' }"
+                  />
+                </UFormField>
+              </div>
+            </section>
+
+            <section
+              aria-labelledby="cacl-fechamento"
+              class="min-w-0 lg:border-l lg:border-default lg:pl-6"
+            >
+              <div class="mb-4 border-b border-default pb-3">
+                <h3
+                  id="cacl-fechamento"
+                  class="text-base font-semibold"
+                >
+                  Fechamento
+                </h3>
+                <p class="mt-1 text-sm text-muted">
+                  {{ dataBr(form.data) }} · abertura seguinte em {{ dataBr(dataAbertura) }}
+                </p>
+              </div>
+              <div class="grid gap-3 sm:grid-cols-2">
+                <UFormField label="Horário">
+                  <UInput
+                    v-model="form.horario_final"
+                    type="time"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField
+                  label="Altura (cm)"
+                  help="Aceita décimos de centímetro (equivalentes a milímetros)."
+                >
+                  <UInput
+                    v-model="form.altura_total_cm_final"
+                    type="number"
+                    step="0.1"
+                    class="w-full"
+                    @blur="buscarVolumeArqueacao('final')"
+                  />
+                </UFormField>
+                <UFormField label="Temperatura do tanque (°C)">
+                  <UInput
+                    v-model="form.temperatura_tanque_final"
+                    type="number"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField label="Temperatura da amostra (°C)">
+                  <UInput
+                    v-model="form.temperatura_amostra_final"
+                    type="number"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField label="Densidade observada">
+                  <UInput
+                    v-model="form.densidade_observada_final"
                     type="number"
                     step="0.0001"
                     class="w-full"
                   />
-                  <UButton
-                    :loading="buscandoFcv === 'final'"
-                    variant="soft"
-                    @click="buscarFcv('final')"
-                  >
-                    Buscar FCV
-                  </UButton>
-                </div>
-              </UFormField>
-            </div>
+                </UFormField>
+                <UFormField label="Densidade a 20 °C">
+                  <UInput
+                    v-model="form.densidade_20_final"
+                    type="number"
+                    step="0.0001"
+                    class="w-full"
+                  />
+                </UFormField>
+                <UFormField
+                  label="Fator de correção (FCV)"
+                  class="sm:col-span-2"
+                >
+                  <div class="flex flex-wrap gap-2">
+                    <UInput
+                      v-model="form.fator_correcao_final"
+                      type="number"
+                      step="0.0001"
+                      class="min-w-0 flex-1"
+                    />
+                    <UButton
+                      :loading="buscandoFcv === 'final'"
+                      variant="soft"
+                      @click="buscarFcv('final')"
+                    >
+                      Buscar FCV
+                    </UButton>
+                  </div>
+                </UFormField>
+                <UFormField
+                  label="Volume ambiente (L)"
+                  :help="arqueacao.final.automatico ? 'Preenchido pela tabela de arqueação ativa.' : 'Informe manualmente somente se o tanque não possuir tabela ativa.'"
+                  :error="arqueacao.final.erro || undefined"
+                >
+                  <LitrosInput
+                    v-model="form.volume_ambiente_final"
+                    :readonly="arqueacao.final.automatico"
+                    :disabled="buscandoArqueacao.final"
+                    class="w-full"
+                    :ui="{ base: 'tabular-nums read-only:bg-elevated read-only:text-muted' }"
+                  />
+                </UFormField>
+                <UFormField
+                  label="Volume a 20 °C (L) · calculado"
+                  help="Calculado automaticamente pelo volume ambiente × FCV."
+                >
+                  <LitrosInput
+                    v-model="form.volume_20_final"
+                    readonly
+                    class="w-full"
+                    :ui="{ base: 'tabular-nums read-only:bg-elevated read-only:text-muted' }"
+                  />
+                </UFormField>
+              </div>
+            </section>
           </div>
 
-          <div class="rounded-lg border border-default p-3 text-sm grid gap-1 sm:grid-cols-3">
-            <div>Variação ambiente: <span class="font-medium tabular-nums">{{ derivados.amb != null ? litros(derivados.amb) : '—' }}</span></div>
-            <div>Variação a 20°C: <span class="font-medium tabular-nums">{{ derivados.v20 != null ? litros(derivados.v20) : '—' }}</span></div>
-            <div class="text-muted">
+          <div class="border-y border-default bg-elevated/40 p-4 text-sm grid gap-4 sm:grid-cols-2">
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-muted">Variação ambiente (L)</span><span class="text-lg font-semibold tabular-nums">{{ derivados.amb != null ? litros(derivados.amb) : '—' }}</span>
+            </div>
+            <div class="flex items-center justify-between gap-3">
+              <span class="text-muted">Variação a 20 °C (L)</span><span class="text-lg font-semibold tabular-nums">{{ derivados.v20 != null ? litros(derivados.v20) : '—' }}</span>
+            </div>
+            <div class="text-muted sm:col-span-2">
               A sobra/perda compara o fechamento físico com a abertura física e as movimentações ocorridas entre as leituras.
             </div>
           </div>
@@ -1173,31 +1285,57 @@ function nomeTanque(id: string | null) {
               class="w-full"
             />
           </UFormField>
-        </div>
+        </fieldset>
       </template>
       <template #footer>
-        <div class="flex flex-wrap justify-end gap-2">
-          <UButton
-            variant="ghost"
-            color="neutral"
-            @click="open = false"
+        <div class="flex w-full flex-col gap-3">
+          <div
+            v-if="erroFormulario"
+            role="alert"
+            class="rounded-md border border-error/40 bg-error/5 p-3 text-sm"
           >
-            Fechar
-          </UButton>
-          <UButton
-            :loading="salvando"
-            variant="soft"
-            @click="salvar(false)"
+            <p class="font-medium text-error">
+              {{ erroFormulario }}
+            </p>
+            <p class="mt-1 text-muted">
+              Os campos foram mantidos. Confira os dados e tente a ação novamente. Se houve falha de conexão durante o envio, confira a lista antes de reenviar: a operação pode ter sido recebida.
+            </p>
+          </div>
+          <p
+            v-if="salvando || consultasPendentes"
+            role="status"
+            aria-live="polite"
+            class="text-sm text-muted"
           >
-            Salvar pendente
-          </UButton>
-          <UButton
-            :loading="salvando"
-            icon="i-lucide-check"
-            @click="salvar(true)"
-          >
-            Emitir
-          </UButton>
+            {{ salvando ? etapaSalvamento : 'Consultando as medições. Aguarde para salvar.' }}
+          </p>
+          <div class="flex flex-wrap justify-end gap-2">
+            <UButton
+              variant="ghost"
+              color="neutral"
+              :disabled="salvando"
+              @click="open = false"
+            >
+              Fechar
+            </UButton>
+            <UButton
+              :loading="salvando && !acaoEmissao"
+              :disabled="salvando || consultasPendentes"
+              variant="outline"
+              color="neutral"
+              @click="salvar(false)"
+            >
+              Salvar pendente
+            </UButton>
+            <UButton
+              :loading="salvando && acaoEmissao"
+              :disabled="salvando || consultasPendentes"
+              icon="i-lucide-check"
+              @click="salvar(true)"
+            >
+              Emitir CACL
+            </UButton>
+          </div>
         </div>
       </template>
     </UModal>

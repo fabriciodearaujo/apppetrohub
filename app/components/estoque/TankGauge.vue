@@ -22,6 +22,7 @@ const uid = useId().replaceAll(':', '')
 const clipId = `tank-clip-${uid}`
 const steelId = `tank-steel-${uid}`
 const liquidId = `tank-liquid-${uid}`
+const ballastId = `tank-ballast-${uid}`
 const preenchido = ref(false)
 const cores = computed(() => coresCombustivel(props.produto))
 const transicaoAtiva = ref(false)
@@ -144,6 +145,24 @@ onBeforeUnmount(() => {
             :stop-color="cores.cor"
           />
         </linearGradient>
+        <pattern
+          :id="ballastId"
+          width="7"
+          height="7"
+          patternUnits="userSpaceOnUse"
+        >
+          <rect
+            width="7"
+            height="7"
+            fill="#d4d4d8"
+          />
+          <path
+            d="M-1 1 L1 -1 M0 7 L7 0 M6 8 L8 6"
+            stroke="#71717a"
+            stroke-opacity="0.45"
+            stroke-width="1"
+          />
+        </pattern>
         <clipPath :id="clipId">
           <path d="M35 30 C69 20 131 20 165 30 L165 232 C131 242 69 242 35 232 Z" />
         </clipPath>
@@ -172,8 +191,7 @@ onBeforeUnmount(() => {
           :y="faixaLastroY"
           width="130"
           :height="baseY - faixaLastroY + 10"
-          fill="#f43f5e"
-          fill-opacity="0.72"
+          :fill="`url(#${ballastId})`"
           class="tank-ballast"
         />
         <line
@@ -239,13 +257,12 @@ onBeforeUnmount(() => {
 
       <line
         v-if="nivelDisponivel && lastroSeguro > 0"
-        x1="33"
-        x2="167"
+        x1="35"
+        x2="165"
         :y1="lastroY"
         :y2="lastroY"
-        stroke="#f43f5e"
-        stroke-width="2"
-        stroke-dasharray="4 3"
+        stroke="#71717a"
+        stroke-width="1"
         class="transition-all duration-700 ease-out"
       />
 

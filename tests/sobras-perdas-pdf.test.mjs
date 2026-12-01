@@ -15,6 +15,28 @@ const evento = (extra = {}) => ({
 })
 const filtros = { inicio: '2026-10-01', fim: '2026-10-31', base: 'Todas as bases autorizadas', produto: 'Todos os produtos', tanque: 'Todos os tanques', tipos: ['tanque', 'descarga', 'devolucao_armazenagem'] }
 
+test('percentual líquido usa compras mais vendas a 20 C, sem repetir base do CACL', () => {
+  const m = prepararSobrasPerdasPdf([
+    evento({ resultado_litros: -50, movimentacao_base_litros: 10000 }),
+    evento({ tipo_resultado: 'descarga', evento_id: 'compra', resultado_litros: -20, movimentacao_base_litros: 20000 }),
+    evento({ tipo_resultado: 'devolucao_armazenagem', evento_id: 'venda', resultado_litros: 100, movimentacao_base_litros: 10100, detalhes: { volume_20: 10000 } }),
+    evento({ tipo_resultado: 'descarga', status: 'provisorio', movimentacao_base_litros: 999999 })
+  ])
+  assert.equal(m.consolidado.liquido, 30)
+  assert.equal(m.consolidado.compras20, 20000)
+  assert.equal(m.consolidado.vendas20, 10000)
+  assert.equal(m.consolidado.movimentacao20, 30000)
+  assert.equal(m.consolidado.percentual, 0.1)
+})
+
+test('percentual líquido preserva sinal e não inventa base ausente ou zero', () => {
+  assert.equal(prepararSobrasPerdasPdf([evento({ tipo_resultado: 'descarga', resultado_litros: -10 })]).consolidado.percentual, -1)
+  for (const linhas of [[], [evento()], [evento({ tipo_resultado: 'descarga', movimentacao_base_litros: 0 })],
+    [evento({ tipo_resultado: 'devolucao_armazenagem', detalhes: {} })]]) {
+    assert.equal(prepararSobrasPerdasPdf(linhas).consolidado.percentual, null)
+  }
+})
+
 test('consolidado soma os três líquidos com sinal e exclui registros não consolidados', () => {
   const m = prepararSobrasPerdasPdf([
     evento({ tipo_resultado: 'devolucao_armazenagem', resultado_litros: 100 }),

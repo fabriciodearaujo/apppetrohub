@@ -21,6 +21,27 @@ export function prepararSobrasPerdasPdf(eventos: EventoSobraPerda[]) {
     const linhas = validos.filter(e => e.tipo_resultado === tipo)
     return { tipo, eventos: linhas.length, liquido: linhas.reduce((soma, e) => soma + e.resultado_litros!, 0) }
   })
+  const liquido = componentes.reduce((soma, c) => soma + c.liquido, 0)
+  // As saídas do CACL já aparecem nas vendas: não somar novamente sua base.
+  // A base da devolução é ambiente; aqui usamos exclusivamente volume_20.
+  const operacoes = new Map(validos.filter(e => e.tipo_resultado === 'descarga'
+    || e.tipo_resultado === 'devolucao_armazenagem').map(e => [`${e.tipo_resultado}:${e.evento_id}`, e]))
+  let compras20 = 0
+  let vendas20 = 0
+  let baseCompleta = true
+  for (const e of operacoes.values()) {
+    const detalhes = e.detalhes
+    const volume = e.tipo_resultado === 'descarga'
+      ? e.movimentacao_base_litros
+      : detalhes && typeof detalhes === 'object' && !Array.isArray(detalhes)
+        ? detalhes.volume_20
+        : null
+    if (typeof volume !== 'number' || !Number.isFinite(volume) || volume < 0) {
+      baseCompleta = false
+    } else if (e.tipo_resultado === 'descarga') compras20 += volume
+    else vendas20 += volume
+  }
+  const movimentacao20 = compras20 + vendas20
   const grupos = new Map<string, EventoSobraPerda[]>()
   for (const e of validos) {
     const chave = JSON.stringify([e.tipo_resultado, e.terminal_id ?? e.terminal_nome,
@@ -31,7 +52,8 @@ export function prepararSobrasPerdasPdf(eventos: EventoSobraPerda[]) {
   }
   return {
     validos, pendentes,
-    consolidado: { componentes, liquido: componentes.reduce((soma, c) => soma + c.liquido, 0) },
+    consolidado: { componentes, liquido, compras20, vendas20, movimentacao20, baseCompleta,
+      percentual: baseCompleta ? percentualDasSomas(liquido, movimentacao20) : null },
     grupos: [...grupos.values()].map(linhas => ({
       tipo: linhas[0]!.tipo_resultado,
       base: linhas[0]!.terminal_nome || 'Base não informada',
@@ -203,16 +225,21 @@ export async function gerarPdfSobrasPerdas(
   contextoTabela = 'Consolidado liquido'
   tabela(['Componente', 'Eventos consolidados', 'Liquido (L)'], [largura - 300, 150, 150],
     modelo.consolidado.componentes.map(c => [nomeTipoResultado(c.tipo), String(c.eventos), num(c.liquido)]))
-  pagina.drawRectangle({ x: margem, y: y - 64, width: largura, height: 64, color: cinza })
+  pagina.drawRectangle({ x: margem, y: y - 100, width: largura, height: 100, color: cinza })
   texto('CONSOLIDADO LIQUIDO (L)', margem + 12, y - 18, 10, true)
   const totalConsolidado = `${num(modelo.consolidado.liquido)} L`
   const tamanhoTotal = Math.min(24, (largura - 24) / bold.widthOfTextAtSize(seguro(totalConsolidado), 1))
   texto(totalConsolidado, margem + 12, y - 49, tamanhoTotal, true, modelo.consolidado.liquido < 0 ? vermelho : verde)
-  y -= 85
+  texto(`PERCENTUAL LIQUIDO: ${pct(modelo.consolidado.percentual)}`, margem + 12, y - 74, 12, true,
+    modelo.consolidado.liquido < 0 ? vermelho : verde)
+  texto(`Base compras + vendas a 20 C: ${modelo.consolidado.baseCompleta ? `${num(modelo.consolidado.movimentacao20)} L` : 'indisponivel (dados incompletos)'}`, margem + 12, y - 90, 9)
+  y -= 120
+  paragrafo('Percentual liquido = consolidado liquido / (compras + vendas a 20 C) x 100. Cada operacao conta uma vez; a base dos CACLs nao e somada novamente.')
+  paragrafo('Base restrita as compras e vendas consolidadas nos filtros selecionados. Sem base positiva ou com volume a 20 C ausente, percentual indisponivel.')
   paragrafo('Soma dos liquidos: devolucao de armazenagem + tanques + descargas. Valores negativos reduzem o total.')
   paragrafo('Somente eventos consolidados nos filtros consultados. Pendentes, provisorios e cancelados nao entram na soma.')
   paragrafo('Componente sem eventos consolidados contribui com zero; isso nao comprova ausencia de movimentacao ou cobertura completa.')
-  paragrafo('Indicador combinado de apuracoes distintas: nao representa lucro financeiro nem exclusivamente ganho fisico. Sem percentual global.')
+  paragrafo('Indicador combinado de apuracoes distintas: nao representa lucro financeiro nem exclusivamente ganho fisico.')
   novaPagina()
   contextoTabela = ''
   if (modo === 'resumido') {

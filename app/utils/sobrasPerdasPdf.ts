@@ -232,7 +232,6 @@ export async function gerarPdfSobrasPerdas(
   texto(totalConsolidado, margem + 12, y - 49, tamanhoTotal, true, modelo.consolidado.liquido < 0 ? vermelho : verde)
   texto(`PERCENTUAL LIQUIDO: ${pct(modelo.consolidado.percentual)}`, margem + 12, y - 74, 12, true,
     modelo.consolidado.liquido < 0 ? vermelho : verde)
-  texto(`Base compras + vendas a 20 C: ${modelo.consolidado.baseCompleta ? `${num(modelo.consolidado.movimentacao20)} L` : 'indisponivel (dados incompletos)'}`, margem + 12, y - 90, 9)
   y -= 120
   paragrafo('Percentual liquido = consolidado liquido / (compras + vendas a 20 C) x 100. Cada operacao conta uma vez; a base dos CACLs nao e somada novamente.')
   paragrafo('Base restrita as compras e vendas consolidadas nos filtros selecionados. Sem base positiva ou com volume a 20 C ausente, percentual indisponivel.')
